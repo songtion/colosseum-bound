@@ -11,19 +11,34 @@ public sealed partial class Run
     public const int Scale=0, Tipoff=1, Books=2, Policy=3, TwinSeal=4, Gilding=5, Bundle=6, Horn=7, Brand=8, Rabbit=9;
     public static readonly Good[] Goods =
     {
-        new("기울인 저울",30,"오늘 지목 선수의 배당 ×2"),
-        new("밀고자의 쪽지",12,"지금 지목대로라면 오늘 가장 먼저 쓰러질 선수를 알려 준다"),
-        new("이중 장부",18,"오늘 카드 수당 구간 +1단계 (최대 ×3)"),
+        new("뇌물주",25,"오늘 지목 선수의 배당 ×1.5"),
+        new("예언주",12,"지금 지목대로라면 오늘 가장 먼저 쓰러질 선수를 알려 준다"),
+        new("배짱주",18,"오늘 카드 수당 구간 +1단계"),
         new("보험 증서",15,"오늘 지목 선수가 죽으면 판돈의 50% 환급"),
         new("쌍둥이 인장",22,"오늘 고른 카드 1장의 수당 ×2",Card:true),
         new("금박 도장",32,"고른 카드 1장의 레벨 +1",Card:true,Anytime:true),
         new("장물 꾸러미",16,"내 카드와 같은 태그의 무작위 새 카드 1장 · 빈 칸 필요",Anytime:true),
-        new("선동꾼의 나팔",14,"오늘 관중 열기가 50에서 시작"),
+        new("앵콜주",14,"오늘 관중 열기가 절반에서 시작하고 열광이 3초 더 간다"),
         new("낙인 인두",34,"카드 1장의 태그를 다른 내 카드의 태그로 바꾼다 · 카드당 한 번",Card:true,Anytime:true),
-        new("토끼발",14,"오늘 지목 선수의 이변 +8 · 회피·패링·치명타 +4%p")
+        new("행운주",14,"오늘 지목 선수의 이변 수치 +10 · 회피·패링·치명타 +5%p"),
+        new("선혈주",16,"오늘 내 선수의 퍼스트킬 보상 3배, 따내는 순간 관중이 열광한다"),
+        new("폭탄주",20,"오늘 살아 나가는 선수가 한 명 줄어든다 (최소 1명) · 배당은 그대로"),
+        new("화해주",20,"오늘 살아 나가는 선수가 한 명 늘어난다 (최대 4명) · 배당은 그대로"),
+        new("소동주",15,"오늘 돌발 이변이 반드시 터진다"),
+        new("기록원의 잔",16,"오늘 점수판 배수 +1")
     };
+    public const int Bloodwine_=10, Bomb=11, Truce=12, Riot=13, Cup=14;
+    // Drinks are limited to one a day. Tools are not.
+    public static bool Bottle(int id) => id is Scale or Tipoff or Books or Horn or Rabbit or >=Bloodwine_;
+    public int Drinks { get; private set; }
+    public int DrinkCap => Has(Perk.Tolerance)?2:1;
+    public bool Bloodwine { get; private set; }
+    public bool ScribeCup { get; private set; }
+    public bool Stirred { get; private set; }
+    public int GoalShift { get; private set; }
+    public int GoodCost(int id) => Has(Perk.Regular) ? (Goods[id].Price*7+9)/10 : Goods[id].Price;
     // Goods are priced in gold; the shred fee and the rare card in tickets.
-    public const int PocketSize=2, ShredFee=1, MinPool=12, RareTickets=4;
+    public const int PocketSize=2, ShredFee=1, MinPool=24, RareTickets=4;
     public readonly List<int> Pocket = new();
     public readonly int[] GoodsSale = {-1,-1};
     // Effects of goods used today. All of them end with the match.
@@ -41,7 +56,7 @@ public sealed partial class Run
     public int Shreds { get; private set; }
 
     // Rare cards fire seldom and pay much. They are scarcer and dearer.
-    public static bool Rare(int id) => id is Upset or 10 or CounterJackpot or ContractKill or GroupSurvival or Will;
+    public static bool Rare(int id) => Traits[id].Rarity==2;
     public static int ShelfWeight(int id) => Rare(id) ? 4 : 10;
 
     public string SlotTag(int slot) => slot<Brands.Count && Brands[slot]>=0 ? Tags[Brands[slot]] : Traits[Cards[slot]].Tag;
@@ -63,7 +78,7 @@ public sealed partial class Run
     public bool BuyGood(int slot,bool credit=false)
     {
         if(slot<0 || slot>=GoodsSale.Length || GoodsSale[slot]<0 || Pocket.Count>=PocketCap ||
-           !Spend(Goods[GoodsSale[slot]].Price,credit,gold:true)) return false;
+           !Spend(GoodCost(GoodsSale[slot]),credit,gold:true)) return false;
         Pocket.Add(GoodsSale[slot]);
         GoodsSale[slot]=-1;
         return true;
@@ -84,8 +99,13 @@ public sealed partial class Run
         var g=Goods[id];
         if(Phase!=Phase.Betting && !(g.Anytime && Phase==Phase.Shop)) return g.Anytime?"지금은 쓸 수 없다":"베팅 화면에서 개전 전에 쓴다";
         bool slot=card>=0 && card<Cards.Count;
+        if(Bottle(id) && Drinks>=DrinkCap) return DrinkCap>1?"오늘은 두 병 다 마셨다":"술은 하루에 한 병이다";
         switch(id)
         {
+            case Bloodwine_: return Bloodwine?"오늘은 이미 마셨다":null;
+            case Bomb or Truce: return GoalShift!=0?"오늘 생존자 수는 이미 바뀌었다":null;
+            case Riot: return Stirred?"오늘은 이미 소동을 걸었다":Match.Incident!=null?"오늘은 이미 이변이 잡혀 있다":null;
+            case Cup: return ScribeCup?"오늘은 이미 마셨다":null;
             case Scale: return Rigged?"오늘은 이미 저울을 기울였다":null;
             case Tipoff: return Tip>=0?"오늘 쪽지는 이미 받았다":null;
             case Books: return DoubleBooks?"오늘은 이미 장부를 고쳤다":null;
@@ -113,8 +133,14 @@ public sealed partial class Run
     public bool UseGood(int index,int card=-1,int source=-1)
     {
         if(GoodBlock(index,card,source)!=null) return false;
+        if(Bottle(Pocket[index])) Drinks++;
         switch(Pocket[index])
         {
+            case Bloodwine_: Bloodwine=true; break;
+            case Bomb: GoalShift=-1; break;
+            case Truce: GoalShift=1; break;
+            case Riot: Stirred=true; break;
+            case Cup: ScribeCup=true; break;
             case Scale: Rigged=true; break;
             case Tipoff: Tip=Foresee(); break;
             case Books: DoubleBooks=true; break;
@@ -156,7 +182,7 @@ public sealed partial class Run
 
     public int ShredPrice => Shreds==0 ? 0 : ShredFee;
     public bool CanShred(int slot) => Phase==Phase.Shop && slot>=0 && slot<Sale.Length && Sale[slot]>=0 &&
-        Traits.Length-Banned.Count>MinPool && !Banned.Contains(Sale[slot]);
+        Traits.Length-Banned.Count>MinPool && !Banned.Contains(Sale[slot]) && Sale[slot]!=Plank;
     public bool Shred(int slot)
     {
         if(!CanShred(slot) || !Spend(ShredPrice)) return false;
@@ -169,7 +195,8 @@ public sealed partial class Run
 
     void ClearDay()
     {
-        Rigged=DoubleBooks=Insured=Trumpet=Charm=false;
+        Rigged=DoubleBooks=Insured=Trumpet=Charm=Bloodwine=ScribeCup=Stirred=false;
+        Drinks=GoalShift=0;
         TwinCard=Tip=-1;
         Shreds=Redials=0;
         Reserve=0;

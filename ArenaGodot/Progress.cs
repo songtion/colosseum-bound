@@ -37,11 +37,11 @@ public partial class Game
             if(new FileInfo(origin).Length>4_000_000)throw new InvalidDataException();
             var json=File.ReadAllText(origin);
             var p=JsonSerializer.Deserialize<Progress>(json);
-            if(p==null || p.Version!=7 || p.Speed is not (1 or 2 or 4) ||
+            if(p==null || p.Version!=8 || p.Speed is not (1 or 2 or 4) ||
                p.Flights is null or { Length:>8192 } || !Enum.IsDefined(p.Location) ||
                !float.IsFinite(p.X+p.Z+p.Yaw+p.Pitch) || Math.Abs(p.X)>5.21f ||
                Math.Abs(p.Z)>5.21f || Math.Abs(p.Pitch)>1.2f ||
-               p.Flights.Any(f=>f==null || f.Item is <0 or >2 || f.Time is <0 or >8 ||
+               p.Flights.Any(f=>f==null || f.Item<0 || f.Item>=Run.Items.Length || f.Time is <0 or >8 ||
                    !float.IsFinite(f.Time+f.X+f.Z+f.StartX+f.StartY+f.StartZ+f.Duration+f.Scale) ||
                    Math.Abs(f.X)>34 || Math.Abs(f.Z)>34 ||
                    f.Duration is <.1f or >2 || f.Scale is <=0 or >16 ||
@@ -64,7 +64,7 @@ public partial class Game
         var moving=phase==Phase.Fight
             ? shots.Select(s=>new Flight(s.Pos.X,s.Pos.Y,s.Item,s.Time,s.From.X,s.From.Y,s.From.Z,s.Duration,s.Scale)).ToArray()
             : Array.Empty<Flight>();
-        return new(7,run.Capture(),speed,sound.Muted,moving,inHall?feet.X:0,inHall?feet.Z:0,
+        return new(8,run.Capture(),speed,sound.Muted,moving,inHall?feet.X:0,inHall?feet.Z:0,
             inHall?yaw:0,inHall?pitch:0,inHall ? station:Station.Walk);
     }
     bool SaveNow()

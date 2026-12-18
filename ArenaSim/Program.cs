@@ -1,0 +1,110 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+
+// Plays whole runs with a simple policy and checks the save round trip.
+static class Sim
+{
+    static void Main(string[] args)
+    {
+        int runs=args.Length>0?int.Parse(args[0]):200;
+        var cleared=new int[5];
+        var fired=new int[Run.Traits.Length];
+        var owned=new int[Run.Traits.Length];
+        var keys=new Dictionary<string,long>();
+        var hazards=new Dictionary<string,int>();
+        long potSum=0, matches=0, survived=0, goalSum=0; int roundTrips=0, dooms=0, maxPay=0;
+        var rarity=new int[3];
+        for(int seed=1;seed<=runs;seed++)
+        {
+            var run=new Run(seed*7919);
+            var rng=new Random(seed);
+            run.OnPayment=p=>{
+                keys[p.Key]=keys.GetValueOrDefault(p.Key)+p.Gold;
+                maxPay=Math.Max(maxPay,p.Gold);
+                for(int i=0;i<run.Cards.Count;i++) if((p.Mask&1<<i)!=0) fired[run.Cards[i]]++;
+            };
+            run.OnHazard=(h,strike)=>{ if(strike) hazards[h.Name.Split(' ').Last()]=hazards.GetValueOrDefault(h.Name.Split(' ').Last())+1; };
+            run.OnDoom=()=>dooms++;
+            int guard=0;
+            while(run.Phase is not (Phase.Won or Phase.Lost) && guard++<200)
+            {
+                if(run.Phase==Phase.Betting)
+                {
+                    // Use pocket goods when possible.
+                    for(int g=run.Pocket.Count-1;g>=0;g--) run.UseGood(g,run.Cards.Count>0?0:-1,run.Cards.Count>1?1:-1);
+                    var order=run.Match.Fighters.OrderByDescending(f=>f.Power).ToList();
+                    Fighter pick=null;
+                    foreach(var f in order){ if(run.BetBlock(f)==null){pick=f;break;} }
+                    run.Bet(pick);
+                    run.SetStake(seed%3==0?run.StakeLimit:Math.Max(Run.MinStake,run.StakeLimit/2));
+                    run.Start();
+                    if(run.Phase!=Phase.Fight) throw new Exception("did not start");
+                    matches++; goalSum+=run.Match.Goal;
+                }
+                else if(run.Phase==Phase.Fight)
+                {
+                    int t=0;
+                    while(run.Phase==Phase.Fight && t++<60*400)
+                    {
+                        run.Step(1/60f);
+                        if(t==300 && run.CanGoad) run.Goad();
+                        if(t%240==0)
+                        {
+                            for(int i=0;i<run.Inventory.Length;i++) if(run.Inventory[i]>0)
+                            {
+                                var live=run.Match.Fighters.Where(f=>f.Alive).ToList();
+                                var target=Run.Hostile(i)?live.FirstOrDefault(f=>f!=run.Pick):run.Pick;
+                                if(target is {Alive:true} && !run.Match.Done){ run.Inventory[i]--; run.Match.Give(target,i); }
+                                break;
+                            }
+                        }
+                        if(t==500 && seed%5==0)
+                        {
+                            var json=JsonSerializer.Serialize(run.Capture());
+                            var back=Run.Restore(JsonSerializer.Deserialize<Run.State>(json));
+                            var again=JsonSerializer.Serialize(back.Capture());
+                            if(json!=again) throw new Exception("save round trip differs, seed "+seed);
+                            roundTrips++;
+                        }
+                    }
+                    if(run.Phase==Phase.Fight) throw new Exception("match did not end, seed "+seed);
+                    if(run.Pick.Alive){ survived++; potSum+=run.Actions; }
+                }
+                else if(run.Phase==Phase.Result) run.OpenShop();
+                else if(run.Phase==Phase.Shop)
+                {
+                    for(int s=0;s<3;s++) if(run.Sale[s]>=0)
+                    {
+                        rarity[Run.Traits[run.Sale[s]].Rarity]++;
+                        if(run.Cards.Count<Run.MaxCards || run.Cards.Contains(run.Sale[s])) { if(run.BuyTrait(s)) owned[run.Cards[^1]]++; }
+                    }
+                    var stock=run.ItemStock;
+                    if(run.Gold>run.Due/2+40) run.BuyItem(stock[rng.Next(3)]);
+                    if(run.Gold>run.Due/2+60) run.BuyGood(rng.Next(2));
+                    if(run.Gold>=run.Due || run.Remaining==0) run.Repay();
+                    if(run.Phase==Phase.Won) break;
+                    if(run.CanRenew)
+                    {
+                        int safety=0;
+                        while(run.OffersOpen && safety++<5) run.TakeOffer(rng.Next(run.Offers.Length));
+                        if(!run.Renew(run.Remaining>=2 && run.BonusNeedsExchange?-2:-1)) throw new Exception("renew failed");
+                        cleared[run.Round]++;
+                        var json=JsonSerializer.Serialize(run.Capture());
+                        Run.Restore(JsonSerializer.Deserialize<Run.State>(json));
+                    }
+                    run.Advance();
+                }
+            }
+            if(run.Phase==Phase.Won) cleared[4]++;
+        }
+        Console.WriteLine($"runs {runs}  reached pact2 {cleared[1]} pact3 {cleared[2]} pact4 {cleared[3]} won {cleared[4]}");
+        Console.WriteLine($"matches {matches} survived {survived} avg goal {goalSum/(double)matches:0.00} avg card income when alive {potSum/(double)Math.Max(1,survived):0} max single payment {maxPay} dooms {dooms} round trips {roundTrips}");
+        Console.WriteLine("shelf rarity common/fine/rare: "+string.Join("/",rarity));
+        Console.WriteLine("hazards: "+string.Join(", ",hazards.Select(k=>k.Key+" "+k.Value)));
+        Console.WriteLine("payments: "+string.Join(", ",keys.OrderByDescending(k=>k.Value).Select(k=>k.Key+" "+k.Value)));
+        Console.WriteLine("never fired though owned: "+string.Join(", ",Enumerable.Range(0,fired.Length).Where(i=>fired[i]==0 && owned[i]>0).Select(i=>Run.Traits[i].Name+"("+owned[i]+")")));
+        Console.WriteLine("never owned: "+string.Join(", ",Enumerable.Range(0,fired.Length).Where(i=>owned[i]==0).Select(i=>Run.Traits[i].Name)));
+    }
+}

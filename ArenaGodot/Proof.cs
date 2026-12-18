@@ -398,12 +398,63 @@ public partial class Game
         }
         Verify(clock<90,"extras step "+step);
     }
+    // The expansion on screen: stand-in cards, the goad button, drops, the board and the shelf.
+    void CheckExpansion()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                var inv=new int[Run.Items.Length];
+                inv[17]=inv[24]=1;
+                run=Run.Restore(new Run(347).Capture() with
+                    {Gold=300,Tickets=30,Cards=new[]{23,33,50,57,3},CardLevels=new[]{1,1,2,1,1},Brands=null,
+                     Inventory=inv,ItemBonus=2,Pocket=new[]{Run.Bloodwine_,Run.Cup}});
+                BindRun();
+                run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());
+                run.SetStake(120);
+                mouse=CardBtn(0).GetCenter();
+                step=0;clock=0;break;
+            case 0 when clock>.6f:
+                SnapshotView("60-betting");
+                mouse=Vector2.Zero;speed=1;
+                loanNote=false;
+                Primary();
+                Verify(phase==Phase.Fight,"match started");
+                step++;clock=0;break;
+            case 1 when match.Time>6:
+                TryGoad();
+                match.Give(run.Pick,24);
+                step++;clock=0;break;
+            case 2 when clock>1.2f:
+                mouse=GoadBtn.GetCenter();
+                SnapshotView("61-fight");
+                mouse=Vector2.Zero;
+                step++;clock=0;break;
+            case 3 when phase==Phase.Result && resultTime>1.2f:
+                SnapshotView("62-board");
+                Primary();
+                step++;clock=0;break;
+            case 4 when clock>1:
+                if(phase==Phase.Shop)
+                {
+                    feet=new Vector3(-3.3f,0,-.8f);EnterStation();
+                }
+                step++;clock=0;break;
+            case 5 when clock>.8f:
+                SnapshotView("63-machine");
+                GD.Print("expansion ok");
+                GetTree().Quit();
+                step++;break;
+        }
+    }
     void UpdateCheck()
     {
         if(!IsCheck)return;
         clock+=.016667f;
         if(checkMode=="rewards"){CheckRewardCamera();return;}
         if(checkMode=="extras"){CheckExtras();return;}
+        if(checkMode=="expansion"){CheckExpansion();return;}
         if(checkMode=="loan"){CheckLoan();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)

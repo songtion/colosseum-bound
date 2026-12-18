@@ -45,7 +45,7 @@ public partial class Game : Node2D
 		InitCheck();
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
-			: "user://contract-v7.json");
+			: "user://contract-v8.json");
 		if(IsCheck && checkMode!="load")Forget();
 		ShowTitle();
 	}
@@ -65,6 +65,7 @@ public partial class Game : Node2D
 		run.OnForfeit=ForfeitFx;
 		run.OnBank=BankFx;
 		run.OnTickets=TicketFx;
+		run.OnDoom=DoomFx;
 		StartDay();
 	}
 	void StartDay()
@@ -184,6 +185,7 @@ public partial class Game : Node2D
 			switch(k.Keycode)
 			{
 				case Key.Space: case Key.Enter: if(phase is Phase.Betting or Phase.Fight or Phase.Result)Primary();break;
+				case Key.G: if(phase==Phase.Fight && !help)TryGoad();break;
 				case Key.Up: case Key.Down: if(phase==Phase.Betting && !help) StakeWheel(k.Keycode==Key.Up?1:-1);break;
 				case Key.Key1: case Key.Key2: case Key.Key3: case Key.Key4: case Key.Key5: case Key.Key6:
 					if(!help) Supply((int)k.Keycode-(int)Key.Key1);break;
@@ -218,11 +220,12 @@ public partial class Game : Node2D
 			var f=UnderPointer();
 			if(f==null)return;
 			if(run.Bets.Contains(f)) {run.Undo();sound.Play("remove");}
+			else if(run.BetBlock(f) is {} why){Say(why);sound.Play("remove");}
 			else{run.Bet(f);sound.Play("select");}
 		}
 		else if(phase==Phase.Fight)
 		{
-			if(TabClick())return;
+			if(TabClick() || GoadClick())return;
 			for(int i=0;i<HotSlots;i++) if(SupplyBtn(i).HasPoint(mouse))
 			{
 				// Grab: the item can be dragged straight from its slot onto the stone.
@@ -303,6 +306,7 @@ public partial class Game : Node2D
 		else if(arena.Visible)
 		{
 			DrawField();
+			DrawDrops();
 			DrawCabinet();
 			DrawTop();
 			DrawStrip();
@@ -313,6 +317,7 @@ public partial class Game : Node2D
 			DrawSeals();
 			if(hover!=null)Inspect(hover);
 			DrawPactHud();
+			DrawGoad();
 			DrawSealTip();
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);

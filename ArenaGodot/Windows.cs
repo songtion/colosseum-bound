@@ -37,7 +37,7 @@ public partial class Game
             if(run.Inventory[item]>0){Say("같은 후원품은 하나만 들고 간다.");sound.Play("remove");return;}
             if(run.ItemKindsHeld>=run.ItemCap)
             {Say($"후원품 칸 {run.ItemCap}칸이 가득 찼다. 재계약 쪽지로 칸을 늘릴 수 있다.");sound.Play("remove");return;}
-            Purchase(Run.Items[item],Run.ItemPrice[item],credit=>run.BuyItem(item,credit),gold:true);return;
+            Purchase(Run.Items[item],run.ItemCost(item),credit=>run.BuyItem(item,credit),gold:true);return;
         }
         if(run.Selection<0){CardSwapClick();return;}
         for(int i=0;i<run.Cards.Count;i++)
@@ -57,7 +57,7 @@ public partial class Game
         Coin(new(1248,38),15);DrawBalance(1392,38);
         Text("카드 매입",754,116,25,Brass,-1);
         Text("카드 3장 동시 교체",1304,116,17,Soft,1);
-        Button(RefreshBtn,"다시 뽑기  티켓 "+run.ShufflePrice+"장",Bronze,20,run.Tickets>=run.ShufflePrice);
+        Button(RefreshBtn,run.ShuffleCost==0?"다시 뽑기  무료":"다시 뽑기  티켓 "+run.ShuffleCost+"장",Bronze,20,run.Tickets>=run.ShuffleCost);
         Box(new(32,23,563,57),Ink,Bronze);
         Text("빚 "+run.Due+"G",53,51,21,Red,-1,148);
         Text(CreditStatus,570,51,19,run.CanCredit?White:Soft,1,350);
@@ -165,36 +165,6 @@ public partial class Game
         Ability(3,"성격",f.Personality,f.PersonalityDesc,Cyan);
         if(run.Cards.Count>0)FitStamps(f);
     }
-    void DrawResult()
-    {
-        pen.DrawRect(new Rect2(0,0,1600,548),new Color(0,0,0,.5f));
-        Box(new(416,87,768,446),Dark,Brass);
-        Text($"{match.Day}일 차   ·   최종 {match.Goal}인",800,129,29,White);
-        int i=0;
-        foreach(var f in match.Fighters.Where(f=>f.Alive))
-        {
-            float step=match.Goal>=4?184:211, half=match.Goal>=4?86:95;
-            float x=800+(i++-(match.Goal-1)*.5f)*step;
-            var color=run.Bets.Contains(f)?Mark(f):White;
-            Box(new(x-half,163,half*2,129),Ink,color==White?Bronze:color,false);
-            Text(f.Name,x,191,23,color,0,half*2-12);
-            Text(f.Job+"   "+f.Hp+" HP",x,227,17,White,0,half*2-14);
-            Text(f.Kills+" 처치   "+f.Assists+" 도움",x,263,17,Soft,0,half*2-14);
-        }
-        var pick=run.Pick;
-        pen.DrawLine(new(463,308),new(1137,308),Bronze,2);
-        // Interest on the gold held back is paid whatever happens to the pick.
-        int interest=Math.Min(run.Actions,run.SavingsQuote), rest=run.Actions-interest;
-        bool alive=pick is {Alive:true};
-        Text(alive?$"판 위의 돈  +{rest}G":"판 위의 돈  0G"+(run.Forfeit>0?"  (몰수)":""),595,interest>0||(!alive && rest>0)?330:344,20,alive?Cyan:Red,0,255);
-        if(interest>0)Text($"예치 이자  +{interest}G",595,358,17,Cyan,0,255);
-        if(!alive && rest>0)Text($"보험·유언장 등  +{rest}G",595,interest>0?382:358,17,Cyan,0,255);
-        if(pick!=null && pick.Alive)
-            Text($"생존  판돈 {run.TotalStake}G {Run.FormatOdds(run.OddsQuarters(pick))} = {run.Survival}G",937,344,22,White,0,381);
-        else Text($"{pick?.Name} 탈락  ·  판돈 {run.TotalStake}G 몰수",937,344,22,Red,0,381);
-        Text("+"+(run.Actions+run.Survival)+"G",800,397,42,Yellow);
-        Button(ResultBtn,"사채업자에게  ▶",Red,23);
-    }
     void DrawEnding()
     {
         if(phase==Phase.Lost){DrawExecution();return;}
@@ -212,13 +182,14 @@ public partial class Game
         string[] rows={
             "검투사 위에 마우스를 올려 기술을 확인해. 지목한 선수가 죽이거나 죽을 때 화면이 다가가며 느려져.",
             "전투력은 스킬과 성격을 빼고 계산해. 약할수록 배당이 높아.",
-            $"계약마다 사채업자가 밑천을 빌려줘. 한 명만 지목하고 판돈은 그 계약 빚의 {Run.StakeShares[0]}%까지 걸어. 재계약 쪽지로 {Run.StakeShares[1]}%, 올인까지 열려.",
-            "최종 3명과 2명이 번갈아 생존해. 살아남으면 판돈 × 배당, 죽으면 판돈을 잃어.",
+            $"계약마다 사채업자가 밑천을 빌려줘. 한 명만 지목하고 판돈은 가진 돈의 {Run.StakeShares[0]}%까지 걸어. 재계약 쪽지로 {Run.StakeShares[1]}%, 올인까지 열려.",
+            "살아남는 게 전부야. 살아남으면 판돈 × 배당, 죽으면 판돈도 판 위의 돈도 잃어.",
             "카드로 번 돈은 판 위에 쌓여. 지목 선수가 살아남아야 받고, 죽으면 전부 날아가.",
             "같은 태그 카드는 서로 곱해지고, 같은 카드를 또 사면 레벨이 올라. Lv2는 수당 3배, Lv3은 5배야.",
-            $"판돈이 {Run.TierFloor[1]}G부터 카드 수당 ×2, {Run.TierFloor[2]}G부터 ×3이야. 판돈과 남긴 돈이 둘 다 있으면 이자가 붙어.",
-            "관중 열기가 가득 차면 잠깐 카드 수당이 두 배야. 둘째 날부터는 돌발 이벤트가 터져.",
-            "빚을 다 갚고 재계약할 때 쪽지 셋 중 하나를 골라. 붉은 쪽지는 다음 계약에 붙는 특약이야.",
+            $"판돈이 이번 빚의 25%({run.TierFloorOf(2)}G)를 넘으면 카드 수당 ×2, 60%({run.TierFloorOf(3)}G)를 넘으면 ×3이야. 판돈과 남긴 돈이 둘 다 있으면 이자가 붙어.",
+            "관중 열기가 가득 차면 잠깐 카드 수당이 두 배야. 경기 중 한 번, G 키로 내 선수를 부추길 수 있어(카드 ×2, 받는 피해 +30%).",
+            "판 위의 돈이 너무 커지면 가까운 셋이 내 선수에게 달려들어. 경기가 끝나면 점수판에서 칭호와 기록 카드가 터져.",
+            "빚을 다 갚고 재계약할 때 쪽지를 하나 골라. 하루라도 일찍 갚으면 두 장. 붉은 쪽지는 다음 계약에 붙는 특약이야.",
             "한 경기에 같은 태그 카드가 여러 장 터지면 그때부터 연계 배수가 붙어. 순서와 자리는 상관없어. 이변은 지목 선수의 운이야.",
             "자판기 암거래 물건은 주머니에 넣었다가 베팅 화면에서 써. 안 살 카드는 분쇄할 수 있어.",
             "후원품은 칸마다 하나, 처음 2칸이고 쪽지로 4칸까지 늘어. 숫자키나 칸으로 집고, 떨어뜨릴 곳을 좌클릭으로 길게 눌렀다 떼. 붉은 함정은 떨어진 곳 주변 선수에게 걸려.",

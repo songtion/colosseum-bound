@@ -8,7 +8,13 @@ public partial class Game
     Texture2D oaths,seals;
 
     // The same 5x5 plate supplies the shelf, the hand and the enlarged inspection.
-    void DrawEtching(int id,Rect2 frame,Color trim)=>DrawPrint(oaths,5,id,frame,trim);
+    // The plate holds the first 23 cards. The rest wear a stand-in until they are drawn.
+    const int Etched=23;
+    void DrawEtching(int id,Rect2 frame,Color trim)
+    {
+        if(id<Etched)DrawPrint(oaths,5,id,frame,trim);
+        else DrawStandIn(id,frame,trim);
+    }
     void DrawSeal(int id,Rect2 frame,Color trim)=>DrawPrint(seals,3,id,frame,trim);
     void DrawPrint(Texture2D plate,int count,int id,Rect2 frame,Color trim)
     {

@@ -187,6 +187,7 @@ public partial class Game
         var a=actors[f.Kind];
         CombatEvent(f,g,key,amount);
         ShowEvent(f,g,key,amount);
+        ExpansionFx(f,g,key,amount);
         bool watched=run.Bets.Contains(f) || f==lookTarget;
         bool nearby=watched || run.Bets.Contains(g) || g==lookTarget;
         if(key is "스킬" or "공격" or "역전기")

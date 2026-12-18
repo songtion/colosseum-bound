@@ -12,6 +12,7 @@ public sealed partial class Run
     {
         public string Explain { get; init; } = Detail+"마다 "+Gain+"G";
         public string Badge { get; init; } = Gain+"G";
+        public int Rarity { get; init; }
 
         // Contextual cards need a specific opponent or a combat event.
         // Do not predict them when inspecting a fighter before the fight.
@@ -33,57 +34,133 @@ public sealed partial class Run
         public string Combo { get; init; }
         public int Factor { get; init; } = 1;
     }
-    public static readonly string[] Tags = {"연타","반격","처형","나락","독","역전"};
+    public static readonly string[] Tags = {"연타","반격","처형","나락","독","역전","기록"};
+    static bool Edge(Fighter f) => (f.Pos/Battle.ArenaBounds).LengthSquared()>=.64f;
     // IDs are positions in the illustration plates and in saved contracts.
+    // Rarity: 0 common (2 tickets), 1 uncommon (3), 2 rare (4).
     public static readonly Trait[] Traits =
     {
         new("삼연격","연타","세 번째 정타",2,18,(f,k)=>k=="정타" && f.Hits%3==0)
             { Explain="지목한 선수의 세 번째 정타마다 2G" },
         new("연막","반격","회피",6,18,(f,k)=>k=="회피")
             { Explain="지목한 선수가 공격을 피할 때마다 6G" },
-        new("독니","연타","정타",1,20,(f,k)=>k=="정타" && f.Crit>=.1199f)
-            { Explain="치명타율 12% 이상인 선수의 정타마다 1G" },
+        new("급소","연타","치명타",5,20,(f,k)=>k=="치명타")
+            { Explain="지목한 선수의 치명타마다 5G" },
         new("사형 선고","처형","처치",10,22,(f,k)=>k=="처치")
             { Explain="지목한 선수가 상대를 처치할 때마다 10G" },
         new("반사경","반격","패링",10,18,(f,k)=>k=="패링")
             { Explain="상대의 공격을 패링할 때마다 10G" },
         new("배수진","역전","위기",4,20,(f,k)=>k is "정타" or "스킬" && f.Hp*100<=f.MaxHp*35)
             { Explain="체력 35% 이하일 때 정타·스킬마다 4G" },
-        new("이변","역전","이변 생존",60,24)
-            { Explain="배당 ×4 이상인 선수가 살아남으면 60G" },
-        new("쌍날","연타","정타",1,20,(f,k)=>k=="정타" && f.Speed>=1.1f)
-            { Explain="공격 속도 1.1 이상인 선수의 정타마다 1G" },
+        new("대역전","역전","역배 생존",60,24)
+            { Rarity=2, Explain="배당 ×4 이상인 선수가 살아남으면 60G" },
+        new("쌍날","연타","스무 번째 정타",15,20,(f,k)=>k=="정타" && f.Speed>=1.1f && f.Hits%20==0)
+            { Explain="공격 속도 1.1 이상인 선수의 스무 번째 정타마다 15G" },
         new("공명","연타","스킬",4,20,(f,k)=>k=="스킬")
             { Explain="지목한 선수가 스킬을 쓸 때마다 4G" },
         new("추격자","처형","처치 후 정타",5,22,(f,k)=>k=="정타" && f.Kills>0)
-            { Explain="상대를 한 명 처치한 뒤부터 정타마다 5G" },
+            { Rarity=1, Explain="상대를 한 명 처치한 뒤부터 정타마다 5G" },
         new("나락의 손","나락","낙사",60,24,(f,k)=>k=="낙사")
-            { Explain="상대를 절벽 아래로 떨어뜨릴 때마다 60G" },
+            { Rarity=2, Explain="상대를 절벽 아래로 떨어뜨릴 때마다 60G" },
         new("병든 성배","독","상태이상",12,20,(f,k)=>k=="상태이상")
             { Explain="상대에게 상태이상을 걸 때마다 12G" },
         new("두 번째 심장","역전","패시브",20,20,(f,k)=>k=="패시브")
             { Explain="패시브나 직업 역전기가 발동하면 20G" },
-        new("외줄타기","나락","외곽",3,22,(f,k)=>k is "정타" or "회피" or "패링" &&
-            (f.Pos/Battle.ArenaBounds).LengthSquared()>=.64f)
-            { Explain="경기장 바깥 20%에서 정타·회피·패링마다 3G" },
+        new("외줄타기","나락","벼랑 처치",25,22,(f,k)=>k=="처치" && Edge(f))
+            { Rarity=1, Explain="경기장 바깥 20%에 선 채로 처치하면 25G" },
         new("곡예사","반격","회피 후 정타",8,24)
-            { Explain="회피 후 2초 안에 넣은 첫 정타에 8G" },
+            { Rarity=1, Explain="회피 후 2초 안에 넣은 첫 정타에 8G" },
         new("카운터 잭팟","반격","반격",15,24)
-            { Explain="패링한 상대에게 첫 반격이 적중하면 15G" },
+            { Rarity=2, Explain="패링한 상대에게 첫 반격이 적중하면 15G" },
         new("독촉장","독","지속 피해",2,22)
-            { Explain="중독·화상으로 지속 피해를 줄 때마다 2G" },
-        new("불장난","독","화염검 정타",2,16,(f,k)=>k=="정타" && f.Fire)
-            { Explain="화염검을 주운 지목 선수의 정타마다 2G" },
+            { Rarity=1, Explain="중독·화상으로 지속 피해를 줄 때마다 2G" },
+        new("불장난","독","칼날 정타",2,16,(f,k)=>k=="정타" && (f.Fire || f.Coating>=0))
+            { Explain="화염검이나 칼날 후원품을 든 지목 선수의 정타마다 2G" },
         new("배신의 값","처형","배신자 타격",5,18)
             { Explain="후원품을 가로챈 상대에게 넣은 정타마다 5G" },
         new("청부 살인","처형","1위 처치",80,26)
-            { Explain="그날 전투력 1위인 선수를 처치하면 80G" },
+            { Rarity=2, Explain="그날 전투력 1위인 선수를 처치하면 80G" },
         new("동반 입상","역전","함께 생존",20,22,(f,k)=>k=="생존")
-            { Explain="지목 선수가 살아남으면 다른 생존자 1명당 20G" },
+            { Rarity=2, Explain="지목 선수가 살아남으면 다른 생존자 1명당 20G" },
         new("유언장","처형","사망",0,26)
-            { Badge="50%", Explain="지목한 선수가 죽으면 그 경기 카드 수익의 50%를 레벨마다 추가" },
+            { Rarity=2, Badge="30%", Explain="지목한 선수가 죽어도 판 위의 돈 30%를 건진다. 레벨마다 +10%" },
         new("마지막 숨","역전","패시브 후",5,24)
-            { Explain="패시브 발동 후 4초 동안 정타·스킬마다 5G" }
+            { Rarity=1, Explain="패시브 발동 후 4초 동안 정타·스킬마다 5G" },
+        // 23
+        new("선취점","연타","첫 정타",12,22,(f,k)=>k=="선취점")
+            { Rarity=1, Explain="경기 첫 정타를 내 선수가 넣으면 12G, 그 경기 내 연타 카드 수당 +1G" },
+        new("불쏘시개","연타","배수",0,26)
+            { Rarity=2, Badge="×+.5", Explain="정타 10번마다 그 경기 내 연타 카드 배수 +0.5" },
+        new("숫돌","연타","다섯 번째 정타",1,22,(f,k)=>k=="정타" && f.Hits%5==0)
+            { Rarity=1, Explain="다섯 번째 정타마다 1G. 한 경기 정타 30번마다 이 카드 수당이 영구히 +1G" },
+        new("앵콜","연타","열광 중 정타",2,18)
+            { Explain="관중이 열광하는 동안 정타마다 2G" },
+        new("종이 한 장","반격","위기 회피",12,18,(f,k)=>k is "회피" or "패링" && f.Hp*100<=f.MaxHp*35)
+            { Explain="체력 35% 이하에서 회피하거나 패링할 때마다 12G" },
+        new("헛스윙","반격","스킬 흘리기",20,22)
+            { Rarity=1, Explain="상대의 스킬을 회피하거나 패링하면 20G" },
+        new("수금","반격","줍기",10,18,(f,k)=>k is "줍기" or "후원품" or "화염검" or "방패")
+            { Explain="내 선수가 후원품·전리품·무기를 주울 때마다 10G" },
+        new("장부 조작","반격","배수",0,26)
+            { Rarity=2, Badge="왼쪽 ×2", Explain="바로 왼쪽 카드의 지급 ×2. 대신 경기마다 남은 빚 +3%" },
+        new("암표상","반격","연계",0,22)
+            { Rarity=1, Badge="티켓", Explain="3줄 이상 연계가 터진 경기마다 티켓 +1" },
+        new("선혈","처형","퍼스트킬",30,22,(f,k)=>k=="퍼스트킬")
+            { Rarity=1, Explain="내 선수가 그 경기 첫 처치를 따내면 30G" },
+        new("연쇄 살인","처형","연속 처치",30,26,(f,k)=>k=="연속 처치")
+            { Rarity=2, Explain="8초 안에 연속 처치하면 30G. 더블이면 그 경기 처형 카드 ×2, 트리플이면 ×4" },
+        new("화약통","처형","처치",25,18)
+            { Explain="처치마다 25G. 다섯 번 터지면 사라지고 티켓 2장을 돌려받는다" },
+        new("거인 사냥","처형","강자 처치",35,22,(f,k)=>k=="거인 사냥")
+            { Rarity=1, Explain="전투력 순위가 3계단 이상 높은 상대를 처치하면 35G" },
+        new("벼랑 장사","나락","배수",0,26)
+            { Rarity=2, Badge="벼랑 ×2", Explain="내 선수가 경기장 바깥 20%에 서 있는 동안 모든 카드 ×2" },
+        new("외나무다리","나락","저주",0,22)
+            { Rarity=1, Badge="×1.5", Explain="저주. 모든 카드 ×1.5, 대신 내 선수가 밀려나는 거리 1.5배. 분쇄도 맡기기도 안 된다" },
+        new("생환","나락","벼랑 복귀",15,18)
+            { Explain="바깥 10%까지 밀렸다가 3초 안에 안쪽으로 돌아오면 15G" },
+        new("구경값","나락","남의 낙사",20,18)
+            { Explain="누구든 절벽 아래로 떨어지면 20G" },
+        new("동반 추락","나락","판 곱",0,26)
+            { Rarity=2, Badge="판 ×+.5", Explain="내 선수가 낙사시킬 때마다 그 경기 판 위의 돈 전체에 ×+0.5" },
+        new("칵테일","독","이중 상태이상",25,22)
+            { Rarity=1, Explain="상대에게 상태이상 2종이 동시에 걸리면 25G, 그 뒤로 그 경기 독 카드 ×2" },
+        new("조의금","독","병사",18,18)
+            { Explain="상태이상에 걸린 선수가 죽으면 누가 죽였든 18G" },
+        new("임종","독","지속 피해 처치",50,22)
+            { Rarity=1, Explain="내 선수의 중독·화상 피해로 상대가 죽으면 50G" },
+        new("맹독 배양","독","배수",0,26)
+            { Rarity=2, Badge="+5%", Explain="상태이상을 걸 때마다 독 카드 지급이 영구히 +5%. 최대 +100%" },
+        new("함정꾼","독","함정",8,18)
+            { Explain="내가 던진 함정에 다른 선수가 걸릴 때마다 1명당 8G" },
+        new("구사일생","역전","빈사 생존",50,22)
+            { Rarity=1, Explain="체력 10% 이하까지 몰렸다가 살아남으면 50G" },
+        new("난장판","역전","돌발 이변",20,18)
+            { Explain="돌발 이변이 터질 때마다 20G, 맹수 사냥 보상 ×2" },
+        new("독식","역전","결승타",25,26)
+            { Rarity=2, Explain="마지막 처치를 내 선수가 하면 25G. 혼자 살아남으면 150G 더" },
+        new("밑바닥","역전","약자의 한 방",15,22)
+            { Rarity=1, Explain="전투력 6~8위 선수를 지목했을 때 처치·패시브 발동마다 15G" },
+        new("전광판","기록","점수판 배수",0,26)
+            { Rarity=2, Badge="점수 ×", Explain="내 선수의 처치 1번마다 점수판 배수 +0.25, 최대 ×2" },
+        new("피의 영수증","기록","판 곱",0,26)
+            { Rarity=2, Badge="판 ×", Explain="내 선수가 준 피해 100마다 판 위의 돈 전체에 ×+0.04" },
+        new("왕좌","기록","딜왕",30,18)
+            { Explain="점수판에서 내 선수가 준 피해 1위면 30G" },
+        new("도살 면허","기록","킬왕",35,18)
+            { Explain="점수판에서 내 선수가 단독 최다 처치면 35G" },
+        new("조연상","기록","어시스트",6,18)
+            { Explain="점수판에서 어시스트 1번마다 6G, 도움왕이면 30G 더" },
+        new("무임승차","기록","무혈 생존",60,22)
+            { Rarity=1, Explain="처치 0에 생존자 중 준 피해가 가장 적으면 60G" },
+        new("개근상","기록","점수판 배수",0,26)
+            { Rarity=2, Badge="개근", Explain="지목 선수가 살 때마다 점수판 배수 영구 +0.25, 최대 ×2. 죽으면 처음부터" },
+        new("훈장함","기록","칭호",10,22)
+            { Rarity=1, Explain="내 선수가 점수판에서 받은 칭호 1개마다 10G" },
+        new("부고","기록","사망",12,22)
+            { Rarity=1, Explain="지목 선수가 죽어도 처치 1번마다 12G를 바로 받는다. 첫 탈락이면 30G 더" },
+        new("대필","기록","복제",0,22)
+            { Rarity=1, Badge="한 번 더", Explain="바로 왼쪽 기록 카드가 점수판에서 한 번 더 지급된다. 배수 카드는 못 베낀다" }
     };
     // Combat events a card can listen to. Used to name payments in the HUD.
     public static readonly string[] Keys = {"정타","회피","처치","패링","스킬","도움","낙사","상태이상","패시브"};
@@ -94,7 +171,8 @@ public sealed partial class Run
     public static readonly string[] Items =
     {
         "회복약","화염검","철방패","독 칼날","서리 칼날","번개 칼날","신속의 물약","광전사의 술","연막 구슬","막기 장갑",
-        "곰덫","부식 산 항아리","기름 단지","섬광탄","저주 인형","그물","모래 주머니"
+        "곰덫","부식 산 항아리","기름 단지","섬광탄","저주 인형","그물","모래 주머니",
+        "도전자의 깃발","왕관","현상금 벽보","밧줄 갈고리","도박 주사위","맹수 우리 열쇠","가시 레버","보급 호각","돌풍 부채","꽃다발"
     };
     public static readonly string[] ItemInfo =
     {
@@ -102,13 +180,19 @@ public sealed partial class Run
         "이번 경기 무기에 중독 누적","이번 경기 무기에 동상 누적 (이속·공속 감소)","이번 경기 무기에 감전 누적 (기절·시전 끊기)",
         "8초간 이속·공속 +35%","이번 경기 공속 +30%, 방어력 −15","5초 안에 받는 첫 공격을 반드시 회피","이번 경기 패링 확률 +15%p",
         "바닥에 깔린 덫. 처음 밟은 선수 2.5초 묶임","반경 2m 모두 6초간 방어력 −20 (부식)","반경 2.4m 7초간 미끄러짐: 밀치기 거리 1.8배, 낭떠러지 조심 둔해짐",
-        "반경 2.2m 모두 1.2초 기절, 시전 끊기","가장 가까운 한 명 8초간 받는 피해 +30%","반경 1.7m 모두 3초간 이동 불가","반경 2.2m 모두 4초간 공격 40% 빗나감"
+        "반경 2.2m 모두 1.2초 기절, 시전 끊기","가장 가까운 한 명 8초간 받는 피해 +30%","반경 1.7m 모두 3초간 이동 불가","반경 2.2m 모두 4초간 공격 40% 빗나감",
+        "주운 선수에게 12초간 모두가 달려든다. 그동안 회피·패링 +15%p","받는 피해 −15%. 쓴 선수를 처치한 자가 물려받고, 끝까지 내 선수가 쓰면 60G",
+        "가장 가까운 한 명에게 현상금. 내 선수가 처치하면 40G, 남이 처치해도 10G","가장 가까운 한 명을 가장자리 쪽으로 4m 끌어당긴다",
+        "가장 가까운 한 명에게 무작위: 회복 30% · 공격 +30% · 기절 2초 · 중독","맹수 한 마리를 지금 풀어 놓는다",
+        "반경 3.3m 모두 최대 체력 15% 피해와 경직","무기 2자루와 전리품 주머니 2개가 떨어진다","반경 3.5m 모두 가장자리 쪽으로 2.2m 밀려난다",
+        "관중 열기 +80"
     };
     // Sponsor items are consumables and cost gold.
-    public static readonly int[] ItemPrice = {9,14,16,12,12,15,11,13,10,13,10,12,11,14,14,10,12};
-    public static readonly int[] ItemMode = {0,0,0,0,0,0,0,0,0,0,1,2,2,2,3,2,2};
-    public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f};
-    public static bool Hostile(int item) => ItemMode[item]!=0;
+    public static readonly int[] ItemPrice = {9,14,16,12,12,15,11,13,10,13,10,12,11,14,14,10,12,13,18,12,13,8,20,14,16,15,12};
+    public static readonly int[] ItemMode = {0,0,0,0,0,0,0,0,0,0,1,2,2,2,3,2,2,0,0,3,3,3,3,2,3,2,3};
+    public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f,0,0,40,2.6f,2.6f,40,3.3f,40,3.5f,40};
+    public static bool Hostile(int item) => item>=0 && item<ItemMode.Length && ItemMode[item]!=0;
+    public int ItemCost(int i) => Has(Perk.Regular) ? (ItemPrice[i]*7+9)/10 : ItemPrice[i];
     // Goods carried into a match: one of each kind, one per slot. Two slots
     // to begin with; renewal notes add up to two more. One hotkey per slot.
     public const int BaseItemSlots=2, MaxItemSlots=4;
@@ -139,8 +223,6 @@ public sealed partial class Run
     public const int MaxCards=5, MaxCardLevel=3, StakeStep=5, MinStake=5, OpeningStake=20;
     // A broke player is handed an emergency advance before the next match.
     public const int RushGold=20, RushCost=30;
-    // Betting tiers multiply every card payment of the match.
-    public static readonly int[] TierFloor = {0,40,120};
 
     public readonly int[] Inventory = new int[Items.Length];
     public readonly List<int> Cards = new();
@@ -180,12 +262,12 @@ public sealed partial class Run
     public int Stake { get => Phase==Phase.Betting ? Limit(stakeHeld) : stakeHeld; private set => stakeHeld=value; }
     // The most a wager may be, as a share of this contract's original debt.
     // A new run allows a quarter; renewal notes open half, then the whole balance.
-    public static readonly int[] StakeShares = {25,50,100};
+    public static readonly int[] StakeShares = {50,75,100};
     public int StakeCap { get; private set; }
     // Kept for saves from the share-of-balance rule; no longer used.
     public int StakeLevel { get; private set; }
     public bool AllIn => StakeCap>=StakeShares.Length-1;
-    public int StakeLimit => AllIn ? Gold : (int)Math.Min(Gold,((long)Principal*StakeShares[StakeCap]+99)/100);
+    public int StakeLimit => AllIn ? Gold : Math.Max(Math.Min(MinStake,Gold),(int)((long)Gold*StakeShares[StakeCap]/100/StakeStep*StakeStep));
     // Emergency advances taken in this contract, and whether one opened today.
     public int Rush { get; private set; }
     public bool Rushed { get; private set; }
@@ -218,8 +300,7 @@ public sealed partial class Run
     public int Loan => Loans[Round];
     public int TotalStake => Stake;
     int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),Math.Min(MinStake,Gold));
-    public static int TierOf(int stake) => stake>=TierFloor[2] ? 3 : stake>=TierFloor[1] ? 2 : 1;
-    public int Tier => Math.Min(3,TierOf(TotalStake)+(DoubleBooks?1:0));
+    public int Tier => Math.Min(MaxTier,TierAt(TotalStake)+(DoubleBooks?1:0));
     // Odds in quarters by chip value 5..18, about 90% of the fair price measured
     // over 1,500 seeds. Two survivors instead of three make every pick longer.
     static readonly int[][] OddsTable =
@@ -230,14 +311,14 @@ public sealed partial class Run
     public const int UpsetOdds=16;
     public int BaseOdds(Fighter f) => f.OddsQ>0 ? f.OddsQ : OddsTable[Match.Goal>=3?0:1][Math.Clamp(f.Chip,5,18)-5];
     // A rigged scale and a doubled wager with the lender each double the price.
-    public int OddsQuarters(Fighter f) => BaseOdds(f)*(Rigged?2:1)*(Doubled?2:1);
+    public int OddsQuarters(Fighter f) => (int)Math.Min(4000,(long)BaseOdds(f)*(Rigged?3:2)/2*(Doubled?2:1)*(Sworn(Oath.LongShot)?3:2)/2*(Leashed?3:1));
     public static string FormatOdds(int quarters) =>
         "×"+(quarters/4)+(quarters%4==0?"":quarters%4==2?".5":quarters%4==1?".25":".75");
     public int SurvivalReturn(Fighter f) => (int)Math.Min(int.MaxValue,(long)TotalStake*OddsQuarters(f)/4);
 
     public void Bet(Fighter f)
     {
-        if (Phase!=Phase.Betting || !Match.Fighters.Contains(f) || !f.Alive) return;
+        if (Phase!=Phase.Betting || !Match.Fighters.Contains(f) || !f.Alive || BetBlock(f)!=null) return;
         Bets.Clear();
         Bets.Add(f);
     }
@@ -264,12 +345,15 @@ public sealed partial class Run
         hype=Trumpet?HornStart:0;
         hypeTick=FrenzyUntil=0;
         Match.Bless(Pick,LuckFor(Pick));
+        OpenGate(Pick);
+        BoardTitles=0;
         Phase=Phase.Fight;
     }
     public void Step(float dt)
     {
         if(Phase!=Phase.Fight) return;
         Match.Step(dt);
+        Lean();
         if(!Match.Done) return;
         Phase=Phase.Result;
         var pick=Pick;
@@ -277,13 +361,16 @@ public sealed partial class Run
         {
             Pay(pick,"생존",TotalStake,0,quarters:OddsQuarters(pick));
             SurvivalCards(pick);
+            Scoreboard(pick);
             int banked=Pot;
             Pot=0;
             Gold+=banked;
             Actions+=banked;
             if(banked>0) OnBank?.Invoke(banked);
-            GainTickets(SurviveTickets,"지목 선수 생존");
+            GainTickets(Has(Perk.Patron)?3:SurviveTickets,"지목 선수 생존");
         }
+        AfterMatch(pick);
+        PactMatches++;
         SettleDeals(pick);
     }
     public void OpenShop()
@@ -301,21 +388,33 @@ public sealed partial class Run
         int draw=Reroll;
         var shop = new Random(unchecked(seed ^ (Match.Day*0x361962e9) ^ (draw*0x712d219)));
         var pool=Enumerable.Range(0,Traits.Length).Where(i=>LevelOf(i)<MaxCardLevel && !Banned.Contains(i)).ToList();
-        // Draw without replacement. Rare cards carry less weight.
+        // Each place on the shelf first draws a grade, then a card of that
+        // grade. Rare cards come more often in later pacts. The first place is
+        // the regular's: a card of a tag already on the rack, when one is left.
         for(int i=0;i<Sale.Length;i++)
         {
             Sale[i]=-1;
             if(pool.Count==0) continue;
-            int roll=shop.Next(pool.Sum(ShelfWeight)), at=0;
-            while(roll>=ShelfWeight(pool[at])) roll-=ShelfWeight(pool[at++]);
-            Sale[i]=pool[at];
-            pool.RemoveAt(at);
+            int roll=shop.Next(100), rare=RareOdds[Round], fine=FineOdds[Round];
+            int grade=roll<rare ? 2 : roll<rare+fine ? 1 : 0;
+            var kin=i==0 && Cards.Count>0 ? pool.Where(c=>TagCountOf(Traits[c].Tag)>0).ToList() : pool;
+            if(kin.Count==0) kin=pool;
+            // Fall to the nearest grade that still has a card.
+            var shelf=kin.Where(c=>Traits[c].Rarity==grade).ToList();
+            for(int d=1;shelf.Count==0 && d<=2;d++)
+                shelf=kin.Where(c=>Math.Abs(Traits[c].Rarity-grade)==d).ToList();
+            if(shelf.Count==0) shelf=kin;
+            Sale[i]=shelf[shop.Next(shelf.Count)];
+            pool.Remove(Sale[i]);
         }
         Selection=-1;
     }
+    // Chance in a hundred of a rare and of a fine card per shelf place, by pact.
+    public static readonly int[] RareOdds={8,12,16,20}, FineOdds={30,33,36,38};
+    public int ShuffleCost => Has(Perk.Patron) && Reroll==5 ? 0 : ShufflePrice;
     public bool Shuffle()
     {
-        if(!Spend(ShufflePrice)) return false;
+        if(!Spend(ShuffleCost)) return false;
         Reroll+=5;
         Restock();
         return true;
@@ -326,11 +425,11 @@ public sealed partial class Run
         return i<0 ? 0 : CardLevels[i];
     }
     // Tickets: rare cards 4, the dearer common cards 3, the rest 2.
-    public int CardPrice(int id) => Rare(id) ? RareTickets : Traits[id].Price>=22 ? 3 : 2;
+    public int CardPrice(int id) => 2+Traits[id].Rarity;
     public bool BuyItem(int i,bool credit=false)
     {
         if(i<0 || i>=Items.Length || Inventory[i]>0 || ItemKindsHeld>=ItemCap ||
-           !Spend(ItemPrice[i],credit,gold:true)) return false;
+           !Spend(ItemCost(i),credit,gold:true)) return false;
         Inventory[i]++;
         return true;
     }
@@ -365,7 +464,12 @@ public sealed partial class Run
         int owned=Cards.IndexOf(id);
         if(owned>=0) { CardLevels[owned]=Math.Min(MaxCardLevel,CardLevels[owned]+1); return; }
         if(index<0) { Cards.Add(id); CardLevels.Add(1); Brands.Add(-1); }
-        else { Cards[index]=id; CardLevels[index]=1; Brands[index]=-1; }
+        else
+        {
+            Memo[Cards[index]]=0;
+            if(SealCard==Cards[index]) SealCard=-1;
+            Cards[index]=id; CardLevels[index]=1; Brands[index]=-1;
+        }
     }
     public bool Repay()
     {

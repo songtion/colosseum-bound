@@ -78,8 +78,13 @@ public partial class Game
             Run.TwinSeal=>cardName+"  ·  오늘 수당 ×2",
             Run.Gilding=>cardName+"  ·  Lv"+run.CardLevels[card],
             Run.Bundle=>"장물: "+Run.Traits[run.Cards[^1]].Name+" 획득",
-            Run.Horn=>"나팔을 불었다  ·  관중 열기가 절반에서 시작",
-            Run.Rabbit=>"토끼발을 쥐었다  ·  오늘 이변 +"+Run.CharmLuck,
+            Run.Horn=>"앵콜주  ·  관중 열기가 절반에서 시작",
+            Run.Rabbit=>"행운주  ·  오늘 이변 수치 +"+Run.CharmLuck,
+            Run.Bloodwine_=>"선혈주  ·  오늘 퍼스트킬 보상 3배",
+            Run.Bomb=>"폭탄주  ·  오늘은 한 명 덜 살아 나간다",
+            Run.Truce=>"화해주  ·  오늘은 한 명 더 살아 나간다",
+            Run.Riot=>"소동주  ·  오늘 돌발 이변이 터진다",
+            Run.Cup=>"기록원의 잔  ·  오늘 점수판 배수 +1",
             _=>cardName+"  ·  이제 ["+run.SlotTag(card)+"] 카드"
         });
     }
@@ -349,7 +354,7 @@ public partial class Game
             if(id<0)return true;
             if(run.Pocket.Count>=run.PocketCap)
             {Say("주머니가 가득 찼다. 우클릭으로 하나 버릴 수 있다.");sound.Play("remove");return true;}
-            Purchase(Run.Goods[id].Name,Run.Goods[id].Price,credit=>run.BuyGood(slot,credit),gold:true);
+            Purchase(Run.Goods[id].Name,run.GoodCost(id),credit=>run.BuyGood(slot,credit),gold:true);
             return true;
         }
         return false;
@@ -366,10 +371,10 @@ public partial class Game
             int i=stock[j];
             var r=GoodsBtn(j);
             bool owned=run.Inventory[i]>0, room=run.ItemKindsHeld<run.ItemCap;
-            Button(r,"",Run.Hostile(i)?new Color("7a3a30"):new Color("865438"),20,run.Gold>=Run.ItemPrice[i] && !owned && room);
+            Button(r,"",Run.Hostile(i)?new Color("7a3a30"):new Color("865438"),20,run.Gold>=run.ItemCost(i) && !owned && room);
             ItemIcon(i,r.Position+new V(29,31),46);
             Text(Run.Items[i],r.Position.X+58,r.Position.Y+19,15,White,-1,76);
-            Text(Run.ItemPrice[i]+"G",r.Position.X+58,r.Position.Y+42,16,Yellow,-1);
+            Text(run.ItemCost(i)+"G",r.Position.X+58,r.Position.Y+42,16,Yellow,-1);
             if(owned)Text("보유",r.End.X-8,r.Position.Y+42,14,Cyan,1);
             if(r.HasPoint(mouse))tip=(Run.Hostile(i)?"[함정] ":"[후원] ")+Run.ItemInfo[i]+
                 (Run.ItemMode[i] switch{0=>"  ·  먼저 줍는 선수 차지",1=>"  ·  처음 밟는 선수",3=>"  ·  떨어진 곳에서 가장 가까운 한 명",_=>"  ·  떨어진 곳 주변 모두"});
@@ -380,9 +385,9 @@ public partial class Game
             int id=run.GoodsSale[j];
             if(id<0){Box(r,Ink,new Color("493225"),false);Text("판매 완료",r.GetCenter().X,r.GetCenter().Y,16,Soft);continue;}
             var g=Run.Goods[id];
-            Button(r,"",new Color("6a4763"),20,run.Gold>=g.Price);
+            Button(r,"",new Color("6a4763"),20,run.Gold>=run.GoodCost(id));
             Text(g.Name,r.GetCenter().X,r.Position.Y+21,17,White,0,164);
-            Text(g.Price+"G",r.GetCenter().X,r.Position.Y+43,17,Yellow);
+            Text(run.GoodCost(id)+"G",r.GetCenter().X,r.Position.Y+43,17,Yellow);
             if(r.HasPoint(mouse))tip=g.Detail+(g.Anytime?"":"  ·  베팅 화면에서 사용");
         }
         for(int i=0;i<run.Sale.Length;i++)
@@ -476,9 +481,11 @@ public partial class Game
             var o=offers[deskChoice];
             int due=run.Due;
             if(!run.TakeOffer(deskChoice))return;
-            ClearPactPanels();
             sound.Play(o.Red?"repay":"buy");
             Say(o.Red?$"{o.Name}  ·  다음 계약서에 적었다":o.Name+"  ·  장부에 적었다");
+            // Paid early: one more note may be taken before the desk closes.
+            if(run.OffersOpen){deskChoice=-1;Say(o.Name+"  ·  일찍 갚았으니 한 장 더 골라");return;}
+            ClearPactPanels();
             // The notes are answered on the way to the next pact.
             if(run.CanRenew){renewing=true;messageTime=0;}
             return;
@@ -513,7 +520,7 @@ public partial class Game
                 Color ink=o.Red?White:new Color("1c130e"),dim=o.Red?new Color("e0a79a"):new Color("5b4634");
                 float x=r.Position.X,y=r.Position.Y,cx=r.GetCenter().X;
                 Text((i+1)+"",x+24,y+26,17,dim,-1);
-                Text(o.Kind switch{0=>"카드 강화",1=>"연계",2=>"주머니",4=>"이변",5=>"판돈",6=>"후원품",_=>"붉은 쪽지 · 다음 계약 특약"},r.End.X-20,y+26,16,o.Red?Yellow:dim,1);
+                Text(o.Label,r.End.X-20,y+26,16,o.Red?Yellow:dim,1);
                 PlainText(o.Name,cx,y+72,27,ink,320);
                 pen.DrawLine(new(x+24,y+100),new(r.End.X-24,y+100),dim,1);
                 PlainParagraph(o.Gain,x+24,y+132,18,308,ink,3,26);
@@ -523,7 +530,7 @@ public partial class Game
                     Text("대가  ·  "+o.Cost,cx,y+229,17,Yellow,0,312);
                     Text(Run.Deals[o.Arg].Line,cx,y+270,14,dim,0,324);
                 }
-                else PlainText(o.Kind==0?"레벨은 도전이 끝날 때까지 유지":o.Kind==1?"계약이 바뀌어도 유지":o.Kind==4?"도전이 끝날 때까지 유지":o.Kind is 5 or 6?"도전이 끝날 때까지 유지":"암거래 물건을 더 지닌다",cx,y+262,15,dim,320);
+                else PlainText(o.Foot,cx,y+262,15,dim,320);
             }
             Button(DeskLeft,run.CanRedial?$"다시 받기  티켓 {Run.RedialFee}장":"다시 받기 완료",Bronze,20,run.CanRedial && run.Tickets>=Run.RedialFee);
             Button(DeskOk,deskChoice<0?"쪽지를 골라":"이걸로 한다",Red,22,deskChoice>=0);

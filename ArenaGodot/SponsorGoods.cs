@@ -16,7 +16,8 @@ public partial class SponsorHand
         Potion(), Sword(), Shield(),
         Dagger(Venom,0x2f6b2a,true), Dagger(Frost,0x5f88a8,false), Dagger(Spark,0x8a7a2a,false),
         Tonic(), Tankard(), SmokeOrb(), Gauntlet(),
-        BearTrap(), Jar(Acid,0x3e6a2c), Amphora(), Flashbang(), Doll(), Net(), SandBag()
+        BearTrap(), Jar(Acid,0x3e6a2c), Amphora(), Flashbang(), Doll(), Net(), SandBag(),
+        Banner(), Crown(), Poster(), Grapple(), Die(), CageKey(), Lever(), Whistle(), Fan(), Bouquet()
     };
 
     // A short blade with a guard and a glowing coat. Venom drips, frost spikes, sparks zigzag.

@@ -5,12 +5,14 @@ using System.Numerics;
 // and the day alone, so a reload, a replay and a preview all meet the same one.
 public sealed partial class Battle
 {
-    public enum HazardKind { Beast = 1, Spikes, Shower }
+    public enum HazardKind { Beast = 1, Spikes, Shower, Storm, Thumb, Chains, GoldRain }
     // Beast: runs from A to B. Spikes: a circle around A. Shower: one thrown
     // item lands on A and another on B.
     public sealed record Hazard(HazardKind Kind, int Tick, Vector2 A, Vector2 B, int ItemA, int ItemB, BeastKind Animal = BeastKind.Boar)
     {
-        public string Name => Kind switch { HazardKind.Beast => Battle.BeastName(Animal) + " 난입", HazardKind.Spikes => "가시 함정", _ => "무기 세례" };
+        public string Name => Kind switch { HazardKind.Beast => Battle.BeastName(Animal) + " 난입", HazardKind.Spikes => "가시 함정",
+            HazardKind.Storm => "모래폭풍", HazardKind.Thumb => "황제의 엄지", HazardKind.Chains => "사슬 결투",
+            HazardKind.GoldRain => "금화 비", _ => "무기 세례" };
     }
     public const int HazardWarning = 120;
     public const float BeastWidth = 1.7f, SpikeRadius = 3.3f;
@@ -26,8 +28,21 @@ public sealed partial class Battle
         if (Day < 2) return;
         // In the easier arena only about every third day has an incident.
         if (Day >= _easyDay && new Random(unchecked(_seed * 7 + Day * 0x6c8e9cf5) ^ 0x4d2c1a3).Next(3) != 0) return;
+        Incident = Draw(0);
+    }
+
+    // Forced by a bottle or a clause before the gate opens.
+    void Stir(HazardKind kind)
+    {
+        if (Day < 2 && kind == 0) return;
+        Incident = Draw(kind);
+    }
+
+    Hazard Draw(HazardKind forced)
+    {
         var rng = new Random(unchecked(_seed ^ (Day * 0x5bd1e995) ^ 0x2f6e2b1));
-        var kind = (HazardKind)(1 + rng.Next(3));
+        var kind = (HazardKind)(1 + rng.Next(7));
+        if (forced != 0 && Enum.IsDefined(forced)) kind = forced;
         int tick = 60 * 8 + rng.Next(60 * 8);
         Vector2 Spot(float reach) => new Vector2(rng.NextSingle() * 2 - 1, rng.NextSingle() * 2 - 1) * ArenaBounds * reach;
         Vector2 a, b;
@@ -46,7 +61,7 @@ public sealed partial class Battle
             b = Spot(.55f);
         }
         int itemA = 1 + rng.Next(2), itemB = rng.Next(3);
-        Incident = new Hazard(kind, tick, a, b, itemA, itemB, (BeastKind)rng.Next(3));
+        return new Hazard(kind, tick, a, b, itemA, itemB, (BeastKind)rng.Next(3));
     }
 
     void TickHazard()
@@ -65,9 +80,39 @@ public sealed partial class Battle
                 foreach (var f in Fighters)
                     if (Vector2.Distance(f.Pos, h.A) <= SpikeRadius) Maul(f, 15, .3f);
                 break;
+            case HazardKind.Storm: _stormUntil = _ticks + 480; break;
+            case HazardKind.Thumb:
+            {
+                // The emperor spares a killer and turns his thumb on the rest.
+                Fighter low = null;
+                foreach (var f in Fighters)
+                    if (f.Alive && (low == null || f.Hp * (long)low.MaxHp < low.Hp * (long)f.MaxHp)) low = f;
+                if (low == null) break;
+                if (low.Kills > 0) Heal(low, (low.MaxHp * 30 + 50) / 100);
+                else low.Doom = 10;
+                OnEvent?.Invoke(low, low, "엄지", low.Kills > 0 ? 1 : 0);
+                break;
+            }
+            case HazardKind.Chains:
+            {
+                var live = Fighters.FindAll(f => f.Alive);
+                if (live.Count < 3) break;
+                var first = live[_rng.Next(live.Count)];
+                live.Remove(first);
+                var second = live[_rng.Next(live.Count)];
+                _chainA = first.Kind; _chainB = second.Kind; _chainUntil = _ticks + 600;
+                first.Think = second.Think = 0;
+                first.Target = second; second.Target = first;
+                OnEvent?.Invoke(first, second, "사슬", 0);
+                break;
+            }
+            case HazardKind.GoldRain:
+                for (int i = 0; i < 5; ++i) Drops.Add(new Drop(0, Scatter(Vector2.Zero, 6), _ticks));
+                break;
             default:
                 Toss(h.A, h.ItemA);
                 Toss(h.B, h.ItemB);
+                for (int i = 0; i < 3; ++i) Drops.Add(new Drop(1, Scatter(i == 0 ? h.A : h.B, 2.5f), _ticks));
                 break;
         }
     }
@@ -80,6 +125,8 @@ public sealed partial class Battle
         if (amount > 0)
         {
             f.Hp -= amount;
+            Taken[f.Kind] += amount;
+            if (f.Hp * 10 <= f.MaxHp) Brink[f.Kind] = true;
             OnEvent?.Invoke(f, f, "돌발", amount);
         }
         Stagger(f, stun);
@@ -294,6 +341,7 @@ public sealed partial class Battle
         m.Died = _ticks;
         m.Target = null;
         Array.Clear(_onBeast);
+        BeastSlayer = f?.Kind ?? -1;
         OnBeast?.Invoke(m, f, 0, "쓰러짐");
     }
 

@@ -18,13 +18,13 @@ public sealed partial class Run
     public readonly int[] ComboLevels = (int[])ComboStart.Clone();
 
     // Fortune tilts the backed fighter's dodge, parry and critical rolls.
-    public const int MaxLuck=Battle.MaxFavor, FortuneStep=6, UnderdogLuck=3, UnderdogOdds=16, CharmLuck=8;
+    public const int MaxLuck=Battle.MaxFavor, FortuneStep=10, UnderdogLuck=3, UnderdogOdds=16, CharmLuck=10;
     public int Fortune { get; private set; }
     public bool Charm { get; private set; }
     public int LuckFor(Fighter f) => Math.Min(MaxLuck,
-        Fortune+(Charm?CharmLuck:0)+(f!=null && BaseOdds(f)>=UnderdogOdds?UnderdogLuck:0));
+        Fortune+(Charm?CharmLuck:0)+(f!=null && BaseOdds(f)>=UnderdogOdds?(Has(Perk.Underdog)?8:UnderdogLuck):0));
 
-    // The order of the rack decides which cards can chain.
+    // The order of the rack decides which cards stand next to each other.
     public bool SwapCards(int a,int b)
     {
         if(Phase is not (Phase.Betting or Phase.Shop) || a==b || a<0 || b<0 || a>=Cards.Count || b>=Cards.Count ||
@@ -35,9 +35,22 @@ public sealed partial class Run
         return true;
     }
 
-    // Kind: 0 card to the top level, 1 every chain, 2 pocket slot, 3 a clause of the next pact, 4 fortune,
-    // 5 a larger share of the balance for the wager, 6 one more goods slot.
-    public record Offer(int Kind,int Arg,string Name,string Gain,string Cost,bool Red);
+    // Kind: 0 a card one level up, 1 every chain, 2 pocket slot, 3 a clause of the next pact, 4 fortune,
+    // 5 a larger share of the purse for the wager, 6 one more goods slot, 7 a standing favour (Arg is
+    // its place in PerkNotes), 8 the repeat seal on a card, 9 a fighter signed to the house.
+    public record Offer(int Kind,int Arg,string Name,string Gain,string Cost,bool Red)
+    {
+        public string Label => Kind switch
+        {
+            0=>"카드 강화",1=>"연계",2=>"주머니",4=>"이변 수치",5=>"판돈",6=>"후원품",7=>"대접",8=>"인장",9=>"전속",
+            _=>"붉은 쪽지 · 다음 계약 특약"
+        };
+        public string Foot => Kind switch
+        {
+            0=>"레벨은 도전이 끝날 때까지 유지",8=>"카드를 잃으면 인장도 사라진다",9=>"그 선수가 죽으면 끝난다",
+            _=>"도전이 끝날 때까지 유지"
+        };
+    }
     public const int RedialFee=1, MaxPocketBonus=2;
     // The round whose notes were answered, counted from one.
     public int OfferDay { get; private set; }
@@ -46,77 +59,128 @@ public sealed partial class Run
     public int PocketCap => PocketSize+PocketBonus;
     // The red note taken with this renewal. It is written into the next pact.
     public int Clause { get; private set; } = -1;
-    // The lender slides his three notes across once a pact, when it is paid
+    // Notes already taken at this renewal, by their place on the desk.
+    public int OfferTaken { get; private set; }
+    // Paid with a day or more to spare: two notes instead of one.
+    public int NotePicks => Remaining>=1 ? 2 : 1;
+    public int NotesLeft => !CanRenew || OfferDay==Round+1 ? 0 : NotePicks-BitCount(OfferTaken);
+    static int BitCount(int v) { int n=0; for(;v!=0;v&=v-1) n++; return n; }
+    // The lender slides his notes across once a pact, when it is paid
     // and the next one is on the table.
-    public bool OffersOpen => CanRenew && OfferDay!=Round+1;
+    public bool OffersOpen => NotesLeft>0 && Offers.Length>0;
 
     Random OfferDice(int salt) =>
         new(unchecked(seed ^ ((Round+1)*0x1b873593) ^ (Redials*0x632be5ab) ^ salt));
 
-    // The three notes of this renewal. They stay the same until one is taken or redrawn.
+    // Every note on the desk at this renewal, taken ones included. Two white
+    // notes, one red, and the wager limit beside them until the all-in is open.
+    Offer[] deskCache;
+    int deskKey=-1;
+    Offer[] Desk()
+    {
+        // Until the first note is taken the desk follows the rack. After that
+        // the remaining notes must not change under the player's hand.
+        int key=Round*8+Redials;
+        if(OfferTaken!=0 && deskCache!=null && deskKey==key) return deskCache;
+        deskKey=key;
+        return deskCache=DrawDesk();
+    }
+    Offer[] DrawDesk()
+    {
+        var rng=OfferDice(0x52dce729);
+        var white=new System.Collections.Generic.List<Offer>();
+        var raw=Enumerable.Range(0,Cards.Count).Where(i=>CardLevels[i]<MaxCardLevel).ToArray();
+        if(raw.Length>0)
+        {
+            int slot=raw[rng.Next(raw.Length)];
+            white.Add(new(0,slot,Traits[Cards[slot]].Name+" 강화",
+                $"Lv{CardLevels[slot]} → Lv{CardLevels[slot]+1}"+(Traits[Cards[slot]].Gain>0?$"  ·  수당 {CardValue(slot)}G → {CardValue(slot)/LevelRate(CardLevels[slot])*LevelRate(CardLevels[slot]+1)}G":"  ·  효과가 반 단계 커진다"),null,false));
+        }
+        white.Add(new(1,0,"모든 연계 ×+1",
+            $"2줄 ×{ComboLevels[0]+1} · 3줄 ×{ComboLevels[1]+1} · 4줄 ×{ComboLevels[2]+1} · 5줄 ×{ComboLevels[3]+1} · 대이변 ×{ComboLevels[Upheaval]+1}",null,false));
+        if(Fortune<MaxLuck) white.Add(new(4,0,"이변 수치 +"+Math.Min(FortuneStep,MaxLuck-Fortune),
+            $"지목 선수의 회피·패링·치명타 +{Math.Min(FortuneStep,MaxLuck-Fortune)*.5f:0.#}%p  ·  지금 {Fortune}",null,false));
+        if(PocketBonus<MaxPocketBonus) white.Add(new(2,0,"안주머니","술과 도구를 넣는 주머니 +1칸",null,false));
+        if(ItemCap<MaxItemSlots) white.Add(new(6,0,"후원품 칸 +1",$"경기에 들고 가는 후원품 {ItemCap}칸 → {ItemCap+1}칸  ·  최대 {MaxItemSlots}칸",null,false));
+        for(int i=0;i<PerkNotes.Length;i++)
+            if(!Has(PerkNotes[i].Id)) white.Add(new(7,i,PerkNotes[i].Name,PerkNotes[i].Gain,null,false));
+        if(SealCard<0 && Cards.Count>0)
+        {
+            var paying=Enumerable.Range(0,Cards.Count).Where(i=>Traits[Cards[i]].Gain>0).ToArray();
+            if(paying.Length>0)
+            {
+                int slot=paying[rng.Next(paying.Length)];
+                white.Add(new(8,slot,"재발동 인장",$"{Traits[Cards[slot]].Name}: 경기마다 처음 세 번의 발동이 두 배로 계산된다",null,false));
+            }
+        }
+        var last=Pick;
+        if(last is {Alive:true} && !SignedTo(last))
+            white.Add(new(9,last.Kind,"전속 계약",$"{last.Name}에게 도장을 찍는다. 이 선수를 지목한 경기는 모든 카드 ×1.5",null,false));
+        var notes=new System.Collections.Generic.List<Offer>();
+        for(int n=0;n<2 && white.Count>0;n++)
+        {
+            int at=rng.Next(white.Count);
+            notes.Add(white[at]);
+            white.RemoveAt(at);
+        }
+        int deal=DealDraw();
+        if(deal>=0) notes.Add(new Offer(3,deal,Deals[deal].Name,DealGain(deal),DealCost(deal),true));
+        else if(white.Count>0) notes.Add(white[rng.Next(white.Count)]);
+        if(StakeCap<StakeShares.Length-1)
+            notes.Add(new(5,StakeCap+1,StakeCap+1==StakeShares.Length-1?"올인 허가":$"판돈 한도 {StakeShares[StakeCap+1]}%",
+                StakeCap+1==StakeShares.Length-1?$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → 전부(올인)"
+                    :$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → {StakeShares[StakeCap+1]}%",null,false));
+        return notes.ToArray();
+    }
+    // Places on the desk that can still be taken. A pact carries one red clause.
+    int[] OpenPlaces(Offer[] desk) => Enumerable.Range(0,desk.Length)
+        .Where(i=>(OfferTaken & 1<<i)==0 && !(desk[i].Red && Clause>=0)).ToArray();
+
+    // The notes still on the desk. They stay the same until one is taken or redrawn.
     public Offer[] Offers
     {
         get
         {
-            if(!OffersOpen) return Array.Empty<Offer>();
-            var rng=OfferDice(0x52dce729);
-            Offer Chains() => new(1,0,"모든 연계 ×+1",
-                $"2줄 ×{ComboLevels[0]+1} · 3줄 ×{ComboLevels[1]+1} · 4줄 ×{ComboLevels[2]+1} · 5줄 ×{ComboLevels[3]+1} · 대이변 ×{ComboLevels[Upheaval]+1}",null,false);
-            Offer Luck() => new(4,0,"이변 +"+Math.Min(FortuneStep,MaxLuck-Fortune),
-                $"지목 선수의 회피·패링·치명타 +{Math.Min(FortuneStep,MaxLuck-Fortune)*.5f:0.#}%p  ·  지금 이변 {Fortune}",null,false);
-            Offer Sleeve() => new(2,0,"안주머니","소모품 주머니 +1칸",null,false);
-            // Drawn in a fixed order so the notes do not change when the desk is visited again.
-            int card=rng.Next(MaxCards), roll=rng.Next(6);
-            var raw=Enumerable.Range(0,Cards.Count).Where(i=>CardLevels[i]<MaxCardLevel).ToArray();
-            Offer first;
-            if(raw.Length>0)
-            {
-                int slot=raw[card%raw.Length];
-                first=new(0,slot,Traits[Cards[slot]].Name+" 최대 강화",
-                    $"Lv{CardLevels[slot]} → Lv{MaxCardLevel}  ·  수당 {CardValue(slot)}G → {CardValue(slot)/LevelRate(CardLevels[slot])*LevelRate(MaxCardLevel)}G",null,false);
-            }
-            else first=Chains();
-            bool luck=Fortune<MaxLuck, sleeve=PocketBonus<MaxPocketBonus, chains=first.Kind!=1;
-            var second=roll>=4 && sleeve ? Sleeve() : roll>=2 && luck || !chains ? (luck ? Luck() : Sleeve()) : Chains();
-            // Until the all-in is open, the wager limit always sits on the desk.
-            if(StakeCap<StakeShares.Length-1)
-                second=new(5,StakeCap+1,StakeCap+1==StakeShares.Length-1?"올인 허가":$"판돈 한도 {StakeShares[StakeCap+1]}%",
-                    StakeCap+1==StakeShares.Length-1?$"판돈 한도 빚의 {StakeShares[StakeCap]}% → 잔액 전부(올인)"
-                        :$"판돈 한도 빚의 {StakeShares[StakeCap]}% → {StakeShares[StakeCap+1]}%",null,false);
-            int deal=DealOffer;
-            bool rack=ItemCap<MaxItemSlots;
-            Offer Rack() => new(6,0,"후원품 칸 +1",$"경기에 들고 가는 후원품 {ItemCap}칸 → {ItemCap+1}칸  ·  최대 {MaxItemSlots}칸",null,false);
-            var third=deal>=0 ? new Offer(3,deal,Deals[deal].Name,DealGain(deal),DealCost(deal),true)
-                : rack ? Rack() : second.Kind!=4 && luck ? Luck() : second.Kind!=2 && sleeve ? Sleeve() : Chains();
-            // With a red note on the desk, the goods slot can still take the middle.
-            if(deal>=0 && rack && second.Kind!=5 && roll<3) second=Rack();
-            return new[] {first,second,third};
+            if(NotesLeft<=0) return Array.Empty<Offer>();
+            var desk=Desk();
+            return OpenPlaces(desk).Select(i=>desk[i]).ToArray();
         }
     }
 
     public bool TakeOffer(int index)
     {
-        var offers=Offers;
-        if(index<0 || index>=offers.Length) return false;
-        var o=offers[index];
+        if(NotesLeft<=0) return false;
+        var desk=Desk();
+        var open=OpenPlaces(desk);
+        if(index<0 || index>=open.Length) return false;
+        var o=desk[open[index]];
+        if(o.Kind is 0 or 8 && o.Arg>=Cards.Count) return false;
         switch(o.Kind)
         {
-            case 0: CardLevels[o.Arg]=MaxCardLevel; break;
+            case 0: CardLevels[o.Arg]=Math.Min(MaxCardLevel,CardLevels[o.Arg]+1); break;
             case 1: for(int i=0;i<ComboLevels.Length;i++) ComboLevels[i]++; break;
             case 2: PocketBonus++; break;
             case 4: Fortune=Math.Min(MaxLuck,Fortune+FortuneStep); break;
             case 5: StakeCap=Math.Max(StakeCap,o.Arg); break;
             case 6: ItemBonus=Math.Min(MaxItemSlots-BaseItemSlots,ItemBonus+1); break;
+            case 7: Perks|=PerkNotes[o.Arg].Id; break;
+            case 8: SealCard=Cards[o.Arg]; break;
+            case 9:
+                var f=Match.Fighters.Find(x=>x.Kind==o.Arg);
+                if(f!=null) { Signed=f.Kind; SignedName=f.Name; }
+                break;
             default: Clause=o.Arg; break;
         }
         // A card raised to the top is no longer for sale.
         for(int i=0;i<Sale.Length;i++) if(Sale[i]>=0 && LevelOf(Sale[i])>=MaxCardLevel) Sale[i]=-1;
-        OfferDay=Round+1;
+        // The desk is drawn again after a pick, so remember places, not notes.
+        OfferTaken|=1<<open[index];
+        if(NotePicks-BitCount(OfferTaken)<=0 || OpenPlaces(desk).Length==0) OfferDay=Round+1;
         return true;
     }
 
-    // One paid redraw a day.
-    public bool CanRedial => OffersOpen && Redials==0;
+    // One paid redraw a day, before the first note is taken.
+    public bool CanRedial => OffersOpen && Redials==0 && OfferTaken==0;
     public bool Redial()
     {
         if(!CanRedial || !Spend(RedialFee)) return false;

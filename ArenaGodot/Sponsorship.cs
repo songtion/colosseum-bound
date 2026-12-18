@@ -31,13 +31,13 @@ public sealed partial class Fighter
         Slick = Math.Max(0, Slick - dt);
     }
 
-    internal float GoodsTempo => (Haste > 0 ? 1.35f : 1) * (Frenzy ? 1.3f : 1);
+    internal float GoodsTempo => (Haste > 0 ? 1.35f : 1) * (Frenzy ? 1.3f : 1) * (Cheered > 0 ? 1.15f : 1);
     internal float GoodsMove => Root > 0 ? 0 : (Haste > 0 ? 1.35f : 1) * (Slick > 0 ? .8f : 1);
 }
 
 public sealed partial class Battle
 {
-    public const int ItemKinds = 17;
+    public const int ItemKinds = 27;
 
     void SupplyMore(Fighter f, int item)
     {
@@ -58,7 +58,7 @@ public sealed partial class Battle
             case 14: f.Hex = Math.Max(f.Hex, 8); break;
             case 15: f.Root = Math.Max(f.Root, 3); break;
             case 16: f.Blind = Math.Max(f.Blind, 4); break;
-            default: return;
+            default: SupplyNew(f, item); return;
         }
         OnEvent?.Invoke(f, f, trap ? "함정" : "후원품", item);
     }

@@ -215,14 +215,14 @@ public partial class Game
             if(owned)
             {
                 PlainText("보유 중",px/2,SlotPy/2,22,Cyan,px-20);
-                EndPage();PriceTag(1,j,Run.ItemPrice[item],false,"보유");continue;
+                EndPage();PriceTag(1,j,run.ItemCost(item),false,"보유");continue;
             }
             float bob=hot?-6:0;
             ItemIcon(item,new V(px/2,78+bob),hot?112:104);
             Text(Run.Items[item],px/2,158,19,Run.Hostile(item)?new Color("ff9a86"):White,0,px-16);
             if(!room)pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color(0,0,0,.45f));
             EndPage();
-            PriceTag(1,j,Run.ItemPrice[item],run.Gold>=Run.ItemPrice[item] && room,gold:true);
+            PriceTag(1,j,run.ItemCost(item),run.Gold>=run.ItemCost(item) && room,gold:true);
             if(hot)tip=(Run.Hostile(item)?"[함정] ":"[후원] ")+Run.ItemInfo[item]+
                 (Run.ItemMode[item] switch{0=>"  ·  먼저 줍는 선수 차지",1=>"  ·  처음 밟는 선수",3=>"  ·  떨어진 곳에서 가장 가까운 한 명",_=>"  ·  떨어진 곳 주변 모두"})+
                 (room?"":$"  ·  후원품 칸 {run.ItemCap}칸이 가득");
@@ -242,7 +242,7 @@ public partial class Game
             Text(g.Name,px*.62f,70,21,White,0,px*.66f);
             Text(g.Anytime?"언제든 사용":"베팅 때 사용",px*.62f,104,15,Soft,0,px*.66f);
             EndPage();
-            PriceTag(0,j,g.Price,run.Gold>=g.Price && run.Pocket.Count<run.PocketCap,gold:true);
+            PriceTag(0,j,run.GoodCost(id),run.Gold>=run.GoodCost(id) && run.Pocket.Count<run.PocketCap,gold:true);
             if(hot)tip=g.Detail+(g.Anytime?"":"  ·  베팅 화면에서 사용")+(run.Pocket.Count>=run.PocketCap?"  ·  주머니가 가득":"");
         }
         // The side panel: a counter and the reroll button.
@@ -257,7 +257,7 @@ public partial class Game
         Text("빚 "+run.Due+"G",75,96,16,new Color("f07a5a"),0,136);
         Text(run.CanCredit?"외상 가능":run.CreditDebt>0?"외상 사용":"외상 불가",75,121,13,run.CanCredit?Yellow:new Color("6f8a5a"),0,136);
         EndPage();
-        bool canRoll=run.Tickets>=run.ShufflePrice, rollHot=RefreshBtn.HasPoint(mouse);
+        bool canRoll=run.Tickets>=run.ShuffleCost, rollHot=RefreshBtn.HasPoint(mouse);
         Page(ButtonXf);
         pen.DrawRect(new Rect2(0,0,150,250),new Color("2a1512"));
         Text("다시 뽑기",75,30,19,Brass,0,140);
@@ -265,7 +265,7 @@ public partial class Game
         pen.DrawCircle(new V(75,112+(rollHot?4:0)),46,canRoll?(rollHot?new Color("ff5a3c"):new Color("c8261a")):new Color("5a2a22"));
         pen.DrawCircle(new V(66,100+(rollHot?4:0)),14,new Color(1,1,1,.25f));
         TicketGlyph(new V(56,200),24,canRoll?Yellow:Soft,new Color("2a1512"));
-        Text(run.ShufflePrice+"장",88,200,24,canRoll?Yellow:Soft,0,70);
+        Text((run.ShuffleCost==0?"무료":run.ShuffleCost+"장"),88,200,24,canRoll?Yellow:Soft,0,70);
         Text("카드 3장",75,230,14,Soft,0,140);
         EndPage();
         if(rollHot)tip="버튼을 누르면 카드 칸 3장이 한꺼번에 바뀐다.";
@@ -673,7 +673,7 @@ public partial class Game
         Color ink=o.Red?White:new Color("1c130e"),dim=o.Red?new Color("e0a79a"):new Color("5b4634");
         float x=0,y=0,cx=178;
         Text((i+1)+"",x+24,y+26,17,dim,-1);
-        Text(o.Kind switch{0=>"카드 강화",1=>"연계",2=>"주머니",4=>"이변",5=>"판돈",6=>"후원품",_=>"붉은 쪽지 · 다음 계약 특약"},r.End.X-20,y+26,16,o.Red?Yellow:dim,1);
+        Text(o.Label,r.End.X-20,y+26,16,o.Red?Yellow:dim,1);
         PlainText(o.Name,cx,y+72,27,ink,320);
         pen.DrawLine(new(x+24,y+100),new(r.End.X-24,y+100),dim,1);
         PlainParagraph(o.Gain,x+24,y+132,18,308,ink,3,26);
@@ -683,7 +683,7 @@ public partial class Game
             Text("대가  ·  "+o.Cost,cx,y+229,17,Yellow,0,312);
             Text(Run.Deals[o.Arg].Line,cx,y+270,14,dim,0,324);
         }
-        else PlainText(o.Kind==0?"레벨은 도전이 끝날 때까지 유지":o.Kind==1?"계약이 바뀌어도 유지":o.Kind==4?"도전이 끝날 때까지 유지":o.Kind is 5 or 6?"도전이 끝날 때까지 유지":"암거래 물건을 더 지닌다",cx,y+262,15,dim,320);
+        else PlainText(o.Foot,cx,y+262,15,dim,320);
         if(chosen)
         {
             Slab(new Rect2(60,-46,236,38),new Color("3a1a08"),5);

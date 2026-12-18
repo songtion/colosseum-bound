@@ -82,7 +82,7 @@ public sealed partial class Fighter
         Parry += .08f;
         Dodge += .08f;
     }
-    public int Attack => Fire ? (_baseAttack * 14 + 5) / 10 : _baseAttack;
+    public int Attack => (Fire ? (_baseAttack * 14 + 5) / 10 : _baseAttack) * (100 + AttackUp) / 100;
     public int Defense => _baseDefense + (Shield ? 35 : 0) - (Ailments[5] > 0 ? 20 : 0) - (Frenzy ? 15 : 0);
     public float Speed { get; private set; }
     public float MoveSpeed { get; private set; }
@@ -153,6 +153,7 @@ public sealed partial class Fighter
         _entryHp = Hp;
         Fallen = Fire = Shield = SkillAttack = UltUsed = UltCasting = false;
         ClearGoods();
+        ClearMarks();
         PassiveUsed = false;
         PassiveTime = 0;
         Cleanse();
@@ -243,7 +244,7 @@ public sealed partial class Battle
 
     public List<Fighter> Fighters { get; } = new(8);
     public int Day { get; private set; } = 1;
-    public int Goal => GoalOn(Day);
+    public int Goal => Math.Clamp(GoalOn(Day) + _goalShift, 1, 4);
     // How many walk out is drawn per day from the seed: 4 at 39%, 3 at 33%,
     // 2 at 22%, 1 at 6% (the owner's 35/30/20/5, scaled to a whole). The
     // first day always lets four out.
@@ -374,7 +375,7 @@ public sealed partial class Battle
                 battle.Bless(target, p.Item - FavorItem);
                 continue;
             }
-            if (battle.Done || target?.Alive != true || p.Item is < 0 or >= ItemKinds)
+            if (battle.Done || target?.Alive != true || p.Item is < 0 or >= OrderKinds)
                 throw new InvalidDataException("Impossible pickup.");
             battle.Give(target, p.Item);
         }
@@ -459,6 +460,7 @@ public sealed partial class Battle
         Fighters.Clear();
         Alive = 8;
         _pending = _ticks = _strikeId = 0;
+        ResetRecords();
         if (Day != 1) _rng.Shuffle(_order);
         var tiers = Day >= _tierDay ? DayTiers(previous) : null;
         int sum = 0;
@@ -504,8 +506,9 @@ public sealed partial class Battle
 
     public void Give(Fighter f, int item)
     {
-        if (Done || f == null || !f.Alive || !Fighters.Contains(f) || item is < 0 or >= ItemKinds) return;
+        if (Done || f == null || !f.Alive || !Fighters.Contains(f) || item is < 0 or >= OrderKinds) return;
         _pickups.Add(new Pickup(Day, _ticks, f.Kind, item));
+        if (item < ItemKinds) ++Picked[f.Kind];
         Supply(f, item);
     }
 
@@ -569,6 +572,7 @@ public sealed partial class Battle
         }
         TickHazard();
         TickBeast();
+        TickDrops();
         foreach (var f in Fighters)
         {
             if (!f.Alive) continue;
@@ -578,6 +582,7 @@ public sealed partial class Battle
             f.Stun -= Tick;
             f.Smoke -= Tick;
             f.TickGoods(Tick);
+            f.TickMarks(Tick);
             f.UltTimer -= Tick;
             f.Think -= Tick;
             if (f.Target?.Alive != true)
@@ -623,6 +628,7 @@ public sealed partial class Battle
             float wounds = 1 - (float)g.Hp / g.MaxHp;
             if (f.Kind == 0) cost -= 2.5f * wounds;
             if (g == f.Target) cost -= .3f;
+            if (Hunts(f, g)) cost -= 60;
             if (Time - f.Received[g.Kind] < 1.15f) cost -= f.Personality == "앙심" ? 2.3f : .4f;
             switch (f.Personality)
             {
@@ -643,7 +649,7 @@ public sealed partial class Battle
             }
             if (cost < best) (best, next) = (cost, g);
         }
-        f.Target = next;
+        f.Target = ChainMate(f) ?? next;
         f.Think = .45f + _rng.NextSingle() * .5f;
         if (_rng.Next(3) == 0) f.Side = -f.Side;
     }
@@ -809,7 +815,8 @@ public sealed partial class Battle
             StartUltimate(g, f, .2f);
             return true;
         }
-        if (g.Smoke > 0 || (f.Blind > 0 && _rng.NextSingle() < .4f) || _rng.NextSingle() < g.Dodge)
+        if (g.Smoke > 0 || (f.Blind > 0 && _rng.NextSingle() < .4f) || (Storm && _rng.NextSingle() < .3f) ||
+            _rng.NextSingle() < g.Dodge + (g.Flag > 0 ? .15f : 0))
         {
             g.Smoke = 0;
             if (g.Active(0)) g.PassiveTime = 0;
@@ -821,7 +828,7 @@ public sealed partial class Battle
         }
         if (f.Kind == 7 || (skill && f.Kind == 0)) return false;
         bool front = g.Target == f || Vector2.Dot(g.Target.Pos - g.Pos, dir) <= 0;
-        if (!front || _rng.NextSingle() >= g.Parry + (g.Guard ? .15f : 0)) return false;
+        if (!front || _rng.NextSingle() >= g.Parry + (g.Guard ? .15f : 0) + (g.Flag > 0 ? .15f : 0)) return false;
         ++g.Parries;
         Stagger(f, f.Kind == 4 ? .46f : .19f);
         OnEvent?.Invoke(g, f, "패링", 0);
@@ -842,7 +849,9 @@ public sealed partial class Battle
             0 => 1.9f, 1 => 1.65f, 2 => 1.55f, 3 => 1.4f, 4 => .84f, 5 => 1.4f, 6 => 1.32f, _ => 1.28f
         } : 1;
         int raw = RollDamage(f, g, scale, out bool crit);
-        if (Damage(f, g, raw, skill ? 45 : 28) == 0 || !g.Alive) return;
+        int dealt = Damage(f, g, raw, skill ? 45 : 28);
+        if (dealt > 0 && crit && f.Alive) OnEvent?.Invoke(f, g, "치명타", dealt);
+        if (dealt == 0 || !g.Alive) return;
         if (skill && f.Kind == 1) Stagger(g, .33f);
         float shove = skill ? f.Kind switch { 1 => 1.45f, 2 => .75f, 5 => .95f, 6 => .9f, _ => 0 } : 0;
         if (crit && f.Kind is 1 or 2 or 6) shove = Math.Max(shove, .8f);
@@ -866,6 +875,7 @@ public sealed partial class Battle
     {
         if (!victim.Alive || Done || victim.Active(6) || (victim.Kind == 1 && victim.UltTimer > 0)) return;
         if (victim.Slick > 0) metres *= 1.8f;
+        if (victim.Unsteady) metres *= 1.5f;
         var path = dir * metres;
         var p = victim.Pos / ArenaEdge;
         var v = path / ArenaEdge;
@@ -892,6 +902,9 @@ public sealed partial class Battle
         if (Done || !g.Alive || (g.Kind == 1 && g.UltTimer > 0)) return 0;
         if (!execute && g.Active(2)) raw = (int)MathF.Round(raw * .55f);
         if (g.Hex > 0) raw = (int)MathF.Round(raw * 1.3f);
+        if (g.Goad > 0) raw = (int)MathF.Round(raw * 1.3f);
+        if (g.Doom > 0) raw = (int)MathF.Round(raw * 1.5f);
+        if (g.Crown) raw = (int)MathF.Round(raw * .85f);
         int amount = Math.Clamp(raw, 1, g.Hp);
         if ((_legacyRules || g.HasFinisher) && amount == g.Hp && !g.UltUsed)
         {
@@ -917,6 +930,7 @@ public sealed partial class Battle
         g.HitOrder[f.Kind] = ++_strikeId;
         if (!status) ++f.Hits;
         if (!g.Alive) --Alive;
+        NoteDamage(f, g, amount, status);
         OnEvent?.Invoke(f, g, status ? "지속 피해" : "정타", amount);
         if (!status)
         {
@@ -941,10 +955,11 @@ public sealed partial class Battle
         ++f.Kills;
         if (g.Fallen) OnEvent?.Invoke(f, g, "낙사", 1);
         OnEvent?.Invoke(f, g, "처치", 1);
+        NoteKill(f, g);
         Fighter helper = null;
         foreach (var other in Fighters)
         {
-            if (other == f || other == g || Time - g.Received[other.Kind] > 3f) continue;
+            if (other == f || other == g || Time - g.Received[other.Kind] > 5f) continue;
             if (helper == null || g.HitOrder[other.Kind] > g.HitOrder[helper.Kind]) helper = other;
         }
         if (helper != null)

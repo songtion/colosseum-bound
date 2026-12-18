@@ -13,7 +13,7 @@ public partial class Game
         var list=new List<Seal>();
         if(run.StakeCap>0)
             list.Add(new(0,new("b0242b"),run.AllIn?"올인 허가":$"판돈 한도 {Run.StakeShares[run.StakeCap]}%",
-                run.AllIn?"잔액 전부를 한 선수에게 걸 수 있다":$"판돈을 이번 계약 빚의 {Run.StakeShares[run.StakeCap]}%까지 걸 수 있다",run.StakeCap));
+                run.AllIn?"잔액 전부를 한 선수에게 걸 수 있다":$"판돈을 가진 돈의 {Run.StakeShares[run.StakeCap]}%까지 걸 수 있다",run.StakeCap));
         if(run.ItemBonus>0)
             list.Add(new(1,new("3d7a3a"),$"후원품 칸 +{run.ItemBonus}",$"경기에 들고 가는 후원품 {Run.BaseItemSlots}칸 → {run.ItemCap}칸",run.ItemBonus));
         if(run.PocketBonus>0)
@@ -24,9 +24,30 @@ public partial class Game
         if(chains>0)
             list.Add(new(4,new("a8741e"),$"연계 강화 ×+{chains}",
                 $"2줄 ×{run.ComboLevels[0]} · 3줄 ×{run.ComboLevels[1]} · 4줄 ×{run.ComboLevels[2]} · 5줄 ×{run.ComboLevels[3]} · 대이변 ×{run.ComboLevels[Run.Upheaval]}",chains));
+        // Standing favours from the white notes, each in its own wax.
+        for(int i=0;i<Run.PerkNotes.Length;i++)
+            if(run.Has(Run.PerkNotes[i].Id))
+                list.Add(new(i%5,Color.FromHsv((i*.19f+.07f)%1f,.62f,.62f),Run.PerkNotes[i].Name,Run.PerkNotes[i].Gain,1));
+        if(run.SealCard>=0)
+            list.Add(new(2,new("c9a227"),"재발동 인장",Run.Traits[run.SealCard].Name+": 경기마다 처음 세 번의 발동이 두 배",1));
+        if(run.Signed>=0)
+            list.Add(new(0,new("1f6f6a"),"전속 계약",run.SignedName+"을(를) 지목한 경기는 모든 카드 ×1.5 · 죽으면 끝",1));
+        // Clauses of the pact in force, in the lender's red.
+        (Run.Oath Id,string Name,string Detail)[] oaths=
+        {
+            (Run.Oath.FirstBlood,"퍼스트킬 내기","내 선수가 따내면 돈, 남이 따내면 빚"),
+            (Run.Oath.Unbeaten,"무패 서약","세 경기 무사망이면 다음 빚 −15%, 죽으면 빚 +10%"),
+            (Run.Oath.LongShot,"역배 서약","생존 배당 ×1.5 · 전투력 5위 이하만 지목"),
+            (Run.Oath.BeastNight,"맹수의 밤","매 경기 맹수 난입 · 사냥 보상 ×3"),
+            (Run.Oath.Bloodbath,"피바다 조항","모든 카드 ×1.5 · 생존자 한 명 감소"),
+            (Run.Oath.Rebond,"되빚","경기마다 남은 빚 +12%"),
+            (Run.Oath.Leash,"목줄","첫 경기 배당 ×3 · 전투력 4~6위만 지목")
+        };
+        foreach(var o in oaths)
+            if(run.Sworn(o.Id))list.Add(new(4,new("8e1414"),o.Name,o.Detail,1));
         return list;
     }
-    static V SealAt(int i)=>new(46,PurseY+122+i*60);
+    static V SealAt(int i)=>new(46+i/4*54,PurseY+122+i%4*56);
     const float SealR=24;
 
     void DrawSeals()
@@ -46,7 +67,7 @@ public partial class Game
             var at=SealAt(i)+new V(SealR+14,-30);
             float w=Math.Max(240,Math.Min(560,22+s.Detail.Length*15));
             Box(new(at,new V(w,62)),new Color("17110d"),s.Wax.Lightened(.35f),false);
-            Text("재계약 · "+s.Name,at.X+14,at.Y+19,18,s.Wax.Lightened(.55f),-1,w-28);
+            Text(s.Name,at.X+14,at.Y+19,18,s.Wax.Lightened(.55f),-1,w-28);
             Text(s.Detail,at.X+14,at.Y+44,16,White,-1,w-28);
             return;
         }

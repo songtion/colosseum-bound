@@ -8,6 +8,7 @@ public sealed partial class Run
     int hype, hypeTick;
     public int FrenzyUntil { get; private set; }
     public bool Frenzy => Match.CurrentTick<FrenzyUntil;
+    public int HypeGoal => Has(Perk.Fans) ? 150 : HypeFull;
     public int Hype => Frenzy ? HypeFull :
         Math.Max(0,hype-Math.Max(0,Match.CurrentTick-hypeTick)/HypeDecayTicks);
     public Action OnFrenzy;
@@ -16,20 +17,26 @@ public sealed partial class Run
     public static int HypeOf(string key) => key switch
     {
         "정타"=>1, "스킬"=>2, "회피"=>3, "상태이상"=>4, "패링"=>5,
-        "패시브"=>15, "돌발 이벤트"=>15, "처치"=>20, "낙사"=>30, _=>0
+        "패시브"=>15, "돌발 이벤트"=>15, "처치"=>20, "낙사"=>30,
+        "선취점"=>10, "퍼스트킬"=>60, "거인 사냥"=>30, "줍기"=>3, "꽃다발"=>80, _=>0
     };
 
-    void Cheer(string key)
+    void Cheer(string key,int value=0)
     {
-        int gain=HypeOf(key);
+        int gain=key=="연속 처치" ? (value>=3?60:30) : key=="함정" && value==26 ? 80 : HypeOf(key);
         if(gain==0 || Phase!=Phase.Fight || Frenzy) return;
-        int now=Match.CurrentTick;
         hype=Hype+gain;
-        hypeTick=now;
-        if(hype<HypeFull) return;
+        hypeTick=Match.CurrentTick;
+        if(hype>=HypeGoal) Ignite();
+    }
+    // The stands go wild: cards pay double for a while and gifts rain down.
+    void Ignite()
+    {
+        if(Frenzy || Phase!=Phase.Fight) return;
         hype=0;
-        FrenzyUntil=now+FrenzyTicks;
+        FrenzyUntil=Match.CurrentTick+FrenzyTicks+(Trumpet?180:0);
         hypeTick=FrenzyUntil;
+        giftDue=true;
         OnFrenzy?.Invoke();
     }
 
@@ -43,13 +50,17 @@ public sealed partial class Run
         {
             Cheer("처치");
             if(f!=null && f.Alive && Bets.Contains(f))
-                Pay(f,"맹수 사냥",BeastBounty,0,terms:$"{m.Name} 사냥 {BeastBounty}G");
+                Pay(f,"맹수 사냥",BeastBounty*BeastRate,0,terms:$"{m.Name} 사냥 {BeastBounty*BeastRate}G");
         }
         else if(key=="맞음")Cheer("정타");
     }
     void Incident(Battle.Hazard h,bool strike)
     {
-        if(strike) Cheer("돌발 이벤트");
+        if(strike)
+        {
+            Cheer("돌발 이벤트");
+            Fire(Pick,"난장판",null,id=>id==Mayhem);
+        }
         OnHazard?.Invoke(h,strike);
     }
 }

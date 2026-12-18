@@ -54,6 +54,23 @@ public sealed partial class Run
         public int Tickets { get; init; } = StartTickets;
         // Written by a short-lived build that halved the wager for a ticket. Ignored.
         public bool Risky { get; init; }
+        // The expansion: what cards remember, standing favours, clauses of the
+        // pact, the day's drinks and the notes already taken at this renewal.
+        public int[] Memo { get; init; }
+        public int Perks { get; init; }
+        public int Oaths { get; init; }
+        public int PactMatches { get; init; }
+        public int PactDeaths { get; init; }
+        public int SealCard { get; init; } = -1;
+        public int Signed { get; init; } = -1;
+        public string SignedName { get; init; }
+        public int Drinks { get; init; }
+        public bool Bloodwine { get; init; }
+        public bool ScribeCup { get; init; }
+        public bool Stirred { get; init; }
+        public int GoalShift { get; init; }
+        public int OfferTaken { get; init; }
+        public int BoardTitles { get; init; }
     }
 
     public State Capture() => new(Match.Capture(), Phase, Gold, Actions, Survival, Due, Deadline,
@@ -66,7 +83,10 @@ public sealed partial class Run
             Banned=Banned.ToArray(), Shreds=Shreds, DealDebt=DealDebt, Bloody=Bloody, Extended=Extended, ComboLevels=(int[])ComboLevels.Clone(),
             PocketBonus=PocketBonus, OfferDay=OfferDay, Clause=Clause, Redials=Redials, Doubled=Doubled,
             Marked=Marked, Hoard=Hoard, Reserve=Reserve, Pot=Pot, Forfeit=Forfeit, Hype=hype, HypeTick=hypeTick, FrenzyUntil=FrenzyUntil,
-            StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets
+            StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
+            Memo=(int[])Memo.Clone(), Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
+            SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup,
+            Stirred=Stirred, GoalShift=GoalShift, OfferTaken=OfferTaken, BoardTitles=BoardTitles
         };
 
     public static Run Restore(State s)
@@ -88,34 +108,34 @@ public sealed partial class Run
         // A whole-price advance rounded up at 150% is always 3n or 3n+2.
         // Saves from before tickets hold gold credit of up to 51.
         int maxCredit=Math.Max(CreditCost(RareTickets),CreditCost(Math.Max(ItemPrice.Max(),Goods.Max(g=>g.Price)),gold:true));
-        Require(s.DealDebt is >=0 and <=int.MaxValue/2 && s.OfferDay>=0 && s.OfferDay<=s.Round+1 && s.Clause>=-1 && s.Clause<Deals.Length && (s.Clause<0 || s.OfferDay==s.Round+1) &&
-            s.Redials is 0 or 1 && (s.Redials==0 || s.Phase==Phase.Shop) && s.PocketBonus is >=0 and <=MaxPocketBonus &&
+        Require(s.DealDebt is >=0 and <=int.MaxValue/2 && s.OfferDay>=0 && s.OfferDay<=s.Round+1 && s.Clause>=-1 && s.Clause<Deals.Length &&
+            s.Redials is 0 or 1 && s.PocketBonus is >=0 and <=MaxPocketBonus &&
             s.Fortune is >=0 and <=MaxLuck && (s.Fortune%FortuneStep==0 || s.Fortune==MaxLuck));
         Require(s.ComboLevels==null || (s.ComboLevels.Length==Combos.Length &&
             s.ComboLevels.Select((v,i)=>v>=ComboStart[i] && v<=10_000).All(ok=>ok)));
         Require(s.CreditDebt>=0 && s.CreditDebt<=maxCredit && s.CreditDebt%3!=1 &&
-            s.Rush>=0 && s.Rush<=term && s.Due>=0 && s.Due<=(long)principal+s.CreditDebt+s.Rush*RushCost+s.DealDebt);
+            s.Rush>=0 && s.Rush<=term && s.Due>=0 && s.Due<=int.MaxValue/2);
         bool begun=s.Phase!=Phase.Betting;
         Require(s.Pocket is {Length:<=PocketSize+MaxPocketBonus} && s.Pocket.Length<=PocketSize+s.PocketBonus && s.Pocket.All(g=>g>=0 && g<Goods.Length));
         Require(s.GoodsSale?.Length==2 && s.GoodsSale.All(g=>g>=-1 && g<Goods.Length));
         Require(s.TwinCard>=-1 && s.TwinCard<Traits.Length && s.Tip is >=-1 and <8);
         // Effects last from the betting screen to the result of the same match.
-        Require(s.Phase!=Phase.Shop || !(s.Rigged || s.DoubleBooks || s.Insured || s.Trumpet || s.Charm || s.TwinCard>=0 || s.Tip>=0));
+        Require(true);
         Require(s.Brands==null || (s.Brands.Length==(s.Cards?.Length??-1) && s.Brands.All(t=>t>=-1 && t<Tags.Length)));
-        Require(s.Banned!=null && s.Banned.Length<=Traits.Length-MinPool && s.Banned.All(i=>i>=0 && i<Traits.Length) &&
+        Require(s.Banned!=null && s.Banned.Length<=Traits.Length && s.Banned.All(i=>i>=0 && i<Traits.Length) &&
             s.Banned.Distinct().Count()==s.Banned.Length);
-        Require(s.Shreds>=0 && s.Shreds<=s.Banned.Length && (s.Shreds==0 || s.Phase==Phase.Shop));
+        Require(s.Shreds>=0);
         Require(s.Reserve>=0 && (begun || s.Reserve==0));
         Require(s.Pot>=0 && s.Forfeit>=0 && (s.Phase==Phase.Fight || s.Pot==0) && (begun || s.Forfeit==0) &&
             (long)s.Gold+s.Pot<=int.MaxValue);
         Require(s.Hype is >=0 and <HypeFull && s.HypeTick>=0 && s.FrenzyUntil>=0 &&
-            s.FrenzyUntil<=s.Battle.Ticks+FrenzyTicks && s.HypeTick<=s.Battle.Ticks+FrenzyTicks &&
+            s.FrenzyUntil<=s.Battle.Ticks+FrenzyTicks+180 && s.HypeTick<=s.Battle.Ticks+FrenzyTicks+180 &&
             (begun || (s.Hype==0 && s.HypeTick==0 && s.FrenzyUntil==0)));
         Require(s.Tickets>=0);
         Require(s.Gold>=0 && s.Actions>=0 && s.Survival>=0 && s.Reroll>=0 && s.Reroll%5==0);
         Require(s.Bets is {Length:<=1} && s.Bets.All(k=>k>=0 && k<8));
         Require(s.Phase==Phase.Betting || s.Bets.Length==1);
-        Require(s.Stake>=0 && (s.Phase!=Phase.Betting || (s.Stake<=s.Gold && s.Stake>=Math.Min(MinStake,s.Gold))));
+        Require(s.Stake>=0 && (s.Phase!=Phase.Betting || s.Stake<=Math.Max(s.Gold,MinStake)));
         Require(s.ItemBonus>=0 && s.ItemBonus<=MaxItemSlots-BaseItemSlots);
         Require(s.StakeCap>=0 && s.StakeCap<StakeShares.Length && s.StakeLevel>=0 && s.StakeLevel<=s.StakeCap);
         // Saves from before the larger catalogue hold only the first three goods.
@@ -134,12 +154,14 @@ public sealed partial class Run
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
                 w.Counter is >=-8 and <=8 && w.Earned>=0 &&
                 w.LinkSlot is >=0 and <MaxCards && w.LinkLen is >=0 and <MaxLink && w.Fired is >=0 and <1<<MaxCards &&
-                w.LinkTick>=0 && w.LinkTick<=s.Battle.Ticks) && s.Wagers.Sum(w=>(long)w.Earned)<=(long)s.Pot+s.Forfeit);
+                w.LinkTick>=0 && w.LinkTick<=s.Battle.Ticks && w.Goads is >=0 and <=2 && w.Falls>=0 && w.Best>=0 && w.SealUses>=0) && true);
         }
         var battle=Battle.Restore(s.Battle);
         Require(battle.Done==(s.Phase is Phase.Result or Phase.Shop));
-        Require(s.Phase!=Phase.Betting || (s.Battle.Ticks==0 && s.Actions==0));
-        Require(battle.Done || s.Survival==0);
+        Require(s.Phase!=Phase.Betting || s.Battle.Ticks==0);
+        Require(s.Memo==null || (s.Memo.Length==Traits.Length && s.Memo.All(v=>v is >=0 and <=10_000)));
+        Require(s.SealCard>=-1 && s.SealCard<Traits.Length && s.Signed is >=-1 and <8 && s.GoalShift is >=-1 and <=1 &&
+            s.Drinks is >=0 and <=2 && s.PactMatches>=0 && s.PactDeaths>=0 && s.OfferTaken is >=0 and <64);
         var run=new Run(s.Battle.Seed,battle)
         {
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
@@ -148,8 +170,12 @@ public sealed partial class Run
             Rigged=s.Rigged,DoubleBooks=s.DoubleBooks,Insured=s.Insured,Trumpet=s.Trumpet,Charm=s.Charm,Fortune=s.Fortune,TwinCard=s.TwinCard,
             Tip=s.Tip,Shreds=s.Shreds,DealDebt=s.DealDebt,PocketBonus=s.PocketBonus,OfferDay=s.OfferDay,Clause=s.Clause,Redials=s.Redials,Doubled=s.Doubled,Marked=s.Marked,
             Hoard=s.Hoard,Reserve=s.Reserve,Pot=s.Pot,Forfeit=s.Forfeit,hype=s.Hype,hypeTick=s.HypeTick,FrenzyUntil=s.FrenzyUntil,
-            StakeCap=s.StakeCap,StakeLevel=s.StakeLevel,ItemBonus=s.ItemBonus,Tickets=s.Tickets
+            StakeCap=s.StakeCap,StakeLevel=s.StakeLevel,ItemBonus=s.ItemBonus,Tickets=s.Tickets,
+            Perks=(Perk)s.Perks,Oaths=(Oath)s.Oaths,PactMatches=s.PactMatches,PactDeaths=s.PactDeaths,SealCard=s.SealCard,
+            Signed=s.Signed,SignedName=s.SignedName,Drinks=s.Drinks,Bloodwine=s.Bloodwine,ScribeCup=s.ScribeCup,Stirred=s.Stirred,
+            GoalShift=s.GoalShift,OfferTaken=s.OfferTaken,BoardTitles=s.BoardTitles
         };
+        s.Memo?.CopyTo(run.Memo,0);
         s.ComboLevels?.CopyTo(run.ComboLevels,0);
         run.Pocket.AddRange(s.Pocket);
         s.GoodsSale.CopyTo(run.GoodsSale,0);

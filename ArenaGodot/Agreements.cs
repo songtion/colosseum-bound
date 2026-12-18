@@ -61,13 +61,18 @@ public sealed partial class Run
         // not simulate combat, replenish fighters or produce interest.
         GainTickets(EarlyTickets*Math.Max(0,Remaining),"조기 상환");
         if(bonusCard && replace!=-2) Grant(BonusTrait,replace);
+        bool unbeaten=Sworn(Oath.Unbeaten) && PactDeaths==0 && PactMatches>=Term;
         Round++;
         CreditDebt=0;
+        Oaths=0;
+        PactMatches=PactDeaths=0;
+        OfferTaken=0;
+        deskCache=null;
         // A paid pact closes its deals. Open wagers with the lender are void.
         DealDebt=0;
         Doubled=Marked=Hoard=Bloody=Extended=false;
         Rush=0;
-        Due=Principal;
+        Due=unbeaten ? Principal-Principal*15/100 : Principal;
         Gold=(int)Math.Min(int.MaxValue,(long)Gold+Loan);
         Deadline=Match.Day+Term;
         // The clause chosen with the notes is written into the new pact.
