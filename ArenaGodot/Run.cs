@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+public enum Phase { Betting, Fight, Result, Shop, Won, Lost }
+
+public sealed partial class Run
+{
+    // Every card owns its payout: a trigger, a base amount and a tag. Cards of
+    // the same tag multiply each other, and a repeated purchase adds a level.
+    public record Trait(string Name, string Tag, string Detail, int Gain, int Price, Func<Fighter,string,bool> When)
+    {
+        public string Explain { get; init; } = Detail+"마다 "+Gain+"G";
+        public string Badge { get; init; } = Gain+"G";
+
+        // Contextual cards need a specific opponent or a combat event.
+        // Do not predict them when inspecting a fighter before the fight.
+        internal Trait(string name, string tag, string detail, int gain, int price)
+            : this(name,tag,detail,gain,price,static (_,_)=>false) {}
+    }
+    public record Payment(Fighter Who, string Key, int Base, int Stacks, int Mask, int Gold)
+    {
+        public string Expression { get; init; }
+        // Only combat awards carry an action. The target is the actual opponent
+        // at impact, which can differ from Who.Target on a parry or an area hit.
+        public Fighter Opponent { get; init; }
+        public string ActionName { get; init; }
+        // Doubled by the crowd's frenzy.
+        public bool Frenzy { get; init; }
+        // Card money held in the pot. It is paid only if the pick survives.
+        public bool Pending { get; init; }
+        // Names of the combinations that multiplied it, and their product.
+        public string Combo { get; init; }
+        public int Factor { get; init; } = 1;
+    }
+    public static readonly string[] Tags = {"연타","반격","처형","나락","독","역전"};
+    // IDs are positions in the illustration plates and in saved contracts.
+    public static readonly Trait[] Traits =
+    {
+        new("삼연격","연타","세 번째 정타",2,18,(f,k)=>k=="정타" && f.Hits%3==0)
+            { Explain="지목한 선수의 세 번째 정타마다 2G" },
+        new("연막","반격","회피",6,18,(f,k)=>k=="회피")
+            { Explain="지목한 선수가 공격을 피할 때마다 6G" },
+        new("독니","연타","정타",1,20,(f,k)=>k=="정타" && f.Crit>=.1199f)
+            { Explain="치명타율 12% 이상인 선수의 정타마다 1G" },
+        new("사형 선고","처형","처치",10,22,(f,k)=>k=="처치")
+            { Explain="지목한 선수가 상대를 처치할 때마다 10G" },
+        new("반사경","반격","패링",10,18,(f,k)=>k=="패링")
+            { Explain="상대의 공격을 패링할 때마다 10G" },
+        new("배수진","역전","위기",4,20,(f,k)=>k is "정타" or "스킬" && f.Hp*100<=f.MaxHp*35)
+            { Explain="체력 35% 이하일 때 정타·스킬마다 4G" },
+        new("이변","역전","이변 생존",60,24)
+            { Explain="배당 ×4 이상인 선수가 살아남으면 60G" },
+        new("쌍날","연타","정타",1,20,(f,k)=>k=="정타" && f.Speed>=1.1f)
+            { Explain="공격 속도 1.1 이상인 선수의 정타마다 1G" },
+        new("공명","연타","스킬",4,20,(f,k)=>k=="스킬")
+            { Explain="지목한 선수가 스킬을 쓸 때마다 4G" },
+        new("추격자","처형","처치 후 정타",5,22,(f,k)=>k=="정타" && f.Kills>0)
+            { Explain="상대를 한 명 처치한 뒤부터 정타마다 5G" },
+        new("나락의 손","나락","낙사",60,24,(f,k)=>k=="낙사")
+            { Explain="상대를 절벽 아래로 떨어뜨릴 때마다 60G" },
+        new("병든 성배","독","상태이상",12,20,(f,k)=>k=="상태이상")
+            { Explain="상대에게 상태이상을 걸 때마다 12G" },
+        new("두 번째 심장","역전","패시브",20,20,(f,k)=>k=="패시브")
+            { Explain="패시브나 직업 역전기가 발동하면 20G" },
+        new("외줄타기","나락","외곽",3,22,(f,k)=>k is "정타" or "회피" or "패링" &&
+            (f.Pos/Battle.ArenaBounds).LengthSquared()>=.64f)
+            { Explain="경기장 바깥 20%에서 정타·회피·패링마다 3G" },
+        new("곡예사","반격","회피 후 정타",8,24)
+            { Explain="회피 후 2초 안에 넣은 첫 정타에 8G" },
+        new("카운터 잭팟","반격","반격",15,24)
+            { Explain="패링한 상대에게 첫 반격이 적중하면 15G" },
+        new("독촉장","독","지속 피해",2,22)
+            { Explain="중독·화상으로 지속 피해를 줄 때마다 2G" },
+        new("불장난","독","화염검 정타",2,16,(f,k)=>k=="정타" && f.Fire)
+            { Explain="화염검을 주운 지목 선수의 정타마다 2G" },
+        new("배신의 값","처형","배신자 타격",5,18)
+            { Explain="후원품을 가로챈 상대에게 넣은 정타마다 5G" },
+        new("청부 살인","처형","1위 처치",80,26)
+            { Explain="그날 전투력 1위인 선수를 처치하면 80G" },
+        new("동반 입상","역전","함께 생존",20,22,(f,k)=>k=="생존")
+            { Explain="지목 선수가 살아남으면 다른 생존자 1명당 20G" },
+        new("유언장","처형","사망",0,26)
+            { Badge="50%", Explain="지목한 선수가 죽으면 그 경기 카드 수익의 50%를 레벨마다 추가" },
+        new("마지막 숨","역전","패시브 후",5,24)
+            { Explain="패시브 발동 후 4초 동안 정타·스킬마다 5G" }
+    };
+    // Combat events a card can listen to. Used to name payments in the HUD.
+    public static readonly string[] Keys = {"정타","회피","처치","패링","스킬","도움","낙사","상태이상","패시브"};
+    // Sponsor goods. IDs are part of the saved contract and of recorded pickups.
+    // Mode: 0 the nearest fighter picks it up, 1 a trap that waits on the stone
+    // for the first to step on it, 2 bursts over everyone in Radius on landing,
+    // 3 strikes only the one nearest to where it lands.
+    public static readonly string[] Items =
+    {
+        "회복약","화염검","철방패","독 칼날","서리 칼날","번개 칼날","신속의 물약","광전사의 술","연막 구슬","막기 장갑",
+        "곰덫","부식 산 항아리","기름 단지","섬광탄","저주 인형","그물","모래 주머니"
+    };
+    public static readonly string[] ItemInfo =
+    {
+        "최대 체력의 45% 회복","이번 경기 공격력 +40%, 화상 누적","이번 경기 피해 감소 +35%p",
+        "이번 경기 무기에 중독 누적","이번 경기 무기에 동상 누적 (이속·공속 감소)","이번 경기 무기에 감전 누적 (기절·시전 끊기)",
+        "8초간 이속·공속 +35%","이번 경기 공속 +30%, 방어력 −15","5초 안에 받는 첫 공격을 반드시 회피","이번 경기 패링 확률 +15%p",
+        "바닥에 깔린 덫. 처음 밟은 선수 2.5초 묶임","반경 2m 모두 6초간 방어력 −20 (부식)","반경 2.4m 7초간 미끄러짐: 밀치기 거리 1.8배, 낭떠러지 조심 둔해짐",
+        "반경 2.2m 모두 1.2초 기절, 시전 끊기","가장 가까운 한 명 8초간 받는 피해 +30%","반경 1.7m 모두 3초간 이동 불가","반경 2.2m 모두 4초간 공격 40% 빗나감"
+    };
+    // Sponsor items are consumables and cost gold.
+    public static readonly int[] ItemPrice = {9,14,16,12,12,15,11,13,10,13,10,12,11,14,14,10,12};
+    public static readonly int[] ItemMode = {0,0,0,0,0,0,0,0,0,0,1,2,2,2,3,2,2};
+    public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f};
+    public static bool Hostile(int item) => ItemMode[item]!=0;
+    // Goods carried into a match: one of each kind, one per slot. Two slots
+    // to begin with; renewal notes add up to two more. One hotkey per slot.
+    public const int BaseItemSlots=2, MaxItemSlots=4;
+    public int ItemBonus { get; private set; }
+    public int ItemCap => BaseItemSlots+ItemBonus;
+    public int ItemKindsHeld => Inventory.Count(n=>n>0);
+    public int ItemSlot(int slot)
+    {
+        for(int i=0;i<Inventory.Length;i++) if(Inventory[i]>0 && slot--==0) return i;
+        return -1;
+    }
+    // The vending machine stocks three goods a day: a gift, a trap and one more.
+    public int[] ItemStock
+    {
+        get
+        {
+            var rng=new Random(unchecked(seed ^ (Match.Day*0x2c1b3c6d) ^ (Round*0x297a2d39) ^ 0x5f356495));
+            var gifts=Enumerable.Range(0,Items.Length).Where(i=>!Hostile(i)).ToArray();
+            var traps=Enumerable.Range(0,Items.Length).Where(Hostile).ToArray();
+            int a=gifts[rng.Next(gifts.Length)], b=traps[rng.Next(traps.Length)], c;
+            do c=rng.Next(Items.Length); while(c==a || c==b);
+            return new[]{a,b,c};
+        }
+    }
+    // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
+    public static readonly int[] Loans = {80,100,150,250};
+    public static readonly int[] Debts = {90,170,420,1000};
+    public const int MaxCards=5, MaxCardLevel=3, StakeStep=5, MinStake=5, OpeningStake=20;
+    // A broke player is handed an emergency advance before the next match.
+    public const int RushGold=20, RushCost=30;
+    // Betting tiers multiply every card payment of the match.
+    public static readonly int[] TierFloor = {0,40,120};
+
+    public readonly int[] Inventory = new int[Items.Length];
+    public readonly List<int> Cards = new();
+    public readonly List<int> CardLevels = new();
+    // At most one fighter. Kept as a list so callers can test membership.
+    public readonly List<Fighter> Bets = new();
+    public readonly int[] Sale = {-1,-1,-1};
+    public readonly Battle Match;
+    public Phase Phase { get; private set; }
+    public int Gold { get; private set; }
+    // Tickets buy growth: cards, their levels, rerolls, shredding and a redraw
+    // of the notes. Gold goes on the wager, to the lender and on consumables
+    // (sponsor items and black-market goods). Tickets are earned by paying
+    // early and when the pick survives.
+    public const int StartTickets=3, EarlyTickets=2, SurviveTickets=2, TicketGold=10;
+    public int Tickets { get; private set; } = StartTickets;
+    // Tickets gained and why, for the screen.
+    public Action<int,string> OnTickets;
+    void GainTickets(int n,string why)
+    {
+        if(n<=0) return;
+        Tickets=(int)Math.Min(int.MaxValue,(long)Tickets+n);
+        OnTickets?.Invoke(n,why);
+    }
+
+    public int Actions { get; private set; }
+    public int Survival { get; private set; }
+    // Card money of the running match. It is banked if the pick survives and
+    // lost with the stake if it dies.
+    public int Pot { get; private set; }
+    // The pot that died with today's pick.
+    public int Forfeit { get; private set; }
+    public Action<int> OnForfeit, OnBank;
+    // Gold put on the pick. While betting it follows the limit and the balance;
+    // it leaves the balance when the match starts and is held fixed from then on.
+    int stakeHeld;
+    public int Stake { get => Phase==Phase.Betting ? Limit(stakeHeld) : stakeHeld; private set => stakeHeld=value; }
+    // The most a wager may be, as a share of this contract's original debt.
+    // A new run allows a quarter; renewal notes open half, then the whole balance.
+    public static readonly int[] StakeShares = {25,50,100};
+    public int StakeCap { get; private set; }
+    // Kept for saves from the share-of-balance rule; no longer used.
+    public int StakeLevel { get; private set; }
+    public bool AllIn => StakeCap>=StakeShares.Length-1;
+    public int StakeLimit => AllIn ? Gold : (int)Math.Min(Gold,((long)Principal*StakeShares[StakeCap]+99)/100);
+    // Emergency advances taken in this contract, and whether one opened today.
+    public int Rush { get; private set; }
+    public bool Rushed { get; private set; }
+    public int RushDebt => Rush*RushCost;
+    public int Due { get; private set; } = Debts[0];
+    public int Deadline { get; private set; } = 3;
+    public int Remaining => Deadline - Match.Day;
+    public int Selection { get; private set; } = -1;
+    public bool DeadlinePassed => Phase==Phase.Shop && Remaining==0 && Due>0;
+    public int Reroll { get; private set; }
+    public Action<Fighter,Fighter,string,int> OnEvent;
+    public Action<Payment> OnPayment;
+    readonly int seed;
+    public Run(int seed) : this(seed,new Battle(seed))
+    {
+        Gold=Loan;
+        Stake=OpeningStake;
+    }
+    Run(int seed,Battle battle)
+    {
+        Match = battle;
+        Match.OnEvent = ActionEvent;
+        Match.OnHazard = Incident;
+        Match.OnBeast = BeastEvent;
+        this.seed = seed;
+        DrawAgreement();
+    }
+
+    public Fighter Pick => Bets.Count>0 ? Bets[0] : null;
+    public int Loan => Loans[Round];
+    public int TotalStake => Stake;
+    int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),Math.Min(MinStake,Gold));
+    public static int TierOf(int stake) => stake>=TierFloor[2] ? 3 : stake>=TierFloor[1] ? 2 : 1;
+    public int Tier => Math.Min(3,TierOf(TotalStake)+(DoubleBooks?1:0));
+    // Odds in quarters by chip value 5..18, about 90% of the fair price measured
+    // over 1,500 seeds. Two survivors instead of three make every pick longer.
+    static readonly int[][] OddsTable =
+    {
+        new[] {6,7,7,8,8,9,11,13,16,24,36,48,60,80},
+        new[] {9,9,10,11,12,13,15,22,32,44,56,72,88,100}
+    };
+    public const int UpsetOdds=16;
+    public int BaseOdds(Fighter f) => f.OddsQ>0 ? f.OddsQ : OddsTable[Match.Goal>=3?0:1][Math.Clamp(f.Chip,5,18)-5];
+    // A rigged scale and a doubled wager with the lender each double the price.
+    public int OddsQuarters(Fighter f) => BaseOdds(f)*(Rigged?2:1)*(Doubled?2:1);
+    public static string FormatOdds(int quarters) =>
+        "×"+(quarters/4)+(quarters%4==0?"":quarters%4==2?".5":quarters%4==1?".25":".75");
+    public int SurvivalReturn(Fighter f) => (int)Math.Min(int.MaxValue,(long)TotalStake*OddsQuarters(f)/4);
+
+    public void Bet(Fighter f)
+    {
+        if (Phase!=Phase.Betting || !Match.Fighters.Contains(f) || !f.Alive) return;
+        Bets.Clear();
+        Bets.Add(f);
+    }
+    public void Undo(int index=0)
+    {
+        if (Phase==Phase.Betting && index>=0 && index<Bets.Count) Bets.RemoveAt(index);
+    }
+    public bool SetStake(int amount)
+    {
+        if (Phase!=Phase.Betting) return false;
+        int next=Limit(amount);
+        if (next==Stake) return false;
+        Stake=next;
+        return true;
+    }
+    public bool RaiseStake(int delta) => SetStake(Stake+delta);
+    public void Start()
+    {
+        if (Phase!=Phase.Betting || Bets.Count==0) return;
+        Stake=Limit(Stake);
+        Rushed=false;
+        Gold-=Stake;
+        Reserve=Gold;
+        hype=Trumpet?HornStart:0;
+        hypeTick=FrenzyUntil=0;
+        Match.Bless(Pick,LuckFor(Pick));
+        Phase=Phase.Fight;
+    }
+    public void Step(float dt)
+    {
+        if(Phase!=Phase.Fight) return;
+        Match.Step(dt);
+        if(!Match.Done) return;
+        Phase=Phase.Result;
+        var pick=Pick;
+        if(pick!=null && pick.Alive)
+        {
+            Pay(pick,"생존",TotalStake,0,quarters:OddsQuarters(pick));
+            SurvivalCards(pick);
+            int banked=Pot;
+            Pot=0;
+            Gold+=banked;
+            Actions+=banked;
+            if(banked>0) OnBank?.Invoke(banked);
+            GainTickets(SurviveTickets,"지목 선수 생존");
+        }
+        SettleDeals(pick);
+    }
+    public void OpenShop()
+    {
+        if(Phase!=Phase.Result) return;
+        Phase=Phase.Shop;
+        Reroll=5;
+        Restock();
+        RestockGoods();
+    }
+    void Restock()
+    {
+        // Returning to the same machine cannot change its stock. Only a paid
+        // reroll or the next day changes the offer, independently of combat.
+        int draw=Reroll;
+        var shop = new Random(unchecked(seed ^ (Match.Day*0x361962e9) ^ (draw*0x712d219)));
+        var pool=Enumerable.Range(0,Traits.Length).Where(i=>LevelOf(i)<MaxCardLevel && !Banned.Contains(i)).ToList();
+        // Draw without replacement. Rare cards carry less weight.
+        for(int i=0;i<Sale.Length;i++)
+        {
+            Sale[i]=-1;
+            if(pool.Count==0) continue;
+            int roll=shop.Next(pool.Sum(ShelfWeight)), at=0;
+            while(roll>=ShelfWeight(pool[at])) roll-=ShelfWeight(pool[at++]);
+            Sale[i]=pool[at];
+            pool.RemoveAt(at);
+        }
+        Selection=-1;
+    }
+    public bool Shuffle()
+    {
+        if(!Spend(ShufflePrice)) return false;
+        Reroll+=5;
+        Restock();
+        return true;
+    }
+    public int LevelOf(int id)
+    {
+        int i=Cards.IndexOf(id);
+        return i<0 ? 0 : CardLevels[i];
+    }
+    // Tickets: rare cards 4, the dearer common cards 3, the rest 2.
+    public int CardPrice(int id) => Rare(id) ? RareTickets : Traits[id].Price>=22 ? 3 : 2;
+    public bool BuyItem(int i,bool credit=false)
+    {
+        if(i<0 || i>=Items.Length || Inventory[i]>0 || ItemKindsHeld>=ItemCap ||
+           !Spend(ItemPrice[i],credit,gold:true)) return false;
+        Inventory[i]++;
+        return true;
+    }
+    // A full rack first asks which card to replace, unless the card is owned.
+    public bool NeedsExchange(int slot) => slot>=0 && slot<Sale.Length && Sale[slot]>=0 &&
+        Cards.Count>=MaxCards && !Cards.Contains(Sale[slot]);
+    public bool BuyTrait(int slot,bool credit=false)
+    {
+        if(slot<0 || slot>=Sale.Length || Sale[slot]<0 || !CanSpend(CardPrice(Sale[slot]),credit)) return false;
+        if(LevelOf(Sale[slot])>=MaxCardLevel) return false;
+        if(NeedsExchange(slot)) { Selection=Selection==slot?-1:slot; return true; }
+        return Install(slot,-1,credit);
+    }
+    public void Cancel()=>Selection=-1;
+    public bool Replace(int index,bool credit=false)
+    {
+        if(Selection<0 || index<0 || index>=Cards.Count) return false;
+        return Install(Selection,index,credit);
+    }
+    bool Install(int slot, int index,bool credit)
+    {
+        int id=Sale[slot];
+        if(id<0 || !Spend(CardPrice(id),credit)) return false;
+        Grant(id,index);
+        Sale[slot]=-1;
+        Cancel();
+        return true;
+    }
+    // Owned cards level up in place. A new card fills a free slot or the given one.
+    void Grant(int id,int index)
+    {
+        int owned=Cards.IndexOf(id);
+        if(owned>=0) { CardLevels[owned]=Math.Min(MaxCardLevel,CardLevels[owned]+1); return; }
+        if(index<0) { Cards.Add(id); CardLevels.Add(1); Brands.Add(-1); }
+        else { Cards[index]=id; CardLevels[index]=1; Brands[index]=-1; }
+    }
+    public bool Repay()
+    {
+        if(Phase!=Phase.Shop || Gold==0 || Due==0) return false;
+        int payment=Math.Min(Gold,Due);
+        Gold-=payment; Due-=payment;
+        if(Due==0 && Round==Debts.Length-1) Phase=Phase.Won;
+        return true;
+    }
+    public void Advance()
+    {
+        if(Phase!=Phase.Shop) return;
+        if(Remaining==0)
+        {
+            if(Due>Gold) Phase=Phase.Lost;
+            return;
+        }
+        NextMatch();
+    }
+    void NextMatch()
+    {
+        Match.NextDay();
+        Bets.Clear();
+        Array.Clear(wagers);
+        Survival=Actions=Pot=Forfeit=0;
+        // Nobody sits out a match. The lender covers an empty purse at his price.
+        Rushed=Gold<MinStake;
+        if(Rushed)
+        {
+            Gold+=RushGold;
+            Due+=RushCost;
+            Rush++;
+        }
+        // Keep the last wager size as the default, limited to what is left.
+        Stake=Limit(Stake);
+        ClearDay();
+        Selection=-1;
+        Phase=Phase.Betting;
+    }
+}

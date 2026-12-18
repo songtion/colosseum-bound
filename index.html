@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>용의 파친코 · 시련의 탑</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="pins.js"></script>
+  <script defer src="tower.js"></script>
+  <script defer src="training.js"></script>
+  <script defer src="board.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <h1><i data-icon="crest" data-size="54"></i>용의 파친코</h1>
+    <div class="resource" title="용사 한 명을 키울 때 1년을 써요. 보스 최초 처치 시 3년 회복"><i data-icon="time"></i>수명 <b id="years"></b></div>
+    <div class="resource"><i data-icon="coin"></i>골드 <b id="gold"></b></div>
+    <div class="resource" title="지금까지 도달한 가장 높은 층"><i data-icon="trophy"></i>최고 기록 <b id="best"></b></div>
+    <nav>
+      <button id="speed" title="게임 속도 변경"><i data-icon="fast" data-size="21"></i><span>1x</span></button>
+      <button id="audio" title="효과음 켜기 / 끄기" aria-label="효과음"></button>
+      <button id="help" title="게임 방법" aria-label="게임 방법"><i data-icon="help"></i></button>
+      <button id="pause" title="일시 정지 및 새 도전 (Esc)" aria-label="일시 정지"><i data-icon="pause" data-size="22"></i></button>
+    </nav>
+  </header>
+  <section class="frame" id="castle">
+    <canvas id="tower" width="1424" height="196" aria-label="왼쪽에서 오른쪽으로 전진하는 용사와 몬스터"></canvas>
+    <div class="battlebar">
+      <h2><i data-icon="tower" data-size="25"></i>시련의 탑</h2>
+      <div id="towerHead"></div>
+      <div id="report"></div>
+      <div id="nextBoss"></div>
+    </div>
+  </section>
+  <section class="frame lower" id="trainer">
+    <div class="bar"><h2><i data-icon="sword"></i>용사 상태</h2><span id="trainee"></span></div>
+    <div class="hero">
+      <canvas id="portrait" width="86" height="96"></canvas>
+      <div id="bio"></div>
+    </div>
+    <div id="stats"></div>
+    <div id="skills"></div>
+    <div class="bar sub"><h2><i data-icon="hammer"></i>파친코 강화</h2><span id="shopState"></span></div>
+    <div id="upgrades"></div>
+    <button id="edit" class="primary"><i data-icon="target" data-size="28"></i>핀 배치 · 강화</button>
+    <div id="editor" hidden></div>
+  </section>
+  <section class="frame lower" id="altar">
+    <div class="bar">
+      <h2><i data-icon="target"></i>용사 육성</h2>
+      <div id="aim"></div>
+      <div id="shots"></div>
+    </div>
+    <canvas id="board" width="760" height="566" aria-label="각도를 조준한 뒤 클릭해서 구슬을 발사하세요"></canvas>
+  </section>
+  <section class="frame lower" id="treasury">
+    <div class="bar">
+      <h2><i data-icon="relic"></i>드래곤 유물</h2>
+      <span id="numberOwned"></span>
+    </div>
+    <div id="relics"></div>
+  </section>
+  <div id="notice" role="status"></div>
+  <div id="hint" hidden></div>
+  <div id="shade" hidden><section class="frame" id="modal" role="dialog" aria-modal="true"></section></div>
+</main>
+</body>
+</html>

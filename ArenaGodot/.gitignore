@@ -1,0 +1,6 @@
+.godot/
+.vs/
+*.csproj.user
+*.tmp
+publish/
+export_credentials.cfg

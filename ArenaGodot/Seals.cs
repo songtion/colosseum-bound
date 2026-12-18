@@ -1,0 +1,108 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using V=Godot.Vector2;
+
+// What the renewals have granted, kept on screen as wax seals down the left
+// edge. Hovering a seal names the clause. Everything is read from the run.
+public partial class Game
+{
+    record Seal(int Shape,Color Wax,string Name,string Detail,int Count);
+    List<Seal> Seals()
+    {
+        var list=new List<Seal>();
+        if(run.StakeCap>0)
+            list.Add(new(0,new("b0242b"),run.AllIn?"올인 허가":$"판돈 한도 {Run.StakeShares[run.StakeCap]}%",
+                run.AllIn?"잔액 전부를 한 선수에게 걸 수 있다":$"판돈을 이번 계약 빚의 {Run.StakeShares[run.StakeCap]}%까지 걸 수 있다",run.StakeCap));
+        if(run.ItemBonus>0)
+            list.Add(new(1,new("3d7a3a"),$"후원품 칸 +{run.ItemBonus}",$"경기에 들고 가는 후원품 {Run.BaseItemSlots}칸 → {run.ItemCap}칸",run.ItemBonus));
+        if(run.PocketBonus>0)
+            list.Add(new(2,new("2c5b8f"),$"안주머니 +{run.PocketBonus}",$"소모품 주머니 {run.PocketCap}칸",run.PocketBonus));
+        if(run.Fortune>0)
+            list.Add(new(3,new("6b3a8c"),$"이변 +{run.Fortune}",$"지목 선수의 회피·패링·치명타 +{run.Fortune*.5f:0.#}%p",(run.Fortune+Run.FortuneStep-1)/Run.FortuneStep));
+        int chains=run.ComboLevels[0]-Run.ComboStart[0];
+        if(chains>0)
+            list.Add(new(4,new("a8741e"),$"연계 강화 ×+{chains}",
+                $"2줄 ×{run.ComboLevels[0]} · 3줄 ×{run.ComboLevels[1]} · 4줄 ×{run.ComboLevels[2]} · 5줄 ×{run.ComboLevels[3]} · 대이변 ×{run.ComboLevels[Run.Upheaval]}",chains));
+        return list;
+    }
+    static V SealAt(int i)=>new(46,PurseY+122+i*60);
+    const float SealR=24;
+
+    void DrawSeals()
+    {
+        if(help || phase==Phase.Result)return;
+        var list=Seals();
+        for(int i=0;i<list.Count;i++)WaxSeal(SealAt(i),list[i],(mouse-SealAt(i)).Length()<SealR+4);
+    }
+    void DrawSealTip()
+    {
+        if(help || phase==Phase.Result)return;
+        var list=Seals();
+        for(int i=0;i<list.Count;i++)
+        {
+            if((mouse-SealAt(i)).Length()>=SealR+4)continue;
+            var s=list[i];
+            var at=SealAt(i)+new V(SealR+14,-30);
+            float w=Math.Max(240,Math.Min(560,22+s.Detail.Length*15));
+            Box(new(at,new V(w,62)),new Color("17110d"),s.Wax.Lightened(.35f),false);
+            Text("재계약 · "+s.Name,at.X+14,at.Y+19,18,s.Wax.Lightened(.55f),-1,w-28);
+            Text(s.Detail,at.X+14,at.Y+44,16,White,-1,w-28);
+            return;
+        }
+    }
+
+    // A pooled blob of wax with a ragged rim, a pressed ring and the clause's mark.
+    void WaxSeal(V m,Seal s,bool hot)
+    {
+        float r=SealR*(hot?1.12f:1);
+        var rim=new V[22];
+        for(int k=0;k<rim.Length;k++)
+        {
+            float a=k*Mathf.Tau/rim.Length;
+            float wob=1+.09f*MathF.Sin(k*2.7f+s.Shape*1.3f)+.06f*MathF.Sin(k*5.1f+s.Shape);
+            rim[k]=m+new V(MathF.Cos(a),MathF.Sin(a))*r*wob;
+        }
+        pen.DrawColoredPolygon(Shift(rim,new V(2,3)),new Color(0,0,0,.45f));
+        pen.DrawColoredPolygon(rim,s.Wax.Darkened(.25f));
+        pen.DrawCircle(m,r*.8f,s.Wax);
+        pen.DrawCircle(m+new V(-r*.25f,-r*.3f),r*.28f,new Color(1,1,1,.14f));
+        var dark=s.Wax.Darkened(.5f);
+        pen.DrawArc(m,r*.68f,0,Mathf.Tau,32,dark,2);
+        float e=r*.42f;
+        switch(s.Shape)
+        {
+            case 0: // a coin stamped with a bar
+                pen.DrawArc(m,e*.8f,0,Mathf.Tau,24,dark,2.5f);
+                pen.DrawLine(m+new V(0,-e*.55f),m+new V(0,e*.55f),dark,3);
+                break;
+            case 1: // a crate
+                pen.DrawRect(new Rect2(m-new V(e*.75f,e*.75f),new V(e*1.5f,e*1.5f)),dark,false,2.5f);
+                pen.DrawLine(m-new V(e*.75f,0),m+new V(e*.75f,0),dark,2);
+                break;
+            case 2: // a pouch
+                pen.DrawPolyline(new[]{m+new V(-e*.7f,-e*.5f),m+new V(e*.7f,-e*.5f),m+new V(e*.5f,e*.75f),m+new V(-e*.5f,e*.75f),m+new V(-e*.7f,-e*.5f)},dark,2.5f);
+                pen.DrawLine(m+new V(-e*.35f,-e*.85f),m+new V(e*.35f,-e*.85f),dark,2.5f);
+                break;
+            case 3: // a star
+            {
+                var p=new V[11];
+                for(int k=0;k<11;k++){float a=-Mathf.Pi/2+k*Mathf.Pi/5;float rr=k%2==0?e:e*.42f;p[k]=m+new V(MathF.Cos(a),MathF.Sin(a))*rr;}
+                pen.DrawPolyline(p,dark,2.5f);
+                break;
+            }
+            default: // two links of chain
+                pen.DrawArc(m+new V(-e*.38f,0),e*.48f,0,Mathf.Tau,18,dark,2.5f);
+                pen.DrawArc(m+new V(e*.38f,0),e*.48f,0,Mathf.Tau,18,dark,2.5f);
+                break;
+        }
+        if(s.Count>1)
+        {
+            var b=m+new V(r*.72f,r*.72f);
+            pen.DrawCircle(b,9,new Color("17110d"));
+            pen.DrawArc(b,9,0,Mathf.Tau,18,s.Wax.Lightened(.4f),1.5f);
+            Text(s.Count.ToString(),b.X,b.Y,13,White);
+        }
+    }
+    static V[] Shift(V[] p,V by){var q=new V[p.Length];for(int i=0;i<p.Length;i++)q[i]=p[i]+by;return q;}
+}

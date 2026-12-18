@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>검투장 8번석</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<main id="game" aria-label="검투장 8번석">
+ <header>
+   <h1><i data-i="crest"></i><span>검투장 <strong>8번석</strong></span></h1>
+   <div class="day"><b id="day"></b><div id="round"></div></div>
+   <div class="funds"><i data-i="coins"></i><span>보유 골드</span><b id="gold"></b></div>
+   <div class="bill"><div><span>오늘의 상환</span><b id="debt"></b></div><div class="bar"><i id="progress"></i></div></div>
+   <nav>
+    <button id="speed" title="전투 속도 변경">1×</button>
+    <button id="pause" aria-label="일시 정지" title="일시 정지 · Esc"><i data-i="pause"></i></button>
+    <button id="sound" aria-label="효과음" title="효과음"><i data-i="sound"></i></button>
+    <button id="help" aria-label="게임 방법" title="게임 방법 및 설정">?</button>
+   </nav>
+ </header>
+ <section id="board">
+   <section class="panel" id="roster"><div class="barhead"><h2><i data-i="helm"></i>검투사</h2><button id="compare">전체 비교 <span>↗</span></button></div><div id="rows"></div></section>
+   <section id="arena" class="panel">
+    <canvas id="field" width="1800" height="1080" aria-label="검투 경기장"></canvas>
+    <div id="phase"></div><div id="timer"></div><div id="hint"></div>
+    <div class="studded"><i></i><i></i><i></i><i></i></div>
+   </section>
+   <section class="panel" id="detail"></section>
+   <section class="panel" id="chips"><div class="barhead"><h2><i data-i="chip"></i>내 베팅</h2><button id="clear">초기화</button></div><div id="slots"></div></section>
+   <div class="lower">
+    <section class="panel" id="supply"><div class="barhead"><h2><i data-i="chest"></i>보급 투척</h2><b id="cost"></b></div><div id="items"></div><div id="throwHelp"></div></section>
+    <section class="panel" id="feed"><div class="barhead"><h2><i data-i="scroll"></i><span id="logTitle">족보와 특성</span></h2><button id="book">족보표</button><button id="passives">내 특성</button></div><div id="lines"></div></section>
+   </div>
+   <section class="panel" id="action"><div class="income"><span>이번 경기 수익</span><b id="profit">0 G</b></div><div id="outlook"></div><button id="go" class="big gold"></button></section>
+ </section>
+ <div id="toast"></div>
+ <div id="overlay" hidden><div id="dialog" class="panel" role="dialog" aria-modal="true"></div></div>
+</main>
+<div id="rotate">기기를 가로로 돌리면 더 크게 보여요.</div>
+<script src="heroes.js"></script><script src="combat.js"></script><script src="ledger.js"></script>
+<script src="graphics.js"></script><script src="flight.js"></script><script src="field.js"></script><script src="game.js"></script>
+</body>
+</html>

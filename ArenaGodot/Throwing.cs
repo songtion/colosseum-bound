@@ -1,0 +1,328 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NV=System.Numerics.Vector2;
+using V=Godot.Vector2;
+using W=Godot.Vector3;
+
+public partial class Game
+{
+    SponsorHand hand;
+    bool charging;
+    float charge,toss,releasePower;
+    int tossedItem=-1;
+    V sightLine;
+    const float ChargeSeconds=1.25f, Gravity=31;
+    readonly List<Shot> shots=new();
+
+    // After first contact each good behaves its own way: blades stick, jars
+    // shatter, bottles hop and roll, bombs bounce on. Hops, roll length in
+    // metres and settling time.
+    static readonly (int Hops,float Roll,float Settle)[] Landing =
+    {
+        (1,.7f,.55f),(0,0,0),(0,1.4f,.6f),(0,0,0),(0,0,0),(0,0,0),(1,1.1f,.6f),(1,2f,1.1f),(3,2.4f,1.3f),(1,.5f,.4f),
+        (0,.3f,.25f),(0,0,0),(0,0,0),(2,2f,1f),(1,.9f,.6f),(0,0,0),(0,.2f,.2f)
+    };
+
+    sealed class Shot
+    {
+        public int Item;
+        // Where it first touches down. The roll that follows is derived from
+        // the throw itself, so a restored save rolls the same way.
+        public NV Pos;
+        public W From;
+        public float Time, Duration, Scale;
+        public Node3D Model;
+        public bool Fell;
+        NV dir;
+        float roll, settle=-1, edge;
+        int hops;
+        void Plan()
+        {
+            if(settle>=0)return;
+            var shape=Landing[Item];
+            var flat=Pos-new NV(From.X,From.Z);
+            float speed=flat.Length()/Math.Max(.1f,Duration);
+            dir=flat.LengthSquared()>.0001f?NV.Normalize(flat):new NV(0,-1);
+            var rng=new Random(unchecked((int)(Pos.X*1000)*73856093 ^ (int)(Pos.Y*1000)*19349663 ^ Item*83492791));
+            float spin=(rng.NextSingle()-.5f)*.7f;
+            dir=new NV(dir.X*MathF.Cos(spin)-dir.Y*MathF.Sin(spin),dir.X*MathF.Sin(spin)+dir.Y*MathF.Cos(spin));
+            roll=shape.Roll*(.6f+.8f*rng.NextSingle())*Math.Clamp(speed/9,.6f,1.2f);
+            hops=shape.Hops;
+            settle=shape.Roll<=0?0:shape.Settle*(.8f+.4f*rng.NextSingle());
+            // The first moment the good leaves the stone, if it does.
+            edge=float.PositiveInfinity;
+            if(!Inside(Pos))edge=Duration;
+            else for(int i=1;i<=48 && settle>0;i++)
+            {
+                float t=Duration+settle*i/48;
+                if(!Inside(Slide(t))){edge=t;break;}
+            }
+        }
+        static bool Inside(NV p)=>(p/Battle.ArenaBounds).LengthSquared()<=1;
+        NV Slide(float t)
+        {
+            float u=settle<=0?1:Math.Clamp((t-Duration)/settle,0,1);
+            return Pos+dir*(roll*(1-(1-u)*(1-u)));
+        }
+        public float Rest{get{Plan();return Duration+settle;}}
+        public bool Off{get{Plan();return Time>=edge;}}
+        // Ground position now. Past the lip it keeps sliding outward.
+        public NV Ground(float t)
+        {
+            Plan();
+            if(t<=Duration)return Pos;
+            if(t<=edge)return Slide(t);
+            float push=settle>0?roll*2/settle:2.5f;
+            return Slide(edge)+dir*(Math.Max(push,2.5f)*(t-edge));
+        }
+        public NV Here=>Ground(Time);
+        public bool OnStone=>Inside(Here) && !Off;
+        public W Place(float t)
+        {
+            Plan();
+            if(t<Duration)return At(t);
+            var g=Ground(t);
+            float lift=0;
+            if(hops>0 && settle>0)
+            {
+                // Hops shrink by half each time across the first 60% of the roll.
+                float u=(t-Duration)/(settle*.6f);
+                if(u<1)
+                {
+                    int k=Math.Min(hops-1,(int)(u*hops));
+                    float f=u*hops-k;
+                    lift=.55f*MathF.Pow(.45f,k)*4*f*(1-f);
+                }
+            }
+            if(t>edge)lift-=.5f*Gravity*(t-edge)*(t-edge);
+            return Game.Pos(g,.31f+lift);
+        }
+        public float Turn(float t)=>t<=Duration?0:(Ground(t)-Pos).Length()*2.2f;
+        // A single trajectory is shared by the guide, the thrown item and the
+        // timing of ground contact. Each shot keeps its own launch parameters.
+        public W At(float t)
+        {
+            float u=t/Duration;
+            return From.Lerp(Game.Pos(Pos,.31f),u)+W.Up*(Gravity*.5f*t*(Duration-t));
+        }
+    }
+
+    void ClearThrows()
+    {
+        foreach(var s in shots)s.Model.QueueFree();
+        shots.Clear();
+        bursts.Clear();
+        CancelAim();
+    }
+    void CancelAim()
+    {
+        aim=tossedItem=-1;
+        charging=false;charge=toss=0;
+        if(hand!=null)hand.Visible=false;
+    }
+    void ReadyThrow(int item)
+    {
+        CancelAim();
+        ResetGaze();
+        aim=item;sightLine=new(800,330);
+        hand.ShowItem(aim,0,0,0,cam.Fov);
+        sound.Play("select");
+    }
+
+    void StartCharge()
+    {
+        if(aim<0 || phase!=Phase.Fight || charging)return;
+        charging=true;charge=0;sightLine=mouse;
+    }
+
+    void UpdateHand(float dt)
+    {
+        if(aim>=0)
+        {
+            if(mouse.Y is >68 and <548)sightLine=mouse;
+            if(charging)charge=Math.Min(1,charge+dt/ChargeSeconds);
+            hand.ShowItem(aim,charge,0,dt,cam.Fov);
+        }
+        else if(tossedItem>=0)
+        {
+            toss+=dt/.34f;
+            if(toss>=1)CancelAim();
+            else hand.ShowItem(tossedItem,releasePower,toss,dt,cam.Fov);
+        }
+    }
+
+    Shot PlanThrow()
+    {
+        // Continue the ray through the visible hand to the front row. The first
+        // world-space frame projects back onto the exact centre of the held item.
+        W eye=cam.GlobalPosition;
+        W arm=hand.GripPoint-eye;
+        float expand=(eye.Z-Battle.ArenaBounds.Y-1.02f)/Math.Max(.01f,-arm.Z);
+        W start=eye+arm*expand;
+        W ray=cam.ProjectRayNormal(sightLine);
+        W ground=eye+ray*((eye.Y-.31f)/Math.Max(.01f,-ray.Y));
+        var dir=new NV(ground.X-start.X,Math.Min(-.16f,ground.Z-start.Z));
+        // The cursor marks the spot. Holding the button builds the reach needed
+        // to get there: a weak throw falls short along the same line, a full
+        // one reaches any point of the stone.
+        float reach=MaxReach(charge);
+        float range=Math.Min(dir.Length(),reach);
+        NV stop=new NV(start.X,start.Z)+NV.Normalize(dir)*range;
+        float up=2.2f+charge*6;
+        float duration=(up+MathF.Sqrt(up*up+2*Gravity*Math.Max(.1f,start.Y-.31f)))/Gravity;
+        return new Shot{Item=aim,Pos=stop,From=start,Duration=duration,
+            Scale=hand.GripTransform.Basis.Scale.X*expand};
+    }
+    static float MaxReach(float power)=>3+power*26;
+    void ReleaseThrow()
+    {
+        if(aim<0 || phase!=Phase.Fight || !charging || run.Inventory[aim]<=0)return;
+        // Dragged from the item slot and let go over the panel: keep holding it.
+        if(mouse.Y is <=68 or >=548){charging=false;charge=0;return;}
+        sightLine=mouse;
+        var shot=PlanThrow();
+        SpawnShot(shot);
+        run.Inventory[aim]--;
+        releasePower=charge;
+        tossedItem=aim;aim=-1;
+        charge=toss=0;charging=false;
+        idleTime=0;
+        hand.ShowItem(tossedItem,releasePower,.001f,0,cam.Fov);
+        sound.Play("throw",.86f+releasePower*.4f);
+    }
+
+    void SpawnShot(Shot s)
+    {
+        s.Model=hand.MakeProjectile(s.Item);
+        arena.AddChild(s.Model);
+        shots.Add(s);
+        PlaceShot(s);
+    }
+
+    void PlaceShot(Shot s)
+    {
+        float t=s.Time;
+        float fly=Math.Min(t/s.Duration,1);
+        s.Model.Position=s.Place(t);
+        s.Model.Rotation=new W(-fly*Mathf.Tau-s.Turn(t),fly*3.2f+(s.Off?Math.Max(0,t-s.Duration)*3:0),Mathf.Sin(fly*Mathf.Pi)*.69f);
+        s.Model.Scale=W.One*Mathf.Lerp(s.Scale,1,Mathf.SmoothStep(0,.34f,fly));
+    }
+
+    void UpdateShots(float dt)
+    {
+        for(int i=shots.Count-1;i>=0;i--)
+        {
+            var s=shots[i];
+            s.Time+=dt;
+            PlaceShot(s);
+            if(s.Time<s.Duration)continue;
+            if(s.OnStone)
+            {
+                int mode=Run.ItemMode[s.Item];
+                // Gifts can be snatched while still rolling; the rest act once at rest.
+                bool settled=s.Time>=s.Rest, arrival=settled && s.Time-dt<s.Rest;
+                if(mode!=0 && !settled)continue;
+                var at=s.Here;
+                float reach=mode==0?1.36f:Run.ItemRadius[s.Item];
+                var near=match.Fighters.Where(g=>g.Alive && NV.DistanceSquared(g.Pos,at)<reach*reach)
+                    .OrderBy(g=>NV.DistanceSquared(g.Pos,at)).ThenBy(g=>g.Kind).ToList();
+                if(mode==2)
+                {
+                    // Bursts where it comes to rest, over everyone inside the ring.
+                    if(arrival){foreach(var g in near)match.Give(g,s.Item);Burst(s);}
+                    if(s.Time<s.Rest+.25f)continue;
+                }
+                else if(near.Count>0 && !(mode==3 && !arrival))
+                {
+                    match.Give(near[0],s.Item);
+                    if(mode!=0)Burst(s);
+                }
+                else if(mode==3){if(arrival)Burst(s);if(s.Time<s.Rest+.25f)continue;}
+                // A trap lies armed on the stone for twelve seconds.
+                else if(s.Time<s.Rest+(mode==1?12:6))continue;
+            }
+            else
+            {
+                // Thrown wide or rolled over the lip: it drops into the pit.
+                if(!s.Fell){s.Fell=true;Say(s.Time<s.Duration+.05f?"후원품이 낭떠러지로 떨어졌다.":"굴러가던 후원품이 낭떠러지로 떨어졌다.");}
+                if(s.Place(s.Time).Y>-6)continue;
+            }
+            s.Model.QueueFree();shots.RemoveAt(i);
+        }
+    }
+    // Expanding rings where traps spring and bursts break.
+    readonly List<(NV Pos,float Radius,float Age,Color Hue)> bursts=new();
+    void Burst(Shot s)
+    {
+        float r=Math.Max(.8f,Run.ItemRadius[s.Item]);
+        bursts.Add((s.Here,r,0,s.Item switch{11=>new Color("9cf04a"),12=>new Color("f0a040"),13=>White,14=>new Color("d060ff"),15=>new Color("e8c890"),16=>new Color("f0d080"),_=>Red}));
+        sound.Play(s.Item==13?"crowd":"metal",s.Item==13?1.4f:.8f);
+    }
+    void DrawBursts(float dt)
+    {
+        for(int i=bursts.Count-1;i>=0;i--)
+        {
+            var b=bursts[i];
+            b.Age+=dt;
+            if(b.Age>=.7f){bursts.RemoveAt(i);continue;}
+            bursts[i]=b;
+            float u=b.Age/.7f, r=b.Radius*(.35f+.65f*MathF.Sqrt(u));
+            var hue=new Color(b.Hue,(1-u)*.9f);
+            for(int k=0;k<32;k++)
+            {
+                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/32),MathF.Sin(n*Mathf.Tau/32))*r;
+                pen.DrawLine(Screen(Rim(k)),Screen(Rim(k+1)),hue,5*(1-u)+1);
+            }
+        }
+    }
+    void DrawTrajectory()
+    {
+        DrawBursts((float)GetProcessDeltaTime());
+        foreach(var s in shots)
+            if(s.Time>=s.Duration && s.OnStone)
+            {
+                if(Run.ItemMode[s.Item]==1)
+                    for(int k=0;k<24;k++)
+                    {
+                        NV Rim(int n)=>s.Here+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*Run.ItemRadius[s.Item];
+                        pen.DrawLine(Screen(Rim(k)),Screen(Rim(k+1)),new Color(Red,.55f+.3f*MathF.Sin(now*8)),2);
+                    }
+                else pen.DrawArc(Screen(s.Here),23,0,Mathf.Tau,36,Yellow,2);
+            }
+        if(aim<0 || !hand.Visible)return;
+        var b=PlanThrow();
+        Color hue=!b.OnStone?Red:Run.Hostile(b.Item)?new Color("ff7a3a"):Yellow;
+        for(int i=2;i<32;i++)
+        {
+            V point=cam.UnprojectPosition(b.At(b.Duration*i/32));
+            if(point.Y>74 && point.Y<544)
+            {
+                float r=i%4==0?4:2.4f;
+                pen.DrawCircle(point,r+1,Ink); pen.DrawCircle(point,r,i%4==0?White:hue);
+            }
+        }
+        V end=Screen(b.Pos);
+        if(end.X>30 && end.X<1570 && end.Y is >89 and <532)
+        {
+            for(int i=0;i<24;i++)
+            {
+                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*Math.Max(.61f,Run.ItemRadius[b.Item]);
+                pen.DrawLine(Screen(Rim(i)),Screen(Rim(i+1)),hue,3);
+            }
+            if(!b.OnStone)Text("장외",end.X,end.Y-36,17,Red);
+        }
+    }
+    void DrawPower()
+    {
+        var b=PlanThrow();
+        var hue=b.OnStone?Yellow:Red;
+        Text(charging?"놓아서 투척":"좌클릭 유지",591,585,16,White,0,96);
+        pen.DrawRect(new(642,573,282,24),Ink);
+        pen.DrawRect(new(645,576,276*charge,18),hue);
+        for(int i=1;i<10;i++)pen.DrawLine(new(645+i*27.6f,576),new(645+i*27.6f,594),Ink,2);
+        Text($"{(int)(charge*100)}%",968,585,21,hue);
+        Text(!b.OnStone && charging?"장외":"우클릭 취소",1095,585,17,!b.OnStone&&charging?Red:Soft);
+    }
+}

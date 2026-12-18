@@ -1,0 +1,793 @@
+using System.Text.Json;
+
+// Goods, the lender's nightly notes, savings interest, the pot, the crowd,
+// combinations, arena incidents and the thinning and branding of cards.
+static class Extra
+{
+    static void Check(bool valid, string message)
+    {
+        if (!valid) throw new InvalidOperationException(message);
+    }
+    static Run Resume(Run r) =>
+        Run.Restore(JsonSerializer.Deserialize<Run.State>(JsonSerializer.Serialize(r.Capture())));
+    static Run With(Run r, int gold, int[] cards = null, int[] pocket = null, int[] levels = null)
+    {
+        var s = r.Capture();
+        cards ??= s.Cards;
+        return Run.Restore(s with
+        {
+            Gold = gold, Stake = s.Phase == Phase.Betting ? Math.Min(Math.Max(Run.MinStake, s.Stake), gold) : s.Stake,
+            Cards = cards, CardLevels = levels ?? Enumerable.Repeat(1, cards.Length).ToArray(), Brands = null,
+            Pocket = pocket ?? s.Pocket
+        });
+    }
+    static Run Shop(int seed, int gold, int pick = 0)
+    {
+        var r = new Run(seed);
+        r.Bet(r.Match.Fighters[pick]);
+        r.Start();
+        r.Step(120);
+        r.OpenShop();
+        return With(r, gold);
+    }
+    static void Emit(Run r, int a, int b, string key) =>
+        r.Match.OnEvent(r.Match.Fighters[a], r.Match.Fighters[b], key, 0);
+    static void Elapse(Run r, float dt)
+    {
+        var events = r.Match.OnEvent;
+        r.Match.OnEvent = null;
+        r.Step(dt);
+        r.Match.OnEvent = events;
+    }
+    static void Reject(Run.State state, string what)
+    {
+        try { Run.Restore(state); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("accepted invalid save: " + what);
+    }
+
+    public static void TestGoods()
+    {
+        Check(Run.Goods.Length == 10 && Run.Goods.All(g => g.Price > 0 && g.Name.Length > 0 && g.Detail.Length > 0) &&
+            Run.Goods.Select(g => g.Name).Distinct().Count() == 10, "goods catalogue");
+        // The shelf: two different goods a day, unchanged by a card reroll or a reload.
+        var seen = new HashSet<int>();
+        for (int seed = 0; seed < 60; ++seed)
+        {
+            var s = Shop(seed, 500);
+            var stock = s.GoodsSale.ToArray();
+            Check(stock.All(g => g >= 0) && stock[0] != stock[1], "goods shelf");
+            Check(s.Shuffle() && s.GoodsSale.SequenceEqual(stock) && Resume(s).GoodsSale.SequenceEqual(stock), "goods shelf moved");
+            foreach (int g in stock) seen.Add(g);
+        }
+        Check(seen.Count == Run.Goods.Length, "a good never reaches the shelf");
+
+        var r = Shop(3, 500);
+        int first = r.GoodsSale[0], second = r.GoodsSale[1];
+        Check(r.BuyGood(0) && r.Gold == 500 - Run.Goods[first].Price && r.GoodsSale[0] == -1 && !r.BuyGood(0) &&
+            r.BuyGood(1) && r.Pocket.SequenceEqual(new[] { first, second }), "buying goods");
+        Check(With(r, 500, pocket: new[] { 0, 1 }).Pocket.Count == Run.PocketSize, "pocket fixture");
+        var fullPocket = Shop(4, 500);
+        fullPocket = With(fullPocket, 500, pocket: new[] { 0, 1 });
+        Check(!fullPocket.BuyGood(0) && fullPocket.Gold == 500 && fullPocket.DropGood(0) && fullPocket.BuyGood(0), "pocket limit");
+        Reject(fullPocket.Capture() with { Pocket = new[] { 0, 1, 2 } }, "pocket above its size");
+        Reject(fullPocket.Capture() with { Pocket = new[] { 99 } }, "unknown good");
+
+        // Day goods work on the betting screen only and end with the match.
+        var shop = With(Shop(5, 100), 100, pocket: new[] { Run.Scale, Run.Gilding });
+        Check(!shop.UseGood(0) && shop.GoodBlock(0) != null && shop.Pocket.Count == 2, "day good used in the cellar");
+        shop.Advance();
+        var bet = With(shop, 100, new[] { 3, 0 }, new[] { Run.Scale, Run.Books });
+        var pick = bet.Match.Fighters[0];
+        bet.Bet(pick);
+        bet.SetStake(20);
+        int odds = bet.OddsQuarters(pick), quote = bet.SurvivalReturn(pick);
+        Check(bet.Tier == 1 && bet.UseGood(0) && bet.Rigged && bet.OddsQuarters(pick) == odds * 2 &&
+            bet.SurvivalReturn(pick) == quote * 2 && bet.Pocket.SequenceEqual(new[] { Run.Books }), "rigged scale");
+        Check(bet.UseGood(0) && bet.DoubleBooks && bet.Tier == 2 && bet.Pocket.Count == 0 && !bet.UseGood(0), "double books");
+        bet = Resume(bet);
+        Check(bet.Rigged && bet.DoubleBooks && bet.Tier == 2, "day effects lost on restore");
+        Reject(shop.Capture() with { Phase = Phase.Shop, Rigged = true }, "day effect in the cellar");
+        bet.Start();
+        bet.Step(120);
+        bet.OpenShop();
+        bet.Advance();
+        Check(!bet.Rigged && !bet.DoubleBooks && bet.TwinCard < 0 && bet.Tip < 0 && !bet.Insured && !bet.Trumpet, "day effect outlived its match");
+
+        // Top tier stays the top tier.
+        var top = With(new Run(8), 300, pocket: new[] { Run.Books });
+        top.SetStake(200);
+        Check(top.Tier == 3 && top.UseGood(0) && top.Tier == 3, "tier above three");
+
+        // Card goods: the twin seal, the gilding and the brand.
+        var cards = With(new Run(8), 100, new[] { 3, 0, 4 }, new[] { Run.TwinSeal, Run.Gilding });
+        Check(!cards.UseGood(0) && !cards.UseGood(0, 7) && cards.CardValue(0) == 10, "seal without a card");
+        Check(cards.UseGood(0, 0) && cards.TwinCard == 3 && cards.CardValue(0) == 20 && cards.CardValue(1) == 2, "twin seal");
+        Check(cards.UseGood(0, 1) && cards.LevelOf(0) == 2 && cards.CardValue(1) == 6 && cards.Pocket.Count == 0, "gilding");
+        var maxed = With(new Run(8), 100, new[] { 3 }, new[] { Run.Gilding }, new[] { Run.MaxCardLevel });
+        Check(!maxed.UseGood(0, 0) && maxed.Pocket.Count == 1, "gilding above the top level");
+        var brand = With(new Run(8), 100, new[] { 3, 0, 2 }, new[] { Run.Brand, Run.Brand });
+        Check(brand.LineOf(0) == (0, 1) && brand.LineOf(1) == (1, 2) && !brand.UseGood(0, 0) && !brand.UseGood(0, 1, 2) &&
+            !brand.UseGood(0, 0, 0), "brand needs a card and a different tag");
+        Check(brand.UseGood(0, 0, 1) && brand.SlotTag(0) == "연타" && brand.LineOf(2) == (0, 3) && brand.CardValue(0) == 10 &&
+            brand.CardValue(1) == 2 && !brand.UseGood(0, 0, 2), "brand");
+        brand = Resume(brand);
+        Check(brand.SlotTag(0) == "연타" && brand.Brands[0] == 0 && brand.Brands[1] == -1, "brand lost on restore");
+        Reject(brand.Capture() with { Brands = new[] { 0 } }, "brands out of step with the rack");
+        Reject(brand.Capture() with { Brands = new[] { 9, -1, -1 } }, "unknown brand");
+
+        // The bundle prefers a tag already on the rack and needs a free slot.
+        for (int seed = 0; seed < 40; ++seed)
+        {
+            var b = With(new Run(seed), 100, new[] { 10 }, new[] { Run.Bundle });
+            Check(b.UseGood(0) && b.Cards.Count == 2 && Run.Traits[b.Cards[1]].Tag == "나락" && b.LevelOf(b.Cards[1]) == 1 &&
+                b.Brands.Count == 2, "bundle off the rack's tag");
+        }
+        var packed = With(new Run(1), 100, new[] { 0, 1, 2, 3, 4 }, new[] { Run.Bundle });
+        Check(!packed.UseGood(0) && packed.Pocket.Count == 1, "bundle into a full rack");
+
+        // The informer names the first to fall, given the pick and its fortune.
+        int told = 0;
+        for (int seed = 0; seed < 12; ++seed)
+        {
+            var t = With(new Run(seed), 100, pocket: new[] { Run.Tipoff, Run.Tipoff });
+            t.Bet(t.Match.Fighters[seed % 8]);
+            Check(t.UseGood(0) && t.Tip >= 0 && !t.UseGood(0) && t.Match.Time == 0 && t.Pick.Luck == 0, "informer");
+            t = Resume(t);
+            int actual = -1;
+            t.OnEvent = (_, victim, key, _) => { if (key == "처치" && actual < 0) actual = victim.Kind; };
+            t.Start();
+            t.Step(120);
+            Check(actual == t.Tip, "informer was wrong about an untouched match");
+            ++told;
+        }
+
+        // Insurance returns half the wager. With the relic it never exceeds the wager.
+        var insured = With(new Run(8), 100, pocket: new[] { Run.Policy });
+        insured.Bet(insured.Match.Fighters[0]);
+        insured.SetStake(60);
+        Check(insured.UseGood(0) && insured.Insured, "policy");
+        insured.Start();
+        int refund = 0;
+        insured.OnPayment = p => { if (p.Key == "보험 증서") refund += p.Gold; };
+        Emit(insured, 1, 0, "처치");
+        Check(refund == 30 && insured.Gold == 40 + 30, "policy refund");
+
+        // The horn starts the crowd halfway.
+        var horn = With(new Run(8), 100, pocket: new[] { Run.Horn });
+        horn.Bet(horn.Match.Fighters[0]);
+        Check(horn.Hype == 0 && horn.UseGood(0) && horn.Hype == 0, "horn before the match");
+        horn.Start();
+        Check(horn.Hype == Run.HornStart, "horn");
+        Console.WriteLine($"Goods OK | 10 goods, shelf, pocket, day effects, card goods, brand, bundle, {told} informer previews, policy, horn");
+    }
+
+    public static void TestCrowd()
+    {
+        var r = With(new Run(8), 100, new[] { 3 });
+        r.Bet(r.Match.Fighters[0]);
+        r.SetStake(20);
+        r.Start();
+        var paid = new List<Run.Payment>();
+        r.OnPayment = paid.Add;
+        int frenzies = 0;
+        r.OnFrenzy = () => ++frenzies;
+        // Anyone's action feeds the gauge.
+        Emit(r, 2, 3, "패링");
+        Emit(r, 2, 3, "회피");
+        Check(r.Hype == 8 && !r.Frenzy && paid.Count == 0, "gauge from other fighters");
+        Emit(r, 0, 1, "처치");
+        Check(r.Hype == 28 && paid.Count == 1 && paid[0].Gold == 10 && !paid[0].Frenzy, "gauge from a kill");
+        r = Resume(r);
+        r.OnPayment = paid.Add;
+        r.OnFrenzy = () => ++frenzies;
+        Check(r.Hype == 28, "gauge lost on restore");
+        // It cools by one point every half second.
+        Elapse(r, 1.5f);
+        Check(r.Hype == 25, "gauge decay");
+        for (int i = 0; i < 4; ++i) Emit(r, 2, 3, "낙사");
+        Emit(r, 2, 3, "패시브");
+        Emit(r, 2, 3, "처치");
+        Check(r.Hype == Run.HypeFull - 20 && !r.Frenzy, "gauge below full");
+        paid.Clear();
+        // The action that fills it is already paid double.
+        Emit(r, 0, 1, "처치");
+        Check(frenzies == 1 && r.Frenzy && r.Hype == Run.HypeFull && paid.Count == 1 && paid[0].Frenzy &&
+            paid[0].Gold == 10 * paid[0].Factor * 2 && paid[0].Expression.Contains("열광"), "frenzy");
+        Emit(r, 2, 3, "처치");
+        Check(frenzies == 1, "frenzy inside a frenzy");
+        var mid = Resume(r);
+        Check(mid.Frenzy && mid.FrenzyUntil == r.FrenzyUntil, "frenzy lost on restore");
+        Elapse(r, Run.FrenzyTicks / 60f + .1f);
+        Check(!r.Frenzy && r.Hype == 0, "frenzy end");
+        Reject(mid.Capture() with { Hype = Run.HypeFull }, "gauge at full outside a frenzy");
+        Reject(mid.Capture() with { FrenzyUntil = 1_000_000 }, "endless frenzy");
+
+        // Measured on real matches: how often the crowd rises.
+        int matches = 0, risen = 0;
+        for (int seed = 0; seed < 80; ++seed)
+        {
+            var m = new Run(seed);
+            m.OnFrenzy = () => ++risen;
+            m.Bet(m.Match.Fighters[0]);
+            m.Start();
+            m.Step(120);
+            ++matches;
+        }
+        Check(risen >= matches / 2 && risen <= matches * 5 / 2, $"frenzy frequency out of range: {risen} in {matches}");
+        Console.WriteLine($"Crowd OK | gauge, decay, frenzy ×2, restore | {risen} frenzies in {matches} matches");
+    }
+
+    public static void TestCombos()
+    {
+        Check(Run.Combos.Length == 5 &&
+            Run.ComboInfo.Length == 5 && Run.ComboStart.SequenceEqual(new[] { 2, 3, 4, 6, 2 }), "tables");
+        var paid = new List<Run.Payment>();
+        Run Fight(params int[] cards)
+        {
+            var r = With(new Run(347), 100, cards);
+            r.Bet(r.Match.Fighters[0]);
+            r.SetStake(20);
+            r.Start();
+            r.OnPayment = paid.Add;
+            paid.Clear();
+            Elapse(r, 1);
+            return r;
+        }
+        Run.Payment Last() { var p = paid[^1]; paid.Clear(); return p; }
+        void Plain(Run r, string key, int slot, string what)
+        {
+            Emit(r, 0, 1, key);
+            var p = Last();
+            Check(p.Factor == 1 && p.Combo == null && p.Gold == r.CardValue(slot) * (p.Frenzy ? 2 : 1), what);
+        }
+        void Chained(Run r, string key, int slot, int length, string what)
+        {
+            Emit(r, 0, 1, key);
+            var p = Last();
+            Check(p.Factor == r.ComboLevels[length - 2] && p.Combo == Run.Combos[length - 2] &&
+                p.Gold == r.CardValue(slot) * p.Factor * (p.Frenzy ? 2 : 1) && p.Expression.Contains(p.Combo), what);
+        }
+        // Smoke and mirror share a tag and sit side by side: dodge, then parry, is a chain.
+        var r = Fight(1, 4, 3);
+        Check(r.LinkNext == -1 && r.LineOf(0) == (0, 2) && r.LineOf(1) == (0, 2) && r.LineOf(2) == (2, 1), "lines of the rack");
+        Plain(r, "회피", 0, "first card of a chain");
+        Check(r.LinkNext == 1 && r.LinkLength == 1, "chain waits on the neighbour");
+        Elapse(r, .5f);
+        r = Resume(r);
+        r.OnPayment = paid.Add;
+        Check(r.LinkNext == 1 && r.LinkLength == 1, "chain lost on restore");
+        Chained(r, "패링", 1, 2, "two in a row");
+        Check(r.LinkNext == -1, "the end of the line closes the chain");
+        // A neighbour of another tag never joins.
+        Plain(r, "처치", 2, "another tag");
+        Plain(r, "패링", 1, "the last card of a line cannot start a chain");
+        // Three seconds without the neighbour and it lapses.
+        Plain(r, "회피", 0, "restart");
+        Elapse(r, Run.LinkTicks / 60f + .1f);
+        Plain(r, "패링", 1, "lapsed chain");
+        // The resting card firing again holds it open. Other cards do not break it.
+        Plain(r, "회피", 0, "restart");
+        Elapse(r, 2);
+        Plain(r, "회피", 0, "hold");
+        Elapse(r, 2);
+        Plain(r, "처치", 2, "another card in between");
+        Chained(r, "패링", 1, 2, "held chain");
+        // The other order of the same cards reads parry, then dodge.
+        var back = Fight(4, 1, 3);
+        Plain(back, "회피", 1, "reversed rack");
+        Plain(back, "패링", 0, "reversed rack");
+        Chained(back, "회피", 1, 2, "reversed rack reads parry, dodge");
+        // Apart, the same two cards never chain.
+        var apart = Fight(1, 3, 4);
+        Plain(apart, "회피", 0, "split line");
+        Plain(apart, "처치", 1, "split line");
+        Plain(apart, "패링", 2, "split line");
+        // A brand makes the neighbour one of the line.
+        var marked = With(new Run(347), 100, new[] { 1, 3 }, new[] { Run.Brand });
+        Check(marked.LineOf(0) == (0, 1) && marked.UseGood(0, 1, 0) && marked.LineOf(0) == (0, 2), "brand joins a line");
+        marked.Bet(marked.Match.Fighters[0]);
+        marked.SetStake(20);
+        marked.Start();
+        marked.OnPayment = paid.Add;
+        paid.Clear();
+        Elapse(marked, 1);
+        Plain(marked, "회피", 0, "branded line");
+        Chained(marked, "처치", 1, 2, "branded line");
+        // Cards of one line firing on the same blow chain at once, and stay open for the next.
+        int seed3 = 0, quick = -1;
+        for (; seed3 < 2000 && quick < 0; ++seed3)
+            quick = new Run(seed3).Match.Fighters.FindIndex(x => Run.Traits[2].When(x, "정타") && Run.Traits[7].When(x, "정타"));
+        var burst = With(new Run(--seed3), 100, new[] { 2, 7, 8 });
+        int foe = quick == 0 ? 1 : 0;
+        burst.Bet(burst.Match.Fighters[quick]);
+        burst.SetStake(20);
+        burst.Start();
+        burst.OnPayment = paid.Add;
+        paid.Clear();
+        Elapse(burst, 1);
+        for (int hit = 0; hit < 2; ++hit)
+        {
+            Emit(burst, quick, foe, "정타");
+            var both = Last();
+            Check(both.Mask == 3 && both.Factor == 2 && both.Combo == Run.Combos[0] && both.Gold == 2 * 2 * (both.Frenzy ? 2 : 1) &&
+                burst.LinkNext == 2 && burst.LinkLength == 2, "two cards on one blow");
+        }
+        Emit(burst, quick, foe, "스킬");
+        var third = Last();
+        Check(third.Mask == 4 && third.Factor == 3 && third.Gold == 4 * 3 * (third.Frenzy ? 2 : 1) && burst.LinkNext == -1, "the skill completes three");
+        // Ordering is done before the match.
+        var rack = With(new Run(8), 100, new[] { 1, 4, 3 }, levels: new[] { 1, 2, 3 });
+        Check(rack.SwapCards(0, 2) && rack.Cards.SequenceEqual(new[] { 3, 4, 1 }) && rack.CardLevels.SequenceEqual(new[] { 3, 2, 1 }) &&
+            !rack.SwapCards(1, 1) && !rack.SwapCards(0, 3) && !r.SwapCards(0, 1), "card order");
+        rack = Resume(rack);
+        Check(rack.Cards.SequenceEqual(new[] { 3, 4, 1 }), "card order lost on restore");
+
+        // A note raises the multiplier of one length.
+        r = Fight(1, 4);
+        r.ComboLevels[0] = 5;
+        Emit(r, 0, 1, "회피"); Check(Last().Gold == 6, "first card at its own value");
+        Emit(r, 0, 1, "패링");
+        var raised = Last();
+        Check(raised.Gold == 10 * 5 * (raised.Frenzy ? 2 : 1) && raised.Factor == 5, "upgraded chain");
+        r = Resume(r);
+        Check(r.ComboLevels[0] == 5, "tables lost on restore");
+        Reject(r.Capture() with { ComboLevels = new[] { 1, 3, 4, 6, 2 } }, "chain below its start");
+        var broken = r.Capture();
+        broken.Wagers[0] = broken.Wagers[0] with { LinkLen = 9 };
+        Reject(broken, "impossible chain");
+
+        // The weakest fighter of the day survives: the whole pot is paid again.
+        int upheavals = 0;
+        for (int seed = 0; seed < 400 && upheavals < 3; ++seed)
+        {
+            var u = With(new Run(seed), 100, new[] { 8, 1 });
+            var weakest = u.Match.Fighters.MinBy(f => f.Power);
+            u.Bet(weakest);
+            u.SetStake(20);
+            u.Start();
+            int pot = 0, again = 0;
+            u.OnPayment = p => { if (p.Pending) pot += p.Gold; if (p.Key == "대이변") again += p.Gold; };
+            u.Step(120);
+            if (!u.Pick.Alive) { Check(again == 0, "upheaval for the dead"); continue; }
+            Check(again == pot && (pot == 0 || u.Actions >= pot * 2), "upheaval");
+            if (pot > 0) ++upheavals;
+        }
+        Check(upheavals == 3, "no paid upheaval");
+        Console.WriteLine("Combos OK | chains of two and three, same-tag lines, lapse, hold, order, brand, one blow, swap, upheaval, restore");
+    }
+
+    public static void TestFortune()
+    {
+        // In the arena: half a point per point on the three rolls, for one match.
+        int back = 0;
+        for (int seed = 0; seed < 30; ++seed)
+        {
+            var b = new Battle(seed);
+            var f = b.Fighters[seed % 8];
+            float crit = f.Crit, dodge = f.Dodge, parry = f.Parry;
+            b.Bless(f, 10);
+            b.Bless(f, 30);
+            Check(f.Luck == 10 && MathF.Abs(f.Crit - crit - .05f) < 1e-5f && MathF.Abs(f.Dodge - dodge - .05f) < 1e-5f &&
+                MathF.Abs(f.Parry - parry - .05f) < 1e-5f, "favor");
+            b.Step(3);
+            var other = b.Fighters[(seed + 1) % 8];
+            b.Bless(other, 10);
+            Check(other.Luck == 0, "favor after the first bell");
+            var copy = Battle.Restore(b.Capture());
+            Check(copy.Fighters.Select(x => (x.Kind, x.Hp, x.Luck)).SequenceEqual(b.Fighters.Select(x => (x.Kind, x.Hp, x.Luck))), "favor lost on replay");
+            b.Step(120);
+            copy = Battle.Restore(b.Capture());
+            Check(copy.Fighters.Select(x => (x.Kind, x.Hp, x.Alive)).SequenceEqual(b.Fighters.Select(x => (x.Kind, x.Hp, x.Alive))), "favored match replay");
+            b.NextDay();
+            var again = b.Fighters.Find(x => x.Kind == f.Kind);
+            Check(again.Luck == 0, "favor outlived its match");
+            if (again == f) { Check(MathF.Abs(f.Crit - crit) < 1e-5f && MathF.Abs(f.Dodge - dodge) < 1e-5f, "favor left a trace"); ++back; }
+        }
+        // It does help: the same fighter over the same matches, with and without.
+        int plain = 0, lucky = 0;
+        for (int seed = 0; seed < 240; ++seed)
+            foreach (bool bless in new[] { false, true })
+            {
+                var b = new Battle(seed);
+                var f = b.Fighters[seed % 8];
+                if (bless) b.Bless(f, Battle.MaxFavor);
+                b.Step(120);
+                if (f.Alive) { if (bless) ++lucky; else ++plain; }
+            }
+        Check(lucky > plain, $"fortune does not help: {lucky} against {plain}");
+
+        // On the contract: the underdog's edge, the rabbit's foot and the lender's note.
+        int mixed = Enumerable.Range(0, 200).First(seed => new Run(seed) is var probe &&
+            probe.Match.Fighters.Any(f => probe.BaseOdds(f) >= Run.UnderdogOdds) && probe.Match.Fighters.Any(f => probe.BaseOdds(f) < Run.UnderdogOdds));
+        var r = With(new Run(mixed), 100, pocket: new[] { Run.Rabbit });
+        var far = r.Match.Fighters.MaxBy(f => r.BaseOdds(f));
+        var safe = r.Match.Fighters.MinBy(f => r.BaseOdds(f));
+        Check(r.BaseOdds(far) >= Run.UnderdogOdds && r.BaseOdds(safe) < Run.UnderdogOdds &&
+            r.LuckFor(far) == Run.UnderdogLuck && r.LuckFor(safe) == 0 && r.LuckFor(null) == 0, "underdog fortune");
+        r.Bet(far);
+        Check(r.UseGood(0) && r.Charm && r.LuckFor(far) == Run.UnderdogLuck + Run.CharmLuck && !r.Pocket.Any(), "rabbit's foot");
+        r = Resume(r);
+        Check(r.Charm && r.Pick.Luck == 0, "charm lost on restore");
+        r.Start();
+        Check(r.Pick.Luck == Run.UnderdogLuck + Run.CharmLuck, "fortune carried into the arena");
+        r = Resume(r);
+        Check(r.Pick.Luck == Run.UnderdogLuck + Run.CharmLuck, "fortune lost on restore");
+        r.Step(120);
+        r.OpenShop();
+        r.Advance();
+        Check(!r.Charm && r.Match.Fighters.All(f => f.Luck == 0), "charm outlived its match");
+        int found = -1;
+        for (int seed = 0; seed < 400 && found < 0; ++seed)
+            if (Paid(seed, 50).Offers[1].Kind == 4) found = seed;
+        var note = Paid(found, 50);
+        Check(note.TakeOffer(1) && note.Fortune == Run.FortuneStep && note.LuckFor(null) == Run.FortuneStep, "fortune note");
+        note = Resume(note);
+        Check(note.Fortune == Run.FortuneStep, "fortune lost on restore");
+        Reject(note.Capture() with { Fortune = Run.MaxLuck + 2 }, "fortune above its limit");
+        Reject(note.Capture() with { Fortune = 1 }, "fortune off its step");
+        Console.WriteLine($"Fortune OK | favor, replay, {back} returning fighters cleared | survived {lucky} with full fortune against {plain} of 240 | underdog, rabbit's foot, note");
+    }
+
+    public static void TestPot()
+    {
+        // Real matches: the pot is banked with a living pick and lost with a dead one.
+        int kept = 0, lost = 0;
+        for (int seed = 0; seed < 60; ++seed)
+        {
+            var r = With(new Run(seed), 100, new[] { 0, 8, 1 });
+            r.Bet(r.Match.Fighters[seed % 8]);
+            r.SetStake(50);
+            r.Start();
+            int pot = 0, after = 0, forfeits = 0, banked = 0;
+            r.OnPayment = p =>
+            {
+                if (!p.Pending) return;
+                Check(r.Pick.Alive, "card money after the pick died");
+                pot += p.Gold;
+                Check(r.Pot == pot && r.Gold == 50, "pot is not gold yet");
+            };
+            r.OnForfeit = g => { ++forfeits; after = g; };
+            r.OnBank = g => banked = g;
+            bool reloaded = false;
+            while (r.Phase == Phase.Fight)
+            {
+                r.Step(1);
+                if (!reloaded && r.Match.Time > 6 && r.Phase == Phase.Fight)
+                {
+                    var copy = Resume(r);
+                    Check(copy.Pot == r.Pot && copy.Forfeit == r.Forfeit, "pot lost on restore");
+                    reloaded = true;
+                }
+            }
+            int interest = Run.SavingsOn(50, 50, Run.InterestRate, Run.InterestCap);
+            if (r.Pick.Alive)
+            {
+                Check(forfeits == 0 && banked == pot && r.Pot == 0 && r.Forfeit == 0 &&
+                    r.Gold == 50 + r.Survival + r.Actions && r.Actions >= pot + interest, "pot banked");
+                ++kept;
+            }
+            else
+            {
+                Check(forfeits == (pot > 0 ? 1 : 0) && after == pot && r.Forfeit == pot && r.Pot == 0 && banked == 0 &&
+                    r.Gold == 50 + interest && r.Survival == 0 && r.Actions == interest, "pot lost with the pick");
+                ++lost;
+            }
+        }
+        Check(kept > 5 && lost > 5, "pot coverage");
+        Console.WriteLine($"Pot OK | {kept} banked with a living pick, {lost} lost with a dead one, restore");
+    }
+
+    // A shop on the second night with the pact paid in full: the notes are on the desk.
+    static Run Paid(int seed, int gold, int[] cards = null)
+    {
+        var r = Shop(seed, 50);
+        r.Advance();
+        r.Bet(r.Match.Fighters[0]);
+        r.Start();
+        r.Step(120);
+        r.OpenShop();
+        r = With(r, r.Due + gold, cards);
+        Check(r.Repay() && r.Gold == gold && r.CanRenew && r.Remaining == 1, "paid fixture");
+        return r;
+    }
+    static bool Sign(Run r) => r.Renew(r.Remaining >= 2 && r.BonusNeedsExchange ? -2 : -1);
+    static void Play(Run r, int pick = 0)
+    {
+        r.Bet(r.Match.Fighters[pick]);
+        r.Start();
+        r.Step(120);
+        r.OpenShop();
+    }
+
+    public static void TestNotes()
+    {
+        Check(Run.Deals.Length == 7 && Run.Deals.All(d => d.Name.Length > 0 && d.Line.Length > 0) &&
+            Run.CashGain.Zip(Run.CashDebt).All(p => p.Second > p.First) &&
+            new[] { Run.CashGain, Run.CashDebt, Run.BloodDebt, Run.HitGain, Run.HitDebt, Run.UsuryDebt, Run.PactDebt, Run.ExtendDebt }.All(t => t.Length == Run.Debts.Length),
+            "deal tables");
+        // No notes while the pact is unpaid.
+        var early = Shop(1, 50);
+        Check(!early.OffersOpen && early.Offers.Length == 0 && !early.TakeOffer(0) && !early.CanRedial, "notes before the pact is paid");
+        var kinds = new int[5];
+        var deals = new HashSet<int>();
+        for (int seed = 0; seed < 120; ++seed)
+        {
+            // Every third customer has no card to raise yet.
+            var r = seed % 3 == 0 ? Paid(seed, 50) : Paid(seed, 50, new[] { seed % Run.Traits.Length });
+            var notes = r.Offers;
+            Check(r.OffersOpen && notes.Length == 3 && notes[0].Kind == (seed % 3 == 0 ? 1 : 0) && !notes[0].Red && !notes[1].Red &&
+                notes[1].Kind is 1 or 2 or 4 && notes[2].Kind == 3 && notes[2].Red && notes[2].Cost.Length > 0 &&
+                notes.Select(n => n.Kind).Distinct().Count() == 3 &&
+                notes.All(n => n.Name.Length > 0 && n.Gain.Length > 0), "renewal notes");
+            Check(Resume(r).Offers.SequenceEqual(notes), "notes changed after reopening");
+            foreach (var n in notes) ++kinds[n.Kind];
+            deals.Add(notes[2].Arg);
+        }
+        Check(kinds.All(k => k > 0) && deals.Count == Run.Deals.Length, "a note or deal never appears");
+
+        // White notes: one card straight to the top level, once a pact.
+        var w = Paid(1, 50, new[] { 3 });
+        var first = w.Offers[0];
+        Check(first.Kind == 0 && first.Arg == 0 && w.TakeOffer(0) && w.LevelOf(3) == Run.MaxCardLevel && w.CardValue(0) == 50 && !w.OffersOpen &&
+            w.Offers.Length == 0 && !w.TakeOffer(0) && !w.Redial() && w.CanRenew, "one note a pact");
+        w = Resume(w);
+        Check(!w.OffersOpen && Sign(w) && w.Round == 1 && !w.OffersOpen, "notes answered before signing");
+        Play(w);
+        Check(!w.OffersOpen, "notes with a debt");
+        w = With(w, w.Due);
+        Check(w.Repay() && w.OffersOpen && w.Offers.Length == 3, "notes return with the next renewal");
+        // Every chain at once.
+        var all = Paid(3, 50);
+        Check(all.Offers[0].Kind == 1 && all.TakeOffer(0) &&
+            all.ComboLevels.SequenceEqual(Run.ComboStart.Select(v => v + 1)), "chain note");
+        // A paid redraw, once.
+        var d = Paid(2, 50);
+        Check(d.CanRedial && d.Redial() && d.Gold == 50 - Run.RedialFee && !d.CanRedial && !d.Redial() &&
+            d.OffersOpen && d.Offers.Length == 3, "redraw");
+        Check(!Paid(2, 5).Redial(), "redraw without gold");
+        // The pocket note adds a slot, twice at most.
+        int found = -1;
+        for (int seed = 0; seed < 400 && found < 0; ++seed)
+            if (Paid(seed, 50).Offers[1].Kind == 2) found = seed;
+        var pocket = Paid(found, 500);
+        Check(pocket.TakeOffer(1) && pocket.PocketBonus == 1 && pocket.PocketCap == Run.PocketSize + 1, "pocket note");
+        Reject(pocket.Capture() with { PocketBonus = Run.MaxPocketBonus + 1 }, "pocket bonus above its limit");
+
+        // Red notes are clauses of the next pact. Nothing changes until it is signed.
+        Run Deal(int id, int gold, int[] cards = null)
+        {
+            for (int seed = 0; seed < 2000; ++seed)
+            {
+                var r = Paid(seed, gold, cards);
+                var n = r.Offers[2];
+                if (n.Kind == 3 && n.Arg == id) return r;
+            }
+            throw new InvalidOperationException("deal never offered: " + id);
+        }
+        int next = Run.Debts[1];
+        var cash = Deal(Run.QuickCash, 10);
+        Check(cash.TakeOffer(2) && cash.Clause == Run.QuickCash && cash.Gold == 10 && cash.Due == 0 && cash.DealDebt == 0 && !cash.OffersOpen, "clause waits for the signature");
+        cash = Resume(cash);
+        Check(cash.Clause == Run.QuickCash, "clause lost on restore");
+        Reject(cash.Capture() with { OfferDay = 0 }, "clause without answered notes");
+        Check(Sign(cash) && cash.Clause == -1 && cash.Gold == 10 + Run.BonusGold + Run.Loans[1] + Run.CashGain[1] &&
+            cash.Due == next + Run.CashDebt[1] && cash.DealDebt == Run.CashDebt[1] && cash.Prepaid == 0, "lump sum");
+        cash = Resume(cash);
+        Check(cash.DealDebt == Run.CashDebt[1] && cash.Due == next + Run.CashDebt[1], "deal debt lost on restore");
+        Reject(cash.Capture() with { Due = next + Run.CashDebt[1] + 1 }, "debt above every deal");
+
+        var blood = Deal(Run.BloodCard, 10, new[] { 10 });
+        var target = blood.BloodTarget();
+        Check(target.Slot < 0 && Run.Traits[target.Id].Tag == "나락" && blood.Offers[2].Gain.Contains(Run.Traits[target.Id].Name), "blood card names its card");
+        Check(blood.TakeOffer(2) && blood.Cards.Count == 1 && Sign(blood) && blood.LevelOf(target.Id) == Run.MaxCardLevel && blood.Cards.Count == 2 &&
+            blood.Due == next + Run.BloodDebt[1], "blood card");
+        var packed = Deal(Run.BloodCard, 10, new[] { 0, 1, 2, 3, 4 });
+        var low = packed.BloodTarget();
+        Check(low.Slot == 0 && packed.TakeOffer(2) && Sign(packed) && packed.LevelOf(0) == Run.MaxCardLevel && packed.Cards.Count == 5, "blood card on a full rack");
+
+        // Double or nothing on the first match of the pact.
+        foreach (bool live in new[] { true, false })
+        {
+            var r = Deal(Run.DoubleLife, 60);
+            Check(r.TakeOffer(2) && !r.Doubled && Sign(r) && r.Doubled && r.Due == next, "double life accepted");
+            var preview = Battle.Restore(r.Match.Capture());
+            preview.Step(120);
+            int index = preview.Fighters.FindIndex(f => f.Alive == live);
+            var pick = r.Match.Fighters[index];
+            r.Bet(pick);
+            r.SetStake(40);
+            int plain = r.BaseOdds(pick);
+            Check(r.OddsQuarters(pick) == plain * 2 && r.SurvivalReturn(pick) == 40 * plain * 2 / 4, "double life quote");
+            r = Resume(r);
+            int owed = 0;
+            r.OnDebt = (why, g) => { Check(why == "목숨값 두 배", "debt label"); owed += g; };
+            r.Start();
+            r.Step(120);
+            // Fortune can turn a previewed loss into a win, never the other way for the sure survivor.
+            if (r.Pick.Alive) Check(r.Survival == 40 * plain * 2 / 4 && owed == 0 && r.Due == next && !r.Doubled, "double life won");
+            else Check(r.Survival == 0 && owed == 20 && r.Due == next + 20 && r.DealDebt == 20 && !r.Doubled, "double life lost");
+        }
+
+        // The hit list: the strongest fighter of the first match.
+        int fell = 0, stood = 0;
+        for (int seed = 0; seed < 4000 && (fell == 0 || stood == 0); ++seed)
+        {
+            var r = Paid(seed, 60);
+            var n = r.Offers[2];
+            if (n.Kind != 3 || n.Arg != Run.HitList) continue;
+            Check(r.TakeOffer(2) && Sign(r) && r.Marked, "hit list accepted");
+            r.Bet(r.Match.Fighters[0]);
+            r.SetStake(5);
+            var favorite = r.Favorite;
+            Check(favorite.Power == r.Match.Fighters.Max(f => f.Power), "favorite");
+            int prize = 0, owed = 0;
+            r.OnPayment = p => { if (p.Key == "살생부") prize += p.Gold; };
+            r.OnDebt = (_, g) => owed += g;
+            r.Start();
+            r.Step(120);
+            if (favorite.Alive) { Check(prize == 0 && owed == Run.HitDebt[1] && r.Due == next + owed, "hit list lost"); ++stood; }
+            else { Check(prize == Run.HitGain[1] && owed == 0 && r.Due == next, "hit list won"); ++fell; }
+            Check(!r.Marked, "hit list settled twice");
+        }
+        Check(fell > 0 && stood > 0, "hit list coverage");
+
+        // Usury doubles the interest and its cap for the whole pact.
+        var hoard = Deal(Run.Usury, 300);
+        Check(hoard.SavingsRate == Run.InterestRate && hoard.TakeOffer(2) && !hoard.Hoard && Sign(hoard) && hoard.Hoard &&
+            hoard.SavingsRate == Run.InterestRate * 2 && hoard.SavingsCap == Run.InterestCap * 2 && hoard.Due == next + Run.UsuryDebt[1], "usury");
+        hoard.Bet(hoard.Match.Fighters[0]);
+        hoard.SetStake(150);
+        Check(hoard.SavingsQuote == 30, "usury quote");
+
+        // The blood pact doubles kill payments for the whole pact.
+        var pact = Deal(Run.BloodPact, 10, new[] { 3 });
+        Check(pact.TakeOffer(2) && !pact.Bloody && Sign(pact) && pact.Bloody && pact.Due == next + Run.PactDebt[1], "blood pact");
+        pact = Resume(pact);
+        pact.Bet(pact.Match.Fighters[0]);
+        pact.Start();
+        int killGold = 0;
+        pact.OnPayment = p => killGold = p.Frenzy ? p.Gold / 2 : p.Gold;
+        Emit(pact, 0, 1, "처치");
+        Check(pact.Bloody && killGold == 10 * 2 * pact.Tier, "blood pact payment");
+        // A fourth match, at a price.
+        var more = Deal(Run.Extension, 10);
+        Check(more.TakeOffer(2) && !more.Extended && Sign(more) && more.Extended && more.Remaining == Run.Term &&
+            more.Due == next + Run.ExtendDebt[1], "extension");
+        more = Resume(more);
+        Check(more.Extended && more.Remaining == Run.Term, "extension lost on restore");
+        Reject(more.Capture() with { Extended = false }, "a fourth day without the deal");
+        // The next renewal closes every clause.
+        Play(more);
+        more = With(more, more.Due);
+        Check(more.Repay() && more.OffersOpen && Sign(more) && !more.Extended && !more.Bloody && more.DealDebt == 0 &&
+            more.Remaining == Run.Term - 1 && more.Round == 2, "clause kept after renewal");
+        Console.WriteLine("Notes OK | three notes a pact, redraw, top level, chains, pocket, clauses: lump sum, blood card, double life, hit list, usury, blood pact, extension");
+    }
+
+    public static void TestSavings()
+    {
+        Check(Run.SavingsOn(100, 0, 10, 20) == 0 && Run.SavingsOn(0, 100, 10, 20) == 0 && Run.SavingsOn(50, 50, 10, 20) == 5 &&
+            Run.SavingsOn(20, 80, 10, 20) == 2 && Run.SavingsOn(500, 500, 10, 20) == 20 && Run.SavingsOn(500, 500, 20, 40) == 40 &&
+            Run.SavingsOn(int.MaxValue, int.MaxValue, 20, 40) == 40, "interest table");
+        foreach (var (gold, stake) in new[] { (100, 50), (100, 100), (100, 5), (400, 250) })
+        {
+            var r = With(new Run(11), gold);
+            r.Bet(r.Match.Fighters[0]);
+            r.SetStake(stake);
+            int quote = r.SavingsQuote, interest = 0;
+            Check(quote == Run.SavingsOn(stake, gold - stake, 10, 20), "interest quote");
+            r.OnPayment = p => { if (p.Key == "예치 이자") { interest += p.Gold; Check(!p.Pending && p.Who == null, "interest is not card money"); } };
+            r.Start();
+            r = Resume(r);
+            r.OnPayment = p => { if (p.Key == "예치 이자") interest += p.Gold; };
+            Check(r.Reserve == gold - stake && r.SavingsQuote == quote, "reserve lost on restore");
+            r.Step(120);
+            Check(interest == quote && r.Gold == gold - stake + r.Survival + r.Actions, "interest paid whoever survives");
+        }
+        Console.WriteLine("Savings OK | interest on the smaller of wager and reserve, cap, quote, restore");
+    }
+
+    public static void TestThinning()
+    {
+        // Rare cards: scarcer on the shelf and dearer.
+        int[] rare = Enumerable.Range(0, Run.Traits.Length).Where(Run.Rare).ToArray();
+        Check(rare.SequenceEqual(new[] { 6, 10, 15, 19, 20, 21 }) && rare.All(id => Run.ShelfWeight(id) < Run.ShelfWeight(0)), "rare cards");
+        var counts = new int[Run.Traits.Length];
+        int shelves = 0;
+        for (int seed = 0; seed < 300; ++seed)
+        {
+            var r = Shop(seed, 0);
+            foreach (int id in r.Sale) ++counts[id];
+            Check(r.CardPrice(r.Sale[0]) == Run.Traits[r.Sale[0]].Price + (Run.Rare(r.Sale[0]) ? Run.RareMarkup : 0), "rare price");
+            ++shelves;
+        }
+        double rareMean = rare.Average(id => counts[id]), commonMean = Enumerable.Range(0, 23).Where(id => !Run.Rare(id)).Average(id => counts[id]);
+        Check(rareMean < commonMean * .6 && rareMean > commonMean * .25, $"rare frequency {rareMean:F1} against {commonMean:F1}");
+
+        // Shredding: free once a day, then a fee. The card never returns.
+        var s = Shop(5, 100);
+        int gone = s.Sale[0], next = s.Sale[1];
+        Check(s.ShredPrice == 0 && s.CanShred(0) && s.Shred(0) && s.Sale[0] == -1 && s.Banned.SequenceEqual(new[] { gone }) &&
+            s.Gold == 100 && s.ShredPrice == Run.ShredFee && !s.Shred(0), "free shred");
+        Check(s.Shred(1) && s.Gold == 100 - Run.ShredFee && s.Banned.Count == 2, "paid shred");
+        s = Resume(s);
+        Check(s.Banned.SequenceEqual(new[] { gone, next }) && s.Shreds == 2, "shreds lost on restore");
+        for (int i = 0; i < 12; ++i)
+        {
+            Check(s.Shuffle() || true, "reroll");
+            Check(s.Sale.All(id => id != gone && id != next), "shredded card back on the shelf");
+            if (s.Gold < s.ShufflePrice) s = With(s, 500);
+        }
+        s.Advance();
+        Check(s.Shreds == 0 && s.Banned.Count == 2, "daily free shred");
+        // The pool never drops under twelve cards.
+        var thin = Shop(6, 1000);
+        thin = Run.Restore(thin.Capture() with { Banned = Enumerable.Range(0, 23).Where(id => !thin.Sale.Contains(id)).Take(Run.Traits.Length - Run.MinPool).ToArray() });
+        Check(!thin.CanShred(0) && !thin.Shred(0), "pool below its floor");
+        Reject(thin.Capture() with { Banned = Enumerable.Range(0, 12).ToArray() }, "too many shredded cards");
+        Reject(thin.Capture() with { Banned = new[] { 1, 1 } }, "card shredded twice");
+
+        // Pawning: half the price per level off the debt, and the slot is free again.
+        var p = With(Shop(5, 0), 0, new[] { 3, 19, 0 }, levels: new[] { 2, 1, 1 });
+        int due = p.Due;
+        Check(p.PawnValue(0) == 22 && p.PawnValue(1) == (26 + Run.RareMarkup) / 2 && p.CanPawn(0) && !p.CanPawn(3), "pawn quote");
+        Check(p.Pawn(0) && p.Due == due - 22 && p.Cards.SequenceEqual(new[] { 19, 0 }) && p.CardLevels.SequenceEqual(new[] { 1, 1 }) &&
+            p.Brands.Count == 2 && p.Gold == 0, "pawn");
+        var clear = With(Shop(5, 0), 0, new[] { 3 }, levels: new[] { 3 });
+        clear = Run.Restore(clear.Capture() with { Due = 5 });
+        Check(clear.Pawn(0) && clear.Due == 0 && clear.CanRenew && !clear.CanPawn(0), "pawn above the debt");
+        var bet = With(new Run(5), 50, new[] { 3 });
+        Check(!bet.Pawn(0) && !bet.Shred(0), "pawn or shred outside the cellar");
+        Console.WriteLine($"Thinning OK | rare {rareMean:F1} against {commonMean:F1} per {shelves} shelves, shred, pool floor, pawn");
+    }
+
+    public static void TestHazards()
+    {
+        var kinds = new int[4];
+        int mauled = 0, supplied = 0, warnings = 0, strikes = 0;
+        for (int seed = 0; seed < 60; ++seed)
+        {
+            var b = new Battle(seed);
+            Check(b.Incident == null, "incident on the first day");
+            for (int day = 1; day <= 4; ++day)
+            {
+                var h = b.Incident;
+                if (day > 1)
+                {
+                    Check(h != null && h.Tick >= 480 && h.Tick < 960 && h.Name.Length > 0 &&
+                        new Battle(seed).Incident == null, "incident plan");
+                    ++kinds[(int)h.Kind];
+                }
+                int warned = -1, struck = -1;
+                var hp = new Dictionary<Fighter, int>();
+                b.OnHazard = (hz, strike) =>
+                {
+                    Check(hz == h, "another incident");
+                    if (strike) { struck = b.CurrentTick; ++strikes; } else { warned = b.CurrentTick; ++warnings; }
+                };
+                b.OnEvent = (a, g, key, amount) =>
+                {
+                    if (key == "돌발")
+                    {
+                        Check(a == g && a.Alive && a.Hp >= 1 && amount > 0 && b.CurrentTick == h.Tick, "incident wound");
+                        ++mauled;
+                    }
+                    if (key is "화염검" or "방패" or "회복" && b.CurrentTick == h?.Tick) ++supplied;
+                };
+                int alive = 8;
+                while (!b.Done) { b.Step(1f / 60); Check(b.Alive <= alive, "revival"); alive = b.Alive; }
+                if (struck >= 0) Check(warned == h.Tick - Battle.HazardWarning && struck == h.Tick, "incident timing");
+                Check(b.Fighters.Sum(f => f.Kills) == 8 - b.Goal, "a death without a killer");
+                // A reload in the middle of the day meets the same incident and the same result.
+                var copy = Battle.Restore(b.Capture());
+                Check(copy.Incident == h && copy.Fighters.Select(f => (f.Kind, f.Hp)).SequenceEqual(b.Fighters.Select(f => (f.Kind, f.Hp))),
+                    "incident changed on replay");
+                b.NextDay();
+            }
+        }
+        Check(kinds[1] > 0 && kinds[2] > 0 && kinds[3] > 0 && mauled > 0 && supplied > 0 && strikes > 0 && warnings >= strikes,
+            "incident coverage");
+        Console.WriteLine($"Hazards OK | beast {kinds[1]}, spikes {kinds[2]}, shower {kinds[3]} | {strikes} struck, {mauled} wounds, {supplied} thrown items");
+    }
+}

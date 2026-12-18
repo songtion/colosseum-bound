@@ -1,0 +1,155 @@
+using Godot;
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using V = Godot.Vector2;
+
+public partial class Game
+{
+    // The replay includes collected items. In-flight throws have not reached the
+    // simulation yet, so their trajectory and remaining time travel separately.
+    sealed record Flight(float X,float Z,int Item,float Time,float StartX,float StartY,
+        float StartZ=0,float Duration=0,float Scale=1);
+    sealed record Progress(int Version, Run.State Contract, int Speed, bool Muted,
+        Flight[] Flights, float X, float Z, float Yaw, float Pitch, Station Location);
+
+    string savePath;
+    Progress saved;
+    Run restored;
+    bool saveBroken;
+    float saveClock;
+    Phase lastPhase;
+    string lastJson;
+    bool Active => !title && run!=null && phase is not (Phase.Won or Phase.Lost);
+    bool HasRecord => saved!=null || saveBroken;
+
+    void ReadProgress()
+    {
+        saved=null;restored=null;lastJson=null;
+        saveBroken=false;
+        // Contracts from before the card and stake rules stay on disk untouched
+        // under their old names. Their economy cannot continue under these rules.
+        string origin=savePath;
+        if(!File.Exists(origin))return;
+        try
+        {
+            if(new FileInfo(origin).Length>4_000_000)throw new InvalidDataException();
+            var json=File.ReadAllText(origin);
+            var p=JsonSerializer.Deserialize<Progress>(json);
+            if(p==null || p.Version!=7 || p.Speed is not (1 or 2 or 4) ||
+               p.Flights is null or { Length:>8192 } || !Enum.IsDefined(p.Location) ||
+               !float.IsFinite(p.X+p.Z+p.Yaw+p.Pitch) || Math.Abs(p.X)>5.21f ||
+               Math.Abs(p.Z)>5.21f || Math.Abs(p.Pitch)>1.2f ||
+               p.Flights.Any(f=>f==null || f.Item is <0 or >2 || f.Time is <0 or >8 ||
+                   !float.IsFinite(f.Time+f.X+f.Z+f.StartX+f.StartY+f.StartZ+f.Duration+f.Scale) ||
+                   Math.Abs(f.X)>34 || Math.Abs(f.Z)>34 ||
+                   f.Duration is <.1f or >2 || f.Scale is <=0 or >16 ||
+                   Math.Abs(f.StartX)+Math.Abs(f.StartY)+Math.Abs(f.StartZ)>70))
+                throw new InvalidDataException();
+            restored=Run.Restore(p.Contract);
+            saved=p;lastJson=json;
+            if(!IsCheck)sound.Muted=p.Muted;
+        }
+        catch(Exception ex)
+        {
+            // Corrupt or unknown data stays intact until the player confirms a replacement.
+            saveBroken=true;
+            GD.PushWarning("계약 저장 파일을 읽지 못했습니다. "+ex.Message);
+        }
+    }
+    Progress Snapshot()
+    {
+        bool inHall=phase==Phase.Shop;
+        var moving=phase==Phase.Fight
+            ? shots.Select(s=>new Flight(s.Pos.X,s.Pos.Y,s.Item,s.Time,s.From.X,s.From.Y,s.From.Z,s.Duration,s.Scale)).ToArray()
+            : Array.Empty<Flight>();
+        return new(7,run.Capture(),speed,sound.Muted,moving,inHall?feet.X:0,inHall?feet.Z:0,
+            inHall?yaw:0,inHall?pitch:0,inHall ? station:Station.Walk);
+    }
+    bool SaveNow()
+    {
+        if(!Active)return true;
+        saveClock=0;lastPhase=phase;
+        try
+        {
+            var json=JsonSerializer.Serialize(Snapshot());
+            if(json==lastJson && File.Exists(savePath))return true;
+            string temporary=savePath+"."+System.Environment.ProcessId+".tmp";
+            File.WriteAllText(temporary,json);
+            File.Move(temporary,savePath,true);
+            lastJson=json;
+            return true;
+        }
+        catch(Exception ex)
+        {
+            GD.PushWarning("저장 실패 "+ex.Message);
+            Say("저장할 수 없습니다. 디스크 공간과 권한을 확인하세요.");
+            return false;
+        }
+    }
+    bool Forget()
+    {
+        try
+        {
+            File.Delete(savePath);
+            saved=null;restored=null;lastJson=null;saveBroken=false;
+            return true;
+        }
+        catch(Exception ex)
+        {
+            GD.PushWarning("초기화 실패 "+ex.Message);
+            Say("기록 초기화 실패");
+            return false;
+        }
+    }
+    void AutoSave(float dt)
+    {
+        if(run==null || title)return;
+        if(!Active)
+        {
+            if(phase!=lastPhase && Forget())lastPhase=phase;
+            return;
+        }
+        saveClock+=dt;
+        if(phase!=lastPhase || saveClock>=1)SaveNow();
+    }
+    void LoadContract()
+    {
+        if(restored==null || saved==null)return;
+        var data=saved;
+        title=false;pauseMenu=false;
+        run=restored;
+        restored=null;saved=null;
+        // Combat runs at one speed now; older saves may still carry ×2 or ×4.
+        speed=1;
+        BindRun();
+        foreach(var f in match.Fighters.Where(f=>!f.Alive))
+        {
+            actors[f.Kind].Death=1;
+            actors[f.Kind].Show(phase is Phase.Fight or Phase.Result && !f.Fallen);
+        }
+        if(phase==Phase.Fight)
+        {
+            foreach(var p in data.Flights)
+                SpawnShot(new Shot{Pos=new(p.X,p.Z),Item=p.Item,Time=p.Time,
+                    From=new Vector3(p.StartX,p.StartY,p.StartZ),Duration=p.Duration,Scale=p.Scale});
+            // Let the player locate their bets before the first live frame.
+            paused=true;
+        }
+        if(phase==Phase.Result)resultTime=1;
+        if(phase==Phase.Shop)
+        {
+            arena.Visible=false;
+            foreach(var a in actors)a.Show(false);
+            EnterHall();
+            feet=new(data.X,0,data.Z);yaw=data.Yaw;pitch=data.Pitch;
+            PlaceCamera();
+            if(data.Location!=Station.Walk && Nearest()==data.Location)EnterStation();
+        }
+        int income=run.Actions+run.Survival;
+        if(income>0)Pour(income);
+        lastPhase=phase;saveClock=0;
+        sound.Play(phase==Phase.Shop?"shop":"select");
+    }
+}

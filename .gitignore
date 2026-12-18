@@ -1,0 +1,46 @@
+# Godot
+.godot/
+.import/
+export_credentials.cfg
+*.translation
+
+# .NET / C#
+bin/
+obj/
+.vs/
+*.csproj.user
+*.user
+*.suo
+publish/
+mono_crash.*
+
+# Builds and exports
+Play/
+*.exe
+*.pck
+*.dll
+*.zip
+*.7z
+
+# Large screenshots, videos and local backups
+ArenaPreview/
+_backup/
+*.mp4
+
+# Saves and logs
+*.save
+*.sav
+*.log
+*.tmp
+
+# Secrets
+.env
+*.pem
+*.key
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.claude/settings.local.json
+node_modules/
