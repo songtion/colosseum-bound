@@ -89,13 +89,7 @@ public sealed partial class Run
     {
         var rng=OfferDice(0x52dce729);
         var white=new System.Collections.Generic.List<Offer>();
-        var raw=Enumerable.Range(0,Cards.Count).Where(i=>CardLevels[i]<MaxCardLevel).ToArray();
-        if(raw.Length>0)
-        {
-            int slot=raw[rng.Next(raw.Length)];
-            white.Add(new(0,slot,Traits[Cards[slot]].Name+" 강화",
-                $"Lv{CardLevels[slot]} → Lv{CardLevels[slot]+1}"+(Traits[Cards[slot]].Gain>0?$"  ·  수당 {CardValue(slot)}G → {CardValue(slot)/LevelRate(CardLevels[slot])*LevelRate(CardLevels[slot]+1)}G":"  ·  효과가 반 단계 커진다"),null,false));
-        }
+        // Cards level up only by buying them again; the wager limit is never for sale.
         white.Add(new(1,0,"모든 연계 ×+1",
             $"2줄 ×{ComboLevels[0]+1} · 3줄 ×{ComboLevels[1]+1} · 4줄 ×{ComboLevels[2]+1} · 5줄 ×{ComboLevels[3]+1} · 대이변 ×{ComboLevels[Upheaval]+1}",null,false));
         if(Fortune<MaxLuck) white.Add(new(4,0,"이변 수치 +"+Math.Min(FortuneStep,MaxLuck-Fortune),
@@ -126,10 +120,6 @@ public sealed partial class Run
         int deal=DealDraw();
         if(deal>=0) notes.Add(new Offer(3,deal,Deals[deal].Name,DealGain(deal),DealCost(deal),true));
         else if(white.Count>0) notes.Add(white[rng.Next(white.Count)]);
-        if(StakeCap<StakeShares.Length-1)
-            notes.Add(new(5,StakeCap+1,StakeCap+1==StakeShares.Length-1?"올인 허가":$"판돈 한도 {StakeShares[StakeCap+1]}%",
-                StakeCap+1==StakeShares.Length-1?$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → 전부(올인), 판 한도 빚의 {TableShares[StakeCap]}% → {TableShares[StakeCap+1]}%"
-                    :$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → {StakeShares[StakeCap+1]}%, 판 한도 빚의 {TableShares[StakeCap]}% → {TableShares[StakeCap+1]}% (빚의 {BaseShare}% 기본 한도는 그대로)",null,false));
         return notes.ToArray();
     }
     // Places on the desk that can still be taken. A pact carries one red clause.

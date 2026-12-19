@@ -112,9 +112,9 @@ public partial class Game
         if(run.Stake==before)
         {
             Say(!up?$"최소 판돈은 {run.StakeFloor}G야. 5G와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
-                :run.TableBound?$"이 계약 판 한도는 빚의 {Run.TableShares[run.StakeCap]}%, {run.TableCap}G야. 재계약 쪽지로 올려."
+                :run.TableBound?$"이 계약 판 한도는 빚의 {Run.TableShares[run.StakeCap]}%, {run.TableCap}G야."
                 :run.BaseBound?$"기본 한도는 빚의 {Run.BaseShare}%, {run.BaseLimit}G야. 돈이 불어나면 가진 돈의 {Run.StakeShares[run.StakeCap]}%까지 열려."
-                :$"지금 한도는 가진 돈의 {Run.StakeShares[run.StakeCap]}%, {run.StakeLimit}G야. 재계약 쪽지로 한도를 올려.");
+                :$"지금 한도는 가진 돈의 {Run.StakeShares[run.StakeCap]}%, {run.StakeLimit}G야.");
             return;
         }
         sound.Play(run.Stake>before?"select":"remove",1+.04f*Math.Min(10,run.Stake/Run.StakeStep));
