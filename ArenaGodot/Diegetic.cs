@@ -179,7 +179,7 @@ public partial class Game
                     DrawEtching(id,new Rect2(card.Position.X+16,card.Position.Y+8,124,112),chosen||hot?Yellow:Bronze);
                     var c=Run.Traits[id];
                     Text(c.Name,px/2,card.Position.Y+136,19,White,0,146);
-                    Text("["+c.Tag+"]"+(Run.Rare(id)?" 희귀":""),px/2,card.Position.Y+160,15,Run.Rare(id)?Yellow:Cyan,0,146);
+                    if(Run.Rare(id))Text("희귀",px/2,card.Position.Y+160,15,Yellow,0,146);
                 }
             }
             if(slide<=0)
@@ -197,9 +197,7 @@ public partial class Game
             if(hot && !ShredBtn(i).HasPoint(mouse))
             {
                 var c=Run.Traits[id];int level=run.LevelOf(id);
-                int same=run.Cards.Count(k=>Run.Traits[k].Tag==c.Tag);
-                tip=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}"
-                    :same>0?$"{c.Tag} 카드 {same+1}장  →  서로 ×{same+1}":"새 태그  ·  눌러서 구매";
+                tip=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}":"새 카드  ·  눌러서 구매";
             }
         }
         // Gifts and traps.
@@ -300,7 +298,7 @@ public partial class Game
             else GoodBottle(d.Id,p+new V(0,s*.5f),s);
         }
         if(run.Selection>=0)tip="아래 카드 칸에서 바꿀 카드를 골라  ·  우클릭 취소";
-        if(goodAim>=0)tip=goodCard>=0?"태그를 따올 카드를 아래에서 선택  ·  우클릭 취소":"아래에서 카드 선택  ·  우클릭 취소";
+        if(goodAim>=0)tip="아래에서 카드 선택  ·  우클릭 취소";
         if(tip!=null && !(ShowCardTips && run.Sale.Where((id,i)=>id>=0 && SaleBtn(i).HasPoint(mouse)).Any() && run.Selection<0 && goodAim<0))
         {
             var box=new Rect2(1050,436,530,62);
@@ -315,13 +313,30 @@ public partial class Game
         }
     }
     // The cards already owned, beside the machine: which one a purchase would
-    // level up and which share its tag.
+    // level up, and a button to sell each back for tickets.
+    int sellPick=-1;
+    Rect2 SellBtn(int i)=>new(1474,500+44+i*62+12,88,32);
+    bool SellClick()
+    {
+        if(station!=Station.Machine || handShown || goodAim>=0)return false;
+        for(int i=0;i<run.Cards.Count;i++)
+        {
+            if(!SellBtn(i).HasPoint(mouse))continue;
+            string name=Run.Traits[run.Cards[i]].Name;
+            if(!run.CanSell(i)){Say(name+"은(는) 저주라 팔 수 없다");sound.Play("remove");return true;}
+            if(sellPick!=i){sellPick=i;sound.Play("select");Say($"{name}  ·  한 번 더 누르면 티켓 {run.SellValue(i)}장에 판다");return true;}
+            int value=run.SellValue(i);
+            if(run.Sell(i)){sellPick=-1;sound.Play("buy");Say($"{name} 판매  ·  티켓 +{value}장");}
+            return true;
+        }
+        sellPick=-1;
+        return false;
+    }
     void DrawOwnedCards()
     {
         int hoverId=-1;
         for(int i=0;i<run.Sale.Length;i++)if(run.Sale[i]>=0 && SaleBtn(i).HasPoint(mouse))hoverId=run.Sale[i];
         if(run.Selection>=0)hoverId=run.Sale[run.Selection];
-        string hoverTag=hoverId>=0?Run.Traits[hoverId].Tag:null;
         float top=500;
         var frame=new Rect2(1092,top,488,52+Math.Max(1,run.Cards.Count)*62);
         Box(frame,new Color(.05f,.03f,.025f,.93f),Bronze);
@@ -331,19 +346,22 @@ public partial class Game
         for(int i=0;i<run.Cards.Count;i++)
         {
             int id=run.Cards[i],level=run.CardLevels[i];
-            string tag=run.SlotTag(i);
             var row=new Rect2(1102,top+44+i*62,468,56);
-            bool same=id==hoverId, kin=!same && hoverTag!=null && tag==hoverTag;
-            pen.DrawRect(row,same?new Color("4a3510"):kin?new Color("15302c"):new Color("1a1210"));
-            if(same||kin)pen.DrawRect(row,same?Yellow:Cyan,false,2);
+            bool same=id==hoverId;
+            pen.DrawRect(row,same?new Color("4a3510"):new Color("1a1210"));
+            if(same)pen.DrawRect(row,Yellow,false,2);
             DrawEtching(id,new Rect2(row.Position.X+6,row.Position.Y+4,48,48),same?Yellow:Bronze);
             var t=Run.Traits[id];
             Text(t.Name,row.Position.X+64,row.Position.Y+17,18,White,-1,170);
-            Text("["+tag+"]",row.Position.X+64,row.Position.Y+40,14,Cyan,-1,90);
+            if(Run.Rare(id))Text("희귀",row.Position.X+64,row.Position.Y+40,14,Yellow,-1,90);
             Text("Lv"+level+(level>=Run.MaxCardLevel?" 최대":""),row.Position.X+250,row.Position.Y+17,16,level>=Run.MaxCardLevel?Yellow:White,-1,90);
             Text(run.CardValue(i)+"G",row.Position.X+250,row.Position.Y+40,14,Soft,-1,90);
-            if(same)Text(level>=Run.MaxCardLevel?"더 못 올림":$"사면 Lv{level+1}",row.End.X-10,row.GetCenter().Y,16,Yellow,1,120);
-            else if(kin)Text("같은 태그 · 서로 곱",row.End.X-10,row.GetCenter().Y,14,Cyan,1,130);
+            if(same)Text(level>=Run.MaxCardLevel?"더 못 올림":$"사면 Lv{level+1}",row.End.X-104,row.GetCenter().Y,16,Yellow,1,110);
+            var sb=SellBtn(i);
+            bool can=run.CanSell(i), hot=sb.HasPoint(mouse) && !handShown, armed=sellPick==i;
+            pen.DrawRect(sb,armed?new Color("6b4a10"):hot&&can?new Color("3a2a18"):new Color("231a14"));
+            pen.DrawRect(sb,armed?Yellow:can?new Color("a08868"):new Color("514538"),false,2);
+            Text(!can?"못 팖":armed?"정말 팔기":"팔기 "+run.SellValue(i)+"장",sb.GetCenter().X,sb.GetCenter().Y,14,armed?Yellow:can?White:Soft,0,84);
         }
     }
     void PriceTag(int row,int col,int price,bool affordable,string label=null,bool gold=false)
@@ -541,7 +559,7 @@ public partial class Game
             case PCard when i<run.Cards.Count:
             {
                 var c=Run.Traits[run.Cards[i]];
-                string head=c.Name+"  ["+run.SlotTag(i)+"]  Lv"+run.CardLevels[i];
+                string head=c.Name+"  Lv"+run.CardLevels[i];
                 if(desk==Desk.Pawn)return (head,c.Explain,$"맡기면 빚 −{Math.Min(run.Due,run.PawnValue(i))}G  ·  "+(deskChoice==i?"한 번 더 누르면 맡긴다":"누르면 고른다"));
                 return (head,c.Explain,"이 카드를 내주고 "+Run.Traits[run.BonusTrait].Name+"를 받는다");
             }
@@ -702,7 +720,7 @@ public partial class Game
         Box(r,chosen?new("39160f"):hot?new("261813"):Ink,chosen?Yellow:hot?White:Bronze,false);
         DrawEtching(id,new(43,14,120,120),Bronze);
         Text(Run.Traits[id].Name,103,156,20,White,0,190);
-        Text("["+run.SlotTag(i)+"]  Lv"+run.CardLevels[i],103,186,16,Cyan,0,190);
+        Text("Lv"+run.CardLevels[i],103,186,16,Cyan,0,190);
         if(pawn)
         {
             pen.DrawLine(new(18,214),new(188,214),Bronze,1);

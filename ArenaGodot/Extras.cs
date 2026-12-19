@@ -85,7 +85,7 @@ public partial class Game
             Run.Truce=>"화해주  ·  오늘은 한 명 더 살아 나간다",
             Run.Riot=>"소동주  ·  오늘 돌발 이변이 터진다",
             Run.Cup=>"기록원의 잔  ·  오늘 점수판 배수 +1",
-            _=>cardName+"  ·  이제 ["+run.SlotTag(card)+"] 카드"
+            _=>cardName
         });
     }
     // A click on the rack while a card good is held.
@@ -131,19 +131,20 @@ public partial class Game
         if(swapFrom>=0){CancelGood();return true;}
         return false;
     }
-    // During a match: which tags are chaining and which cards would lengthen them.
+    // During a match: the running chain, and the cards that would lengthen it before time runs out.
     void DrawChainMarks()
     {
         if(phase!=Phase.Fight)return;
-        int fired=run.FiredMask;
+        int fired=run.FiredMask, n=run.ChainLength;
         if(fired==0)return;
+        float left=Math.Clamp(run.ChainLeft,0,1);
         for(int i=0;i<run.Cards.Count;i++)
         {
-            int n=run.ChainNow(i);
             var r=CardBtn(i);
             bool done=(fired & 1<<i)!=0;
             if(done && n>=2)Text(n+"줄 연계",r.GetCenter().X,r.Position.Y-2,14,Yellow.Lerp(White,.5f+.5f*MathF.Sin(now*10)));
-            else if(!done && n>=1 && n<Run.MaxLink)Text(n+1+"줄 대기",r.GetCenter().X,r.Position.Y-2,14,Soft);
+            else if(!done && n<Run.MaxLink)Text(n+1+"줄 대기",r.GetCenter().X,r.Position.Y-2,14,Soft);
+            if(done)pen.DrawRect(new Rect2(r.Position.X+8,r.Position.Y+4,(r.Size.X-16)*left,4),new Color(Yellow,.8f));
         }
     }
     void DrawPocket()
@@ -256,7 +257,7 @@ public partial class Game
     void DrawBuildTable()
     {
         Box(new(31,672,344,194),Ink,new Color("69482e"),false);
-        string info="한 경기 안에 같은 태그 카드가 여러 장 터지면 연계";
+        string info="서로 다른 카드가 3초 안에 이어서 터지면 연계";
         for(int i=0;i<Run.Combos.Length;i++)
         {
             float y=686+i*20;
@@ -343,6 +344,7 @@ public partial class Game
     {
         if(TabClick() || PocketClick())return true;
         if(goodAim>=0){if(!CardPick())CancelGood();return true;}
+        if(SellClick())return true;
         for(int i=0;i<run.Sale.Length;i++)
             if(run.Sale[i]>=0 && ShredBtn(i).HasPoint(mouse)){TryShred(i);return true;}
         for(int j=0;j<run.GoodsSale.Length;j++)
@@ -391,7 +393,7 @@ public partial class Game
         for(int i=0;i<run.Sale.Length;i++)
             if(run.Sale[i]>=0 && ShredBtn(i).HasPoint(mouse))
                 tip="이 카드를 갈아 버린다. 이번 도전에는 다시 나오지 않는다.  ·  하루 한 번 무료";
-        if(goodAim>=0)tip=goodCard>=0?"태그를 따올 카드를 아래에서 선택  ·  우클릭 취소":"아래에서 카드 선택  ·  우클릭 취소";
+        if(goodAim>=0)tip="아래에서 카드 선택  ·  우클릭 취소";
     }
 
     // ---- The lender's desk: three notes a night, and the pawn counter. ----
@@ -545,7 +547,7 @@ public partial class Game
             float cx=r.GetCenter().X,y=r.Position.Y;
             DrawEtching(id,new(cx-60,y+16,120,120),Bronze);
             Text(Run.Traits[id].Name,cx,y+160,20,White,0,190);
-            Text("["+run.SlotTag(i)+"]  Lv"+run.CardLevels[i],cx,y+192,16,Cyan,0,190);
+            Text("Lv"+run.CardLevels[i],cx,y+192,16,Cyan,0,190);
             pen.DrawLine(new(r.Position.X+18,y+216),new(r.End.X-18,y+216),Bronze,1);
             Text("빚 −"+Math.Min(run.Due,run.PawnValue(i))+"G",cx,y+252,24,Yellow,0,190);
         }

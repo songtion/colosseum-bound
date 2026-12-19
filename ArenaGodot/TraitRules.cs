@@ -64,44 +64,37 @@ public sealed partial class Run
     {
         int id=Cards[slot];
         long gain=Traits[id].Gain+(id==Whetstone?Memo[id]:0);
-        if(Traits[id].Tag=="연타" && id!=23 && Phase==Phase.Fight && Pick is {} p && wagers[p.Kind].FirstHit && Cards.Contains(23)) gain++;
+        if(id!=23 && Phase==Phase.Fight && Pick is {} p && wagers[p.Kind].FirstHit && Cards.Contains(23)) gain++;
         return (int)Math.Min(int.MaxValue,gain*LevelRate(CardLevels[slot])*(id==TwinCard?2:1));
     }
     // Cards without a wage grow by half a step a level.
     public double Boost(int slot) => 1+.5*(Math.Clamp(CardLevels[slot],1,MaxCardLevel)-1);
     int Slot(int id) => Cards.IndexOf(id);
 
-    // Tags and chains are one rule. Within one match, every card of one tag
-    // that has paid at least once joins that tag's chain; order, timing and
-    // place in the rack do not matter. A payment is multiplied by the longest
-    // chain among the cards that fire with it. A brand counts as the card's tag.
-    public const int MaxLink=5;
-    // Cards in the rack that share this slot's tag, itself included.
-    public int TagMates(int slot)
-    {
-        int n=0;
-        for(int i=0;i<Cards.Count;i++) if(SlotTag(i)==SlotTag(slot)) n++;
-        return Math.Min(MaxLink,n);
-    }
-    int ChainOf(int fired,int slot)
-    {
-        int n=0;
-        for(int i=0;i<Cards.Count;i++) if((fired & 1<<i)!=0 && SlotTag(i)==SlotTag(slot)) n++;
-        return Math.Min(MaxLink,n);
-    }
+    // Chains need no tags and no neighbours: any different cards that pay
+    // within ChainWindow ticks of the previous card payment join one chain.
+    // A longer pause starts a new one. Fired holds the slots of the running
+    // chain, LinkTick its last payment, LinkLen the longest chain of the match.
+    public const int MaxLink=5, ChainWindow=180;
+    static int Bits(int mask){int n=0;for(;mask!=0;mask&=mask-1)n++;return n;}
+    bool ChainLive(in Wager w) => w.Fired!=0 && Match.CurrentTick-w.LinkTick<=ChainWindow;
     int Link(ref Wager w,int mask,out string name)
     {
         name=null;
+        if(!ChainLive(w)) w.Fired=0;
         w.Fired|=mask;
-        int length=0;
-        for(int i=0;i<Cards.Count;i++) if((mask & 1<<i)!=0) length=Math.Max(length,ChainOf(w.Fired,i));
+        w.LinkTick=Match.CurrentTick;
+        int length=Math.Min(MaxLink,Bits(w.Fired));
+        w.LinkLen=Math.Max(w.LinkLen,length);
         if(length<2) return 1;
         name=Combos[length-2];
         return ComboLevels[length-2];
     }
-    // Slots of the backed fighter's cards that have paid in this match.
-    public int FiredMask => Phase is Phase.Fight or Phase.Result && Pick is {} p ? wagers[p.Kind].Fired : 0;
-    public int ChainNow(int slot) => ChainOf(FiredMask,slot);
+    // Slots of the backed fighter's running chain.
+    public int FiredMask => Phase is Phase.Fight && Pick is {} p && ChainLive(wagers[p.Kind]) ? wagers[p.Kind].Fired : 0;
+    public int ChainLength => Math.Min(MaxLink,Bits(FiredMask));
+    // How much of the chain window is left, 0 to 1.
+    public float ChainLeft => FiredMask==0 ? 0 : 1-(Match.CurrentTick-wagers[Pick.Kind].LinkTick)/(float)ChainWindow;
 
     // The multipliers of a running match add up and stop at five.
     public const double MatchCap=5, BoardCap=3, PotCap=3;
@@ -124,15 +117,11 @@ public sealed partial class Run
         if(key=="처치" && Bloody) Add(1,"피의 계약");
         if((s=Slot(CliffTrade))>=0 && Edge(pick)) Add(Boost(s),"벼랑 장사",s);
         if((s=Slot(Plank))>=0) Add(.5*Boost(s),"외나무다리",s);
-        string tag=SlotTag(slot);
-        if(tag=="연타" && (s=Slot(Kindling))>=0) Add(.5*(pick.Hits/10)*Boost(s),"불쏘시개",s);
-        if(tag=="처형" && (s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
+        if((s=Slot(Kindling))>=0) Add(.5*(pick.Hits/10)*Boost(s),"불쏘시개",s);
+        if((s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
             Add((Match.BestStreak[pick.Kind]>=3?3:1)*Boost(s),"연쇄 살인",s);
-        if(tag=="독")
-        {
-            if((s=Slot(Cocktail))>=0 && w.Mix) Add(Boost(s),"칵테일",s);
-            if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05,"맹독 배양",s);
-        }
+        if((s=Slot(Cocktail))>=0 && w.Mix) Add(Boost(s),"칵테일",s);
+        if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05,"맹독 배양",s);
         if(slot+1<Cards.Count && Cards[slot+1]==Ledger) Add(Boost(slot+1),"장부 조작",slot+1);
         if(SealCard==Cards[slot] && w.SealUses<3) { Add(1,"재발동 인장"); w.SealUses++; }
         used|=lit;
@@ -446,9 +435,7 @@ public sealed partial class Run
         int s=Slot(Scalper);
         if(s>=0)
         {
-            bool chained=false;
-            for(int i=0;i<Cards.Count;i++) if(ChainOf(w.Fired,i)>=3 && (w.Fired & 1<<i)!=0) chained=true;
-            if(chained) GainTickets(CardLevels[s],"암표상");
+            if(w.LinkLen>=3) GainTickets(CardLevels[s],"암표상");
         }
         s=Slot(Keg);
         if(s>=0 && Memo[Keg]>=5)

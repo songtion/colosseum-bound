@@ -88,9 +88,9 @@ public sealed partial class Run
             { Rarity=1, Explain="패시브 발동 후 4초 동안 정타·스킬마다 5G" },
         // 23
         new("선취점","연타","첫 정타",12,22,(f,k)=>k=="선취점")
-            { Rarity=1, Explain="경기 첫 정타를 내 선수가 넣으면 12G, 그 경기 내 연타 카드 수당 +1G" },
+            { Rarity=1, Explain="경기 첫 정타를 내 선수가 넣으면 12G, 그 경기 다른 카드 수당 +1G" },
         new("불쏘시개","연타","배수",0,26)
-            { Rarity=2, Badge="×+.5", Explain="정타 10번마다 그 경기 내 연타 카드 배수 +0.5" },
+            { Rarity=2, Badge="×+.5", Explain="정타 10번마다 그 경기 모든 카드 배수 +0.5" },
         new("숫돌","연타","다섯 번째 정타",1,22,(f,k)=>k=="정타" && f.Hits%5==0)
             { Rarity=1, Explain="다섯 번째 정타마다 1G. 한 경기 정타 30번마다 이 카드 수당이 영구히 +1G" },
         new("앵콜","연타","열광 중 정타",2,18)
@@ -108,7 +108,7 @@ public sealed partial class Run
         new("선혈","처형","퍼스트킬",30,22,(f,k)=>k=="퍼스트킬")
             { Rarity=1, Explain="내 선수가 그 경기 첫 처치를 따내면 30G" },
         new("연쇄 살인","처형","연속 처치",30,26,(f,k)=>k=="연속 처치")
-            { Rarity=2, Explain="8초 안에 연속 처치하면 30G. 더블이면 그 경기 처형 카드 ×2, 트리플이면 ×4" },
+            { Rarity=2, Explain="8초 안에 연속 처치하면 30G. 더블이면 그 경기 모든 카드 ×2, 트리플이면 ×4" },
         new("화약통","처형","처치",25,18)
             { Explain="처치마다 25G. 다섯 번 터지면 사라지고 티켓 2장을 돌려받는다" },
         new("거인 사냥","처형","강자 처치",35,22,(f,k)=>k=="거인 사냥")
@@ -124,13 +124,13 @@ public sealed partial class Run
         new("동반 추락","나락","판 곱",0,26)
             { Rarity=2, Badge="판 ×+.5", Explain="내 선수가 낙사시킬 때마다 그 경기 판 위의 돈 전체에 ×+0.5" },
         new("칵테일","독","이중 상태이상",25,22)
-            { Rarity=1, Explain="상대에게 상태이상 2종이 동시에 걸리면 25G, 그 뒤로 그 경기 독 카드 ×2" },
+            { Rarity=1, Explain="상대에게 상태이상 2종이 동시에 걸리면 25G, 그 뒤로 그 경기 모든 카드 ×2" },
         new("조의금","독","병사",18,18)
             { Explain="상태이상에 걸린 선수가 죽으면 누가 죽였든 18G" },
         new("임종","독","지속 피해 처치",50,22)
             { Rarity=1, Explain="내 선수의 중독·화상 피해로 상대가 죽으면 50G" },
         new("맹독 배양","독","배수",0,26)
-            { Rarity=2, Badge="+5%", Explain="상태이상을 걸 때마다 독 카드 지급이 영구히 +5%. 최대 +100%" },
+            { Rarity=2, Badge="+5%", Explain="상태이상을 걸 때마다 모든 카드 지급이 영구히 +5%. 최대 +100%" },
         new("함정꾼","독","함정",8,18)
             { Explain="내가 던진 함정에 다른 선수가 걸릴 때마다 1명당 8G" },
         new("구사일생","역전","빈사 생존",50,22)
@@ -418,16 +418,14 @@ public sealed partial class Run
         var shop = new Random(unchecked(seed ^ (Match.Day*0x361962e9) ^ (draw*0x712d219)));
         var pool=Enumerable.Range(0,Traits.Length).Where(i=>LevelOf(i)<MaxCardLevel && !Banned.Contains(i)).ToList();
         // Each place on the shelf first draws a grade, then a card of that
-        // grade. Rare cards come more often in later pacts. The first place is
-        // the regular's: a card of a tag already on the rack, when one is left.
+        // grade. Rare cards come more often in later pacts.
         for(int i=0;i<Sale.Length;i++)
         {
             Sale[i]=-1;
             if(pool.Count==0) continue;
             int roll=shop.Next(100), rare=RareOdds[Round], fine=FineOdds[Round];
             int grade=roll<rare ? 2 : roll<rare+fine ? 1 : 0;
-            var kin=i==0 && Cards.Count>0 ? pool.Where(c=>TagCountOf(Traits[c].Tag)>0).ToList() : pool;
-            if(kin.Count==0) kin=pool;
+            var kin=pool;
             // Fall to the nearest grade that still has a card.
             var shelf=kin.Where(c=>Traits[c].Rarity==grade).ToList();
             for(int d=1;shelf.Count==0 && d<=2;d++)

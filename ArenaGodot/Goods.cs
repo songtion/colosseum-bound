@@ -17,7 +17,7 @@ public sealed partial class Run
         new("보험 증서",15,"오늘 지목 선수가 죽으면 판돈의 50% 환급"),
         new("쌍둥이 인장",22,"오늘 고른 카드 1장의 수당 ×2",Card:true),
         new("금박 도장",32,"고른 카드 1장의 레벨 +1",Card:true,Anytime:true),
-        new("장물 꾸러미",16,"내 카드와 같은 태그의 무작위 새 카드 1장 · 빈 칸 필요",Anytime:true),
+        new("장물 꾸러미",16,"무작위 새 카드 1장 · 빈 칸 필요",Anytime:true),
         new("앵콜주",14,"오늘 관중 열기가 절반에서 시작하고 열광이 3초 더 간다"),
         new("낙인 인두",34,"카드 1장의 태그를 다른 내 카드의 태그로 바꾼다 · 카드당 한 번",Card:true,Anytime:true),
         new("행운주",14,"오늘 지목 선수의 이변 수치 +10 · 회피·패링·치명타 +5%p"),
@@ -70,8 +70,10 @@ public sealed partial class Run
     void RestockGoods()
     {
         var rng=new Random(unchecked(seed ^ (Match.Day*0x2545f491) ^ 0x9e3779b));
+        // The branding iron changed tags; tags are gone, so it is no longer sold.
         var pool=Enumerable.Range(0,Goods.Length).ToArray();
         rng.Shuffle(pool);
+        pool=pool.Where(g=>g!=Brand).ToArray();
         for(int i=0;i<GoodsSale.Length;i++) GoodsSale[i]=pool[i];
     }
 
@@ -156,13 +158,12 @@ public sealed partial class Run
         return true;
     }
 
-    // An unowned card, of a tag already on the rack when one is left.
+    // An unowned card.
     int BundleCard()
     {
         var free=Enumerable.Range(0,Traits.Length).Where(i=>!Cards.Contains(i)).ToArray();
         if(free.Length==0) return -1;
-        var kin=free.Where(i=>TagCountOf(Traits[i].Tag)>0).ToArray();
-        var pool=kin.Length>0?kin:free;
+        var pool=free;
         var rng=new Random(unchecked(seed ^ (Match.Day*0x6c8e9cf5) ^ (Cards.Count*0x1f123bb5)));
         return pool[rng.Next(pool.Length)];
     }
@@ -178,6 +179,19 @@ public sealed partial class Run
         copy.OnEvent=(_,victim,key,_)=>{ if(key=="처치" && first<0) first=victim.Kind; };
         for(int i=0;i<300 && first<0 && !copy.Done;i++) copy.Step(1);
         return first;
+    }
+
+    // Selling an owned card back to the machine: half its ticket price per level, at least one ticket.
+    public int SellValue(int slot) => slot>=0 && slot<Cards.Count ? Math.Max(1,CardPrice(Cards[slot])*CardLevels[slot]/2) : 0;
+    public bool CanSell(int slot) => Phase==Phase.Shop && slot>=0 && slot<Cards.Count && Cards[slot]!=Plank;
+    public bool Sell(int slot)
+    {
+        if(!CanSell(slot)) return false;
+        int value=SellValue(slot);
+        RemoveCard(slot);
+        GainTickets(value,"카드 판매");
+        Cancel();
+        return true;
     }
 
     public int ShredPrice => Shreds==0 ? 0 : ShredFee;

@@ -153,7 +153,7 @@ public sealed partial class Run
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
                 w.Counter is >=-8 and <=8 && w.Earned>=0 &&
-                w.LinkSlot is >=0 and <MaxCards && w.LinkLen is >=0 and <MaxLink && w.Fired is >=0 and <1<<MaxCards &&
+                w.LinkSlot is >=0 and <MaxCards && w.LinkLen is >=0 and <=MaxLink && w.Fired is >=0 and <1<<MaxCards &&
                 w.LinkTick>=0 && w.LinkTick<=s.Battle.Ticks && w.Goads is >=0 and <=2 && w.Falls>=0 && w.Best>=0 && w.SealUses>=0) && true);
         }
         var battle=Battle.Restore(s.Battle);

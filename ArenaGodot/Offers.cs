@@ -10,8 +10,8 @@ public sealed partial class Run
     public static readonly string[] Combos = {"2줄 연계","3줄 연계","4줄 연계","5줄 연계","대이변"};
     public static readonly string[] ComboInfo =
     {
-        "한 경기 안에 같은 태그 카드 두 장이 각각 한 번 이상 터짐","같은 태그 카드 세 장이 한 경기 안에 터짐",
-        "같은 태그 카드 네 장이 한 경기 안에 터짐","같은 태그 카드 다섯 장이 한 경기 안에 터짐",
+        "서로 다른 카드 두 장이 3초 안에 이어서 터짐","서로 다른 카드 세 장이 3초 간격 안에 이어서 터짐",
+        "서로 다른 카드 네 장이 3초 간격 안에 이어서 터짐","서로 다른 카드 다섯 장이 3초 간격 안에 이어서 터짐",
         "그날 전투력 꼴찌인 지목 선수가 생존 · 경기 카드 수익 전체에"
     };
     public static readonly int[] ComboStart = {2,3,4,6,2};

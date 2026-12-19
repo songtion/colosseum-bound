@@ -73,19 +73,17 @@ public partial class Game
             float x=r.Position.X, y=r.Position.Y;
             DrawEtching(id,new Rect2(x+12,y+12,112,112),hot?Yellow:Bronze);
             Text(c.Name,x+136,y+30,22,White,-1,114);
-            Text("["+c.Tag+"]"+(Run.Rare(id)?" 희귀":""),x+136,y+62,18,Run.Rare(id)?Yellow:Cyan,-1,114);
+            if(Run.Rare(id))Text("희귀",x+136,y+62,18,Yellow,-1,114);
             Text("티켓 "+price+"장",x+136,y+101,25,run.Tickets<price?Red:Yellow,-1,114);
             pen.DrawLine(new(x+14,y+137),new(r.End.X-14,y+137),Bronze);
             Paragraph(c.Explain,x+16,y+162,17,229,White,3,25);
             // What the purchase changes for this rack.
-            int same=run.Cards.Count(k=>Run.Traits[k].Tag==c.Tag);
-            string note=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}"
-                :same>0?$"{c.Tag} 카드 {same+1}장  →  서로 ×{same+1}":"새 태그";
+            string note=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}":"새 카드";
             pen.DrawRect(new(x+10,r.End.Y-41,165,31),new Color("241916"));
-            Text(note,x+92,r.End.Y-26,16,level>0 || same>0?Yellow:Soft,0,157);
+            Text(note,x+92,r.End.Y-26,16,level>0?Yellow:Soft,0,157);
             Button(ShredBtn(i),run.ShredPrice==0?"분쇄":"분쇄 "+run.ShredPrice+"장",new Color("7d7468"),14,run.CanShred(i) && run.Tickets>=run.ShredPrice);
         }
-        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":"같은 태그는 서로 곱해지고, 같은 카드는 레벨이 올라";
+        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":"카드가 3초 안에 이어서 터지면 연계, 같은 카드는 레벨이 올라";
         DrawGoodsRow(ref tip);
         Text(tip,1152,575,18,run.Selection>=0 || goodAim>=0?Yellow:Soft,0,790);
     }
@@ -185,12 +183,12 @@ public partial class Game
             $"계약마다 사채업자가 밑천을 빌려줘. 한 명만 지목해. 판돈은 최소 5G·가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽, 최대 가진 돈의 {Run.StakeShares[0]}%와 빚의 {Run.BaseShare}% 중 큰 쪽(가진 돈 전부·빚의 {Run.TableShares[0]}%를 넘지 못함). 쪽지로 한도가 올라가. 5G 미만이면 사채업자가 빚의 {Run.RushShare}%를 급전으로 줘(빚은 1.5배).",
             "살아남는 게 전부야. 카드로 번 돈은 판 위에 쌓이고, 살아남으면 (판돈 + 판 위의 돈) × 배당을 받아. 죽으면 둘 다 잃어.",
             "판 위의 돈에도 배당이 곱해져. 배당 높은 약한 선수가 카드를 많이 터뜨리고 살아남으면 크게 불어나.",
-            "같은 태그 카드는 서로 곱해지고, 같은 카드를 또 사면 레벨이 올라. Lv2는 수당 3배, Lv3은 5배야.",
+            "같은 카드를 또 사면 레벨이 올라. Lv2는 수당 3배, Lv3은 5배야. 필요 없는 내 카드는 자판기에서 팔 수 있어.",
             $"판돈이 이번 빚의 25%({run.TierFloorOf(2)}G)를 넘으면 카드 수당 ×2, 60%({run.TierFloorOf(3)}G)를 넘으면 ×3이야.",
             "관중 열기가 가득 차면 잠깐 카드 수당이 두 배야.",
             "판 위의 돈이 너무 커지면 가까운 셋이 내 선수에게 달려들어. 경기가 끝나면 점수판에서 칭호와 기록 카드가 터져.",
             "빚을 다 갚고 재계약할 때 쪽지를 하나 골라. 하루라도 일찍 갚으면 두 장. 붉은 쪽지는 다음 계약에 붙는 특약이야.",
-            "한 경기에 같은 태그 카드가 여러 장 터지면 그때부터 연계 배수가 붙어. 순서와 자리는 상관없어. 이변은 지목 선수의 운이야.",
+            "서로 다른 카드가 3초 안에 이어서 터지면 연계 배수가 붙어. 자리는 상관없어. 이변은 지목 선수의 운이야.",
             "자판기 암거래 물건은 주머니에 넣었다가 베팅 화면에서 써. 안 살 카드는 분쇄할 수 있어.",
             "후원품은 칸마다 하나, 처음 2칸이고 쪽지로 4칸까지 늘어. 숫자키나 칸으로 집고, 떨어뜨릴 곳을 좌클릭으로 길게 눌렀다 떼. 붉은 함정은 떨어진 곳 주변 선수에게 걸려.",
             "지하실에서 WASD로 이동하고 E로 책상, 자판기, 철문을 이용해. 책상에 카드를 맡겨 빚을 깔 수도 있어.",

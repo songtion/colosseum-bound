@@ -55,10 +55,9 @@ public partial class Game
         Box(r,new Color("1c1411"),Brass);
         DrawEtching(id,new(x+14,y+14,131,131),Bronze);
         int owned=run.Cards.IndexOf(id);
-        int same=run.Cards.Count(k=>Run.Traits[k].Tag==c.Tag);
-        string status="["+c.Tag+"]"+(owned>=0?$"  Lv{run.CardLevels[owned]}"+(run.CardLevels[owned]>1?$" (수당 ×{Run.LevelRate(run.CardLevels[owned])})":""):"")+(same>1 && owned>=0?"  ×"+same:"");
+        string status=owned>=0?$"Lv{run.CardLevels[owned]}"+(run.CardLevels[owned]>1?$" (수당 ×{Run.LevelRate(run.CardLevels[owned])})":""):(Run.Rare(id)?"희귀":"");
         Text(c.Name,x+163,y+34,25,White,-1,177);
-        Text(status,x+519,y+34,19,same>1 && owned>=0?Yellow:Cyan,1,171);
+        Text(status,x+519,y+34,19,Cyan,1,171);
         pen.DrawLine(new(x+162,y+58),new(x+520,y+58),Bronze,2);
         string text=c.Explain;
         const int size=19;
@@ -168,11 +167,9 @@ public partial class Game
             pen.DrawLine(new(x+side*36,y+141),new(x+side*52,y+141),trim,1);
             DrawOrnament(new(x+side*52,y+141),trim);
         }
-        int level=run.CardLevels[i], tag=run.TagMates(i);
+        int level=run.CardLevels[i];
         string badge=trait.Gain>0?run.CardValue(i)+"G":trait.Badge;
         Text(badge,x,y+141,22,pulse>0?White:Yellow,0,66);
-        bool branded=i<run.Brands.Count && run.Brands[i]>=0;
-        Text(run.SlotTag(i)+(tag>1?" "+tag+"줄":""),pos.X+13,y+185,14,branded?Red:tag>1?Yellow:Cyan,-1,70);
         if(run.TwinCard==id)Text("쌍둥이 ×2",x,y+12,14,Cyan,0,110);
         if(level>1)
         {

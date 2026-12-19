@@ -74,8 +74,7 @@ public sealed partial class Run
         {
             // A rare card nobody else will sell.
             var free=Enumerable.Range(0,Traits.Length).Where(i=>!Cards.Contains(i) && Traits[i].Rarity==2).ToArray();
-            var kin=free.Where(i=>TagCountOf(Traits[i].Tag)>0).ToArray();
-            var pool=kin.Length>0?kin:free;
+            var pool=free;
             if(pool.Length==0) return (-1,-1);
             var rng=new Random(unchecked(seed ^ (Match.Day*0x3c6ef372) ^ 0x7f4a7c15));
             return (pool[rng.Next(pool.Length)],-1);
