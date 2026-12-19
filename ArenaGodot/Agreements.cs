@@ -58,7 +58,7 @@ public sealed partial class Run
         else if(replace!=-1) return false;
 
         // Commit only after the player resolves a full rack. Skipped days do
-        // not simulate combat, replenish fighters or produce interest.
+        // not simulate combat, or replenish fighters.
         GainTickets(EarlyTickets*Math.Max(0,Remaining),"조기 상환");
         if(bonusCard && replace!=-2) Grant(BonusTrait,replace);
         bool unbeaten=Sworn(Oath.Unbeaten) && PactDeaths==0 && PactMatches>=Term;

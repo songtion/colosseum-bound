@@ -26,7 +26,7 @@ public sealed partial class Run
         public int[] Brands { get; init; }
         public int[] Banned { get; init; } = Array.Empty<int>();
         public int Shreds { get; init; }
-        // The lender's deals and the savings interest.
+        // The lender's deals.
         public int DealDebt { get; init; }
         public bool Bloody { get; init; }
         public bool Extended { get; init; }

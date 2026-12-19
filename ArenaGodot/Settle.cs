@@ -20,7 +20,7 @@ public partial class Game
 
     // Lines that went onto the table at the end (cards, titles, records, pot multiplier).
     List<Run.Payment> PotLines=>settle.Where(p=>p.Pending).ToList();
-    // Paid beside the table: interest, upsets, papers.
+    // Paid beside the table: upsets, papers.
     List<Run.Payment> SideLines=>settle.Where(p=>!p.Pending && p.Key!="생존").ToList();
 
     const float SettleStart=.9f;
@@ -102,10 +102,10 @@ public partial class Game
         pen.DrawLine(new(800,366),new(800,438),new Color(Bronze,.6f),1);
 
         // Left: the table. What the match left on it, then each closing line.
-        int interest=Math.Min(run.Actions,run.SavingsQuote), rest=run.Actions-interest;
+        int rest=run.Actions;
         if(!alive)
         {
-            // The pick fell: the table burns, only papers and interest are left.
+            // The pick fell: the table burns, only papers are left.
             int lost=run.Forfeit;
             float burn=Ease(t/.9f);
             Text("판 위의 돈",300,378,17,Soft,-1);
@@ -123,7 +123,6 @@ public partial class Game
             }
             if(t>.8f)Text("몰수",300,404,16,Red,-1);
             float y=430;
-            if(t>1.1f && interest>0){Text($"예치 이자  +{interest}G",300,y,16,Cyan,-1,460);y+=22;}
             if(t>1.3f && rest>0)Text($"죽어도 건진 돈  +{rest}G",300,y,16,Cyan,-1,460);
             Text($"{pick?.Name} 탈락",1060,380,22,Red,0,460);
             if(t>.5f)Text($"판돈 {run.TotalStake}G 몰수",1060,410,18,Red,0,460);
@@ -229,7 +228,6 @@ public partial class Game
             if(t>StampAt+.1f+RollTime*.6f)
             {
                 float y=438;
-                if(interest>0){Text($"예치 이자  +{interest}G",300,y+22,15,Cyan,-1,460);y+=20;}
                 if(rest>0)Text($"그 밖의 돈  +{rest}G",300,y+22,15,Cyan,-1,460);
             }
         }

@@ -472,11 +472,10 @@ public sealed partial class Run
         string terms=null,int quarters=0,int combo=1,string comboName=null,bool premult=false,bool frenzied=false,int pot=0)
     {
         bool survival=key=="생존";
-        bool extra=key is "유언장" or "보험 증서" or "살생부" or "예치 이자" or "대이변" or "부고" or "유품 상자" or "퍼스트킬 내기";
+        bool extra=key is "유언장" or "보험 증서" or "살생부" or "대이변" or "부고" or "유품 상자" or "퍼스트킬 내기";
         long gold=basis;
         string expression;
-        if(key=="예치 이자") expression=$"예치 이자   건 돈 {Stake}G · 남긴 돈 {Reserve}G 중 적은 쪽 ×{SavingsRate}%";
-        else if(key=="살생부") expression=$"살생부   {Favorite.Name} 탈락";
+        if(key=="살생부") expression=$"살생부   {Favorite.Name} 탈락";
         else if(key=="퍼스트킬 내기") expression="퍼스트킬 내기   내 선수의 첫 처치";
         else if(survival)
         {

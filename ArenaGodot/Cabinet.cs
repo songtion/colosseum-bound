@@ -224,7 +224,7 @@ public partial class Game
             Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
             string outcome=pick==null?"걸고 남는 돈 "+(run.Gold-run.Stake)+"G":"생존 시 "+run.SurvivalReturn(pick)+"G";
             Text(outcome,1183,575,21,Yellow,0,205);
-            Text("카드 ×"+run.Tier+(run.SavingsQuote>0?"  ·  이자 +"+run.SavingsQuote+"G":"  ·  이자 없음"),1183,601,16,run.Tier>1 || run.SavingsQuote>0?Cyan:Soft,0,205);
+            Text("카드 ×"+run.Tier,1183,601,16,run.Tier>1?Cyan:Soft,0,205);
             Button(MainBtn,"개전   ▶",Red,27,run.Bets.Count>0);
         }
         else

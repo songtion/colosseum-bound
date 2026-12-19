@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 
-// The lender's one offer a day, the interest on money kept back, and the
+// The lender's one offer a day and the
 // pawning of cards against the debt.
 public sealed partial class Run
 {
@@ -34,14 +34,13 @@ public sealed partial class Run
     public static readonly int[] CashGain={40,60,100,180}, CashDebt={60,90,150,270},
         BloodDebt={35,55,90,150}, HitGain={40,60,100,180}, HitDebt={25,40,65,120}, UsuryDebt={15,25,40,70},
         PactDebt={20,35,60,100}, ExtendDebt={25,45,100,250};
-    public const int InterestRate=10, InterestCap=20;
 
     // Debt added by deals in this pact.
     public int DealDebt { get; private set; }
     // Wagers with the lender that the next match settles.
     public bool Doubled { get; private set; }
     public bool Marked { get; private set; }
-    // Doubles the interest and its cap until the pact ends.
+    // Left from the retired usury deal; it no longer does anything.
     public bool Hoard { get; private set; }
     // Until the pact ends: kills pay double, and the deadline was pushed back a day.
     public bool Bloody { get; private set; }
@@ -52,7 +51,8 @@ public sealed partial class Run
 
     // The terms of the pact about to be signed.
     int NextRound => Math.Min(Round+1,Debts.Length-1);
-    bool DealValid(int id) => id!=BloodCard || BloodTarget().Id>=0;
+    // Usury is retired: savings interest was removed. Its ID stays for old saves.
+    bool DealValid(int id) => id!=Usury && (id!=BloodCard || BloodTarget().Id>=0);
     // The red note of this renewal, or -1. It does not change when the desk is visited again.
     public int DealOffer => Offers.FirstOrDefault(o=>o.Red)?.Arg ?? -1;
     int DealDraw()
@@ -103,7 +103,7 @@ public sealed partial class Run
         HitList=>$"다음 계약 첫 경기에서 전투력 1위가 탈락하면 {HitGain[NextRound]}G",
         BloodPact=>"다음 계약 동안 처치로 터진 카드 수당 ×2",
         Extension=>"다음 계약 상환 기한 +1일",
-        _=>$"다음 계약 동안 예치 이자 {InterestRate*2}% · 상한 {InterestCap*2}G"
+        _=>"효과 없음"
     };
     public string DealCost(int id) => id switch
     {
@@ -169,15 +169,6 @@ public sealed partial class Run
 
     public Fighter Favorite => Match.Fighters.MaxBy(f=>f.Power);
 
-    // Interest needs both hands: money on the table and money held back.
-    public int SavingsRate => (Has(Perk.Regular)?15:InterestRate)*(Hoard?2:1);
-    public int SavingsCap => (Has(Perk.Regular)?40:InterestCap)*(Hoard?2:1);
-    public static int SavingsOn(int staked,int kept,int rate,int cap) =>
-        (int)Math.Min(cap,(long)Math.Min(staked,kept)*rate/100);
-    // What the current wager would earn, for the betting screen.
-    public int SavingsQuote => Phase==Phase.Betting ? SavingsOn(Stake,Gold-Stake,SavingsRate,SavingsCap)
-        : SavingsOn(Stake,Reserve,SavingsRate,SavingsCap);
-
     void SettleDeals(Fighter pick)
     {
         if(Doubled)
@@ -191,8 +182,6 @@ public sealed partial class Run
             if(!Favorite.Alive) Pay(null,"살생부",HitGain[Round],0);
             else Owe(HitDebt[Round],"살생부");
         }
-        int interest=SavingsOn(Stake,Reserve,SavingsRate,SavingsCap);
-        if(interest>0) Pay(null,"예치 이자",interest,0);
     }
 
     // Hand a card to the lender for half its price per level, off the debt.

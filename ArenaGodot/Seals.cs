@@ -47,7 +47,6 @@ public partial class Game
             if(run.Sworn(o.Id))list.Add(new(4,new("8e1414"),o.Name,o.Detail,1));
         // Red notes that hold until the pact ends or the next match settles.
         var red=new Color("8e1414");
-        if(run.Hoard)list.Add(new(0,red,"고리 예금",$"이번 계약 동안 예치 이자 {Run.InterestRate*2}% · 상한 {Run.InterestCap*2}G",1));
         if(run.Bloody)list.Add(new(4,red,"피의 계약","이번 계약 동안 처치로 터진 카드 수당 ×2",1));
         if(run.Extended)list.Add(new(3,red,"기한 연장","이번 계약 상환 기한 +1일",1));
         if(run.Doubled)list.Add(new(0,red,"목숨값 두 배","이번 경기 생존 보상 ×2 · 죽으면 빚 + 판돈의 50%",1));

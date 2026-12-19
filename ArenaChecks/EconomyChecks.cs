@@ -23,8 +23,6 @@ static class Econ
         r.Start();
         return r;
     }
-    // Interest on the smaller of the wager and the money held back.
-    static int Kept(int stake, int reserve) => Run.SavingsOn(stake, reserve, Run.InterestRate, Run.InterestCap);
     static void Emit(Run r, int a, int b, string key) =>
         r.Match.OnEvent(r.Match.Fighters[a], r.Match.Fighters[b], key, 0);
     // Advance the real tick clock without random combat callbacks.
@@ -125,7 +123,7 @@ static class Econ
         Check(lost.Gold == 10 && lost.Stake == 30 && lost.TotalStake == 30 && lost.Tier == Run.TierOf(30) &&
             !lost.SetStake(5) && !lost.RaiseStake(5), "escrow or wager change after the start");
         lost.Step(100);
-        Check(lost.Phase == Phase.Result && lost.Gold == 10 + Kept(30, 10) && lost.Survival == 0 && lost.Actions == Kept(30, 10),
+        Check(lost.Phase == Phase.Result && lost.Gold == 10 && lost.Survival == 0 && lost.Actions == 0,
             "a dead pick returned the wager");
 
         var won = Begin(4643, winner, 40, 30);
@@ -136,12 +134,12 @@ static class Econ
         won = Resume(won);
         won.OnPayment = p =>
         {
-            if (p.Key == "예치 이자") { Check(p.Gold == Kept(30, 10) && !p.Pending, "savings interest"); return; }
+            Check(p.Key != "예치 이자", "savings interest was removed");
             Check(p.Key == "생존" && p.Gold == expected && p.Mask == 0, "survival payment");
             ++paid;
         };
         won.Step(100);
-        Check(paid == 1 && won.Survival == expected && won.Gold == 10 + expected + Kept(30, 10) && won.Actions == Kept(30, 10),
+        Check(paid == 1 && won.Survival == expected && won.Gold == 10 + expected && won.Actions == 0,
             "stake × odds settlement");
         won.OpenShop();
         won.Advance();

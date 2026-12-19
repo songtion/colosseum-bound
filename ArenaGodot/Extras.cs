@@ -233,7 +233,6 @@ public partial class Game
         if(run.Trumpet)parts.Add("나팔");
         if(run.TwinCard>=0)parts.Add("쌍둥이 "+Run.Traits[run.TwinCard].Name);
         if(run.Marked)parts.Add("살생부 "+run.Favorite.Name);
-        if(run.Hoard)parts.Add("고리 예금");
         if(run.Bloody)parts.Add("피의 계약");
         int luck=phase==Phase.Betting?run.LuckFor(run.Pick):run.Pick?.Luck??0;
         if(luck>0)parts.Add("이변 +"+luck);
@@ -285,7 +284,6 @@ public partial class Game
         var terms=new System.Collections.Generic.List<(string,string)>();
         if(run.Bloody)terms.Add(("피의 계약","이번 계약 동안 처치로 터진 카드 수당 ×2"));
         if(run.Extended)terms.Add(("기한 연장","이번 계약 상환 기한 +1일"));
-        if(run.Hoard)terms.Add(("고리 예금",$"이번 계약 동안 예치 이자 {run.SavingsRate}% · 상한 {run.SavingsCap}G"));
         Text(terms.Count>0?"이번 계약":"맺은 거래 없음",211,718,13,new Color("6d5a48"),-1,150);
         for(int i=0;i<terms.Count;i++)
         {

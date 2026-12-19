@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-// Goods, the lender's nightly notes, savings interest, the pot, the crowd,
+// Goods, the lender's nightly notes, no savings interest, the pot, the crowd,
 // combinations, arena incidents and the thinning and branding of cards.
 static class Extra
 {
@@ -460,7 +460,7 @@ static class Extra
                     reloaded = true;
                 }
             }
-            int interest = Run.SavingsOn(50, 50, Run.InterestRate, Run.InterestCap);
+            int interest = 0;
             if (r.Pick.Alive)
             {
                 Check(forfeits == 0 && banked == pot && r.Pot == 0 && r.Forfeit == 0 &&
@@ -632,13 +632,8 @@ static class Extra
         }
         Check(fell > 0 && stood > 0, "hit list coverage");
 
-        // Usury doubles the interest and its cap for the whole pact.
-        var hoard = Deal(Run.Usury, 300);
-        Check(hoard.SavingsRate == Run.InterestRate && hoard.TakeOffer(2) && !hoard.Hoard && Sign(hoard) && hoard.Hoard &&
-            hoard.SavingsRate == Run.InterestRate * 2 && hoard.SavingsCap == Run.InterestCap * 2 && hoard.Due == next + Run.UsuryDebt[1], "usury");
-        hoard.Bet(hoard.Match.Fighters[0]);
-        hoard.SetStake(150);
-        Check(hoard.SavingsQuote == 30, "usury quote");
+        // Usury is retired with savings interest: it is never offered.
+        for (int seed = 0; seed < 200; seed++) Check(new Run(seed).Offers.All(o => !o.Red || o.Arg != Run.Usury), "usury offered");
 
         // The blood pact doubles kill payments for the whole pact.
         var pact = Deal(Run.BloodPact, 10, new[] { 3 });
@@ -662,30 +657,24 @@ static class Extra
         more = With(more, more.Due);
         Check(more.Repay() && more.OffersOpen && Sign(more) && !more.Extended && !more.Bloody && more.DealDebt == 0 &&
             more.Remaining == Run.Term - 1 && more.Round == 2, "clause kept after renewal");
-        Console.WriteLine("Notes OK | three notes a pact, redraw, top level, chains, pocket, clauses: lump sum, blood card, double life, hit list, usury, blood pact, extension");
+        Console.WriteLine("Notes OK | three notes a pact, redraw, top level, chains, pocket, clauses: lump sum, blood card, double life, hit list, blood pact, extension");
     }
 
     public static void TestSavings()
     {
-        Check(Run.SavingsOn(100, 0, 10, 20) == 0 && Run.SavingsOn(0, 100, 10, 20) == 0 && Run.SavingsOn(50, 50, 10, 20) == 5 &&
-            Run.SavingsOn(20, 80, 10, 20) == 2 && Run.SavingsOn(500, 500, 10, 20) == 20 && Run.SavingsOn(500, 500, 20, 40) == 40 &&
-            Run.SavingsOn(int.MaxValue, int.MaxValue, 20, 40) == 40, "interest table");
+        // Money held back earns nothing.
         foreach (var (gold, stake) in new[] { (100, 50), (100, 100), (100, 5), (400, 250) })
         {
             var r = With(new Run(11), gold);
             r.Bet(r.Match.Fighters[0]);
             r.SetStake(stake);
-            int quote = r.SavingsQuote, interest = 0;
-            Check(quote == Run.SavingsOn(stake, gold - stake, 10, 20), "interest quote");
-            r.OnPayment = p => { if (p.Key == "예치 이자") { interest += p.Gold; Check(!p.Pending && p.Who == null, "interest is not card money"); } };
+            bool paid = false;
+            r.OnPayment = p => { if (p.Key == "예치 이자") paid = true; };
             r.Start();
-            r = Resume(r);
-            r.OnPayment = p => { if (p.Key == "예치 이자") interest += p.Gold; };
-            Check(r.Reserve == gold - stake && r.SavingsQuote == quote, "reserve lost on restore");
             r.Step(120);
-            Check(interest == quote && r.Gold == gold - stake + r.Survival + r.Actions, "interest paid whoever survives");
+            Check(!paid && r.Gold == gold - stake + r.Survival + r.Actions, "no savings interest");
         }
-        Console.WriteLine("Savings OK | interest on the smaller of wager and reserve, cap, quote, restore");
+        Console.WriteLine("Savings OK | no interest on money held back");
     }
 
     public static void TestThinning()

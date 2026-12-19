@@ -14,7 +14,7 @@ public sealed partial class Run
     {
         (Perk.BigSpender,"큰손 대접","카드 ×2·×3 구간이 더 낮은 판돈에서 열린다 (빚의 20%, 45%)"),
         (Perk.FourthTier,"네 번째 구간","판돈이 빚의 120%를 넘으면 카드 ×4"),
-        (Perk.Regular,"단골 대접","후원품과 술·도구 값 −30%, 예치 이자 15% · 상한 40G"),
+        (Perk.Regular,"단골 대접","후원품과 술·도구 값 −30%"),
         (Perk.Patron,"단골 진열","매일 첫 다시 뽑기 무료, 지목 선수가 살면 티켓 3장"),
         (Perk.BloodBounty,"선혈 현상금","내 선수의 퍼스트킬 보상 두 배, 남이 따내도 5G"),
         (Perk.Scribe,"전속 기록원","점수판 칭호 하나에 20G"),
