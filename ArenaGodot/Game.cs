@@ -315,7 +315,6 @@ public partial class Game : Node2D
 			if(phase==Phase.Fight && ultTime>0) DrawUltimate();
 			DrawSeals();
 			if(hover!=null)Inspect(hover);
-			DrawPactHud();
 			DrawSealTip();
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);

@@ -100,31 +100,6 @@ public partial class Game
         string cash="티켓 "+Run.EarlyTickets*run.Remaining+"장";
         return run.Remaining>=2?cash+"  +  "+Run.Traits[run.BonusTrait].Name+(run.LevelOf(run.BonusTrait)>0?" 레벨 업":""):cash;
     }
-    // The first visible quote is the loot for closing immediately after
-    // today's match. Hovering the ledger explains the other deadlines.
-    bool pactOpen;
-    void DrawPactHud()
-    {
-        if(help || phase==Phase.Result)return;
-        bool bet=phase==Phase.Betting;
-        // Hovering the pact line opens it upward; it stays open while the mouse is on it.
-        var line=new Rect2(10,PactY-4,456,47);
-        var open=new Rect2(10,PactY-102,456,145);
-        pactOpen=aim<0 && (line.HasPoint(mouse) || (pactOpen && open.HasPoint(mouse)));
-        bool expanded=pactOpen;
-        if((!bet && !expanded) || hover!=null)return;
-        float top=PactY-(expanded?98:0);
-        var r=new Rect2(13,top,451,expanded?137:39);
-        Slab(r,new Color(.04f,.024f,.02f,.93f));
-        Text(FinalPact?"최종 계약":run.Remaining>0?"조기 종료":"만기",27,top+19,17,Brass,-1);
-        Text(BonusSummary(),450,top+19,17,Yellow,1,320);
-        if(!expanded)return;
-        pen.DrawLine(new(27,top+40),new(449,top+40),Bronze,1);
-        Text($"제{run.Round+1}계약   ·   오늘 경기 후 {run.Remaining}회 남음",28,top+58,17,White,-1);
-        Text(FinalPact?"마지막 원금을 갚으면 계약 종료":$"남은 경기마다 티켓 {Run.EarlyTickets}장, 2경기 이상 포기하면 카드도",28,top+88,17,Soft,-1,421);
-        Text(FinalPact?"완납 즉시 승리":$"재계약하면 {Run.Loans[run.Round+1]}G를 새로 빌린다.",28,top+116,17,Cyan,-1,421);
-    }
-
     void DrawLedger()
     {
         // Leave the top half clear for the lender's face and counter.

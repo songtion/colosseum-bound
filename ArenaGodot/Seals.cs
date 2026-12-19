@@ -3,8 +3,8 @@ using System;
 using System.Collections.Generic;
 using V=Godot.Vector2;
 
-// What the renewals have granted, kept on screen as wax seals down the left
-// edge. Hovering a seal names the clause. Everything is read from the run.
+// What the renewals have granted, kept on screen as wax seals along the bottom
+// left of the arena. Hovering a seal names the clause. Everything is read from the run.
 public partial class Game
 {
     record Seal(int Shape,Color Wax,string Name,string Detail,int Count);
@@ -45,10 +45,23 @@ public partial class Game
         };
         foreach(var o in oaths)
             if(run.Sworn(o.Id))list.Add(new(4,new("8e1414"),o.Name,o.Detail,1));
+        // Red notes that hold until the pact ends or the next match settles.
+        var red=new Color("8e1414");
+        if(run.Hoard)list.Add(new(0,red,"고리 예금",$"이번 계약 동안 예치 이자 {Run.InterestRate*2}% · 상한 {Run.InterestCap*2}G",1));
+        if(run.Bloody)list.Add(new(4,red,"피의 계약","이번 계약 동안 처치로 터진 카드 수당 ×2",1));
+        if(run.Extended)list.Add(new(3,red,"기한 연장","이번 계약 상환 기한 +1일",1));
+        if(run.Doubled)list.Add(new(0,red,"목숨값 두 배","이번 경기 생존 보상 ×2 · 죽으면 빚 + 판돈의 50%",1));
+        if(run.Marked)list.Add(new(3,red,"살생부","이번 경기 전투력 1위가 탈락하면 돈, 살아남으면 빚",1));
+        // Signed at the desk but not yet in force.
+        if(run.Clause>=0)
+            list.Add(new(2,new("5a2020"),"다음 계약 특약 · "+Run.Deals[run.Clause].Name,run.DealGain(run.Clause)+" · "+run.DealCost(run.Clause),1));
         return list;
     }
-    static V SealAt(int i)=>new(46+i/4*54,PurseY+122+i%4*56);
-    const float SealR=24;
+    // One row along the bottom left of the arena, just above the betting strip;
+    // a long list wraps upward.
+    const int SealsPerRow=12;
+    static V SealAt(int i)=>new(38+i%SealsPerRow*52,518-i/SealsPerRow*54);
+    const float SealR=22;
 
     void DrawSeals()
     {
@@ -64,8 +77,8 @@ public partial class Game
         {
             if((mouse-SealAt(i)).Length()>=SealR+4)continue;
             var s=list[i];
-            var at=SealAt(i)+new V(SealR+14,-30);
-            float w=Math.Max(240,Math.Min(560,22+s.Detail.Length*15));
+            float w=Math.Max(240,Math.Min(560,22+Math.Max(s.Detail.Length,s.Name.Length)*15));
+            var at=new V(Math.Clamp(SealAt(i).X-30,8,1592-w),SealAt(i).Y-SealR-76);
             Box(new(at,new V(w,62)),new Color("17110d"),s.Wax.Lightened(.35f),false);
             Text(s.Name,at.X+14,at.Y+19,18,s.Wax.Lightened(.55f),-1,w-28);
             Text(s.Detail,at.X+14,at.Y+44,16,White,-1,w-28);
@@ -86,6 +99,8 @@ public partial class Game
         }
         pen.DrawColoredPolygon(Shift(rim,new V(2,3)),new Color(0,0,0,.45f));
         pen.DrawColoredPolygon(rim,s.Wax.Darkened(.25f));
+        var edge=new V[rim.Length+1];rim.CopyTo(edge,0);edge[^1]=rim[0];
+        pen.DrawPolyline(edge,hot?Yellow:s.Wax.Lightened(.45f),hot?2.5f:1.5f);
         pen.DrawCircle(m,r*.8f,s.Wax);
         pen.DrawCircle(m+new V(-r*.25f,-r*.3f),r*.28f,new Color(1,1,1,.14f));
         var dark=s.Wax.Darkened(.5f);

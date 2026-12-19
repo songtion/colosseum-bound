@@ -399,6 +399,37 @@ public partial class Game
         Verify(clock<90,"extras step "+step);
     }
     // The expansion on screen: stand-in cards, the goad button, drops, the board and the shelf.
+    // Several white notes and red clauses at once: the seal row, its tip, and the fight.
+    void CheckSeals()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                run=Run.Restore(new Run(347).Capture() with
+                    {Gold=300,StakeCap=1,ItemBonus=1,PocketBonus=1,Fortune=Run.FortuneStep*2,
+                     Perks=(int)(Run.Perk.Scribe|Run.Perk.Fans|Run.Perk.Tamer),
+                     Oaths=(int)(Run.Oath.FirstBlood|Run.Oath.Bloodbath),Hoard=true,Extended=true,Deadline=4});
+                BindRun();
+                run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());
+                mouse=Vector2.Zero;
+                step=0;clock=0;break;
+            case 0 when clock>.6f:
+                SnapshotView("70-seals");
+                mouse=SealAt(2);
+                step++;clock=0;break;
+            case 1 when clock>.4f:
+                SnapshotView("71-seal-tip");
+                mouse=Vector2.Zero;speed=1;loanNote=false;
+                Primary();
+                step++;clock=0;break;
+            case 2 when clock>3:
+                SnapshotView("72-seals-fight");
+                GD.Print("SEALS OK");
+                GetTree().Quit();
+                step++;break;
+        }
+    }
     void CheckExpansion()
     {
         switch(step)
@@ -452,6 +483,7 @@ public partial class Game
         if(checkMode=="rewards"){CheckRewardCamera();return;}
         if(checkMode=="extras"){CheckExtras();return;}
         if(checkMode=="expansion"){CheckExpansion();return;}
+        if(checkMode=="seals"){CheckSeals();return;}
         if(checkMode=="loan"){CheckLoan();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)
