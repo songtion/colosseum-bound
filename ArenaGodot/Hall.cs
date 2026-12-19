@@ -209,7 +209,7 @@ public partial class Game
             // Nothing but the machine: balance, debt and credit live on its little screen.
             DrawVendor();
             DrawWallet();
-            Text("카드 · 다시 뽑기 · 분쇄 = 티켓     후원품 · 암거래 = 돈",1576,30,15,new Color(Soft,.9f),1,520);
+            Text("카드 · 분쇄 = 티켓     후원품 · 술 · 다시 뽑기 = 돈",1576,30,15,new Color(Soft,.9f),1,520);
             bool back=DoneShop.HasPoint(mouse);
             Text("◀  나가기  E",30,DoneShop.GetCenter().Y,19,back?Yellow:new Color(Soft,.75f),-1);
             return;

@@ -257,7 +257,7 @@ public sealed partial class Run
     // of the notes. Gold goes on the wager, to the lender and on consumables
     // (sponsor items and black-market goods). Tickets are earned by paying
     // early and when the pick survives.
-    public const int StartTickets=2, EarlyTickets=4, RoundTickets=1, TicketGold=10;
+    public const int StartTickets=2, EarlyTickets=1, RoundTickets=1, TicketGold=10;
     public int Tickets { get; private set; } = StartTickets;
     // Tickets gained and why, for the screen.
     public Action<int,string> OnTickets;
@@ -461,7 +461,7 @@ public sealed partial class Run
     public int ShuffleCost => Has(Perk.Patron) && Reroll==5 ? 0 : ShufflePrice;
     public bool Shuffle()
     {
-        if(!Spend(ShuffleCost)) return false;
+        if(!Spend(ShuffleCost,gold:true)) return false;
         Reroll+=5;
         Restock();
         return true;

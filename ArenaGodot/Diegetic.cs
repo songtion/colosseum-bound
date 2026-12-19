@@ -254,15 +254,14 @@ public partial class Game
         Text("빚 "+run.Due+"G",75,96,16,new Color("f07a5a"),0,136);
         Text(run.CanCredit?"외상 가능":run.CreditDebt>0?"외상 사용":"외상 불가",75,121,13,run.CanCredit?Yellow:new Color("6f8a5a"),0,136);
         EndPage();
-        bool canRoll=run.Tickets>=run.ShuffleCost, rollHot=RefreshBtn.HasPoint(mouse);
+        bool canRoll=run.Gold>=run.ShuffleCost, rollHot=RefreshBtn.HasPoint(mouse);
         Page(ButtonXf);
         pen.DrawRect(new Rect2(0,0,150,250),new Color("2a1512"));
         Text("다시 뽑기",75,30,19,Brass,0,140);
         pen.DrawCircle(new V(75,112),52,Ink);
         pen.DrawCircle(new V(75,112+(rollHot?4:0)),46,canRoll?(rollHot?new Color("ff5a3c"):new Color("c8261a")):new Color("5a2a22"));
         pen.DrawCircle(new V(66,100+(rollHot?4:0)),14,new Color(1,1,1,.25f));
-        TicketGlyph(new V(56,200),24,canRoll?Yellow:Soft,new Color("2a1512"));
-        Text((run.ShuffleCost==0?"무료":run.ShuffleCost+"장"),88,200,24,canRoll?Yellow:Soft,0,70);
+        Text((run.ShuffleCost==0?"무료":run.ShuffleCost+"G"),75,200,24,canRoll?Yellow:Soft,0,130);
         Text("카드 3장",75,230,14,Soft,0,140);
         EndPage();
         if(rollHot)tip="버튼을 누르면 카드 칸 3장이 한꺼번에 바뀐다.";
