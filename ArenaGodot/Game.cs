@@ -43,6 +43,7 @@ public partial class Game : Node2D
 		cam.AddChild(hand=new SponsorHand());
 		InitItemArt();
 		InitCheck();
+		if(InitLookBook()) return;
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
 			: "user://contract-v8.json");
@@ -239,6 +240,7 @@ public partial class Game : Node2D
 	}
 	public override void _Process(double delta)
 	{
+		if(lookBook!=null){ StepLookBook(); return; }
 		float dt=Math.Min(.0667f,(float)delta);
 		now+=dt;
 		if(!IsCheck) mouse=GetGlobalMousePosition();

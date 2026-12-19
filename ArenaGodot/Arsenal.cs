@@ -19,7 +19,9 @@ public static class GladiatorGear
 
     public static void Build(Part right,Part left,Part cape,Fighter f)
     {
-        Cloak(cape,f);
+        var look=f.Look>=0?FighterLooks.All[f.Look]:null;
+        if(look==null || look.Cape) Cloak(cape,f);
+        if(look!=null) LookArt.Back(cape,look);
         switch (f.Kind)
         {
             case 0: Knife(right,false);break;
@@ -300,7 +302,7 @@ public static class GladiatorGear
                     m.Quad(a-Z*.006f,d-Z*.006f,d.Lerp(c,.37f)-Z*.006f,a.Lerp(b,.37f)-Z*.006f,Brass);
             }
         }
-        if(!f.Human && (k==0 || k==4))
+        if(!f.Human && f.Look<0 && (k==0 || k==4))
         {
             bool fox=k==4;
             V[] path={P(0,-.6f,-.025f),P(.266f,-.676f,-.557f),P(.434f,-.726f,-.738f),

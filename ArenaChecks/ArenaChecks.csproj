@@ -18,5 +18,6 @@
     <Compile Include="../ArenaGodot/Goods.cs" Link="Goods.cs" />
     <Compile Include="../ArenaGodot/Deals.cs" Link="Deals.cs" />
     <Compile Include="../ArenaGodot/Offers.cs" Link="Offers.cs" />
+    <Compile Include="../ArenaGodot/Looks.cs" Link="Looks.cs" />
   </ItemGroup>
 </Project>

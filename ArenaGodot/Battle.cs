@@ -12,8 +12,10 @@ public sealed partial class Fighter
 
     internal readonly Role Class;
     public int Kind { get; }
-    public string Name { get; }
-    public string Species { get; }
+    public string Name { get; internal set; }
+    public string Species { get; internal set; }
+    // Index into FighterLooks.All, or -1 for the classic human or kin model.
+    public int Look { get; internal set; } = -1;
     public bool Human => Species=="인간";
     public string Profile => Species=="엘프" ? "엘프 · 노예 출신" : Species;
     public string Job => Class.Job;
@@ -478,6 +480,13 @@ public sealed partial class Battle
                 string name;
                 do name = names[_appearance.Next(names.Length)]; while (name == f?.Name);
                 f = new Fighter(kind, Classes[kind], name, variant?Kin[kind]:"인간", Tempers[_rng.Next(Tempers.Length)], _rng);
+                int look = FighterLooks.Pick(_seed, Day, kind);
+                if (look >= 0)
+                {
+                    f.Look = look;
+                    f.Species = FighterLooks.All[look].Species;
+                    f.Name = FighterLooks.NameFor(_seed, Day, kind, look, previous[kind]?.Name);
+                }
                 f.RollLoadout(_loadouts);
                 if (tiers != null) f.SetTier(tiers[kind]);
                 else if (Day >= _ruleDay && kind == LegendKind()) f.MakeLegend();

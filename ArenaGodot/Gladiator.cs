@@ -139,7 +139,9 @@ public partial class Gladiator : Node3D
     bool human;
     uint cloth,skin,steel,trim;
     float bulk;
-    bool Plated=>kind is 1 or 2 or 5;
+    LookDef look;
+    bool plated, bare, ragged, shackled;
+    bool Plated=>plated;
     bool Sneak=>kind is 0 or 3 or 4;
     bool TwoHands=>kind is 1 or 2 or 6;
 
@@ -157,18 +159,26 @@ public partial class Gladiator : Node3D
         }
         kind=f.Kind;
         human=f.Human;
-        cloth=Sashes[kind]; skin=human?0xb78369:Skin[kind];
+        look=f.Look>=0?FighterLooks.All[f.Look]:null;
+        cloth=look!=null && look.Cloth!=0?look.Cloth:Sashes[kind]; skin=look!=null?look.Skin:human?0xb78369:Skin[kind];
+        var top=look?.Top ?? LookTop.Class;
+        plated=kind is 1 or 2 or 5 && top==LookTop.Class;
+        bare=(kind==6 && top==LookTop.Class) || top==LookTop.Bare;
+        ragged=top is LookTop.Rags or LookTop.Sack;
+        shackled=look?.Has(LookMark.Shackles)==true;
         steel=Iron | (kind switch {1=>0x986438u,2=>0x716354u,5=>0x66717au,6=>0x63402fu,_=>0x524947u});
         trim=kind is 1 or 7 ? 0x02dba961 : kind==5 ? 0x02a49d89 : Brass;
         bulk=kind switch {1=>human?1.12f:1.23f,6=>1.19f,2 or 7=>.91f,3=>.89f,_=>1};
         float height=kind switch {1 when !human=>.89f,6=>human?1.065f:1.15f,3 when !human=>.94f,_=>1};
+        if(look!=null){ height*=look.Height; bulk*=look.Bulk; }
         Scale=new V(height,height,height);
         var pieces=new MeshPart[Count];
         for(int i=0;i<Count;i++) pieces[i]=new MeshPart();
         Body(pieces[Chest],pieces[Hips],pieces[Apron]);
         Limbs(pieces,0,-1);
         Limbs(pieces,SideStride,1);
-        GladiatorHeads.Build(pieces[Head],f);
+        if(look!=null) LookArt.Head(pieces[Head],look);
+        else GladiatorHeads.Build(pieces[Head],f);
         GladiatorGear.Build(pieces[Fist],pieces[Fist+SideStride],pieces[Cape],f);
         for(int i=0;i<Count;i++) bones[i].Mesh=pieces[i].Bake();
         foreach(int i in new[] {Head,Cape,Apron,Boot,Boot+SideStride,Fist,Fist+SideStride})
@@ -181,7 +191,10 @@ public partial class Gladiator : Node3D
     {
         // A rigid cuirass over the flexible waist. Mantles and the head move independently.
         float w=bulk;
-        uint coat=kind==6?skin:kind==7?cloth:Plated?steel:Leather;
+        uint coat=look?.Top switch {
+            LookTop.Bare=>skin, LookTop.Rags=>0x6f5f48u, LookTop.Sack=>0x8f7a50u,
+            LookTop.Robe=>cloth, LookTop.Leather=>0x4a2e22u,
+            _=>kind==6?skin:kind==7?cloth:Plated?steel:Leather };
         chest.Ring(new(0,-.035f,0),new(0,.21f,0),new(.206f*w,.144f),new(.214f*w,.144f),coat);
         chest.Ring(new(0,.19f,0),new(0,.465f,0),new(.21f*w,.144f),new(.298f*w,.187f),coat);
         chest.Ring(new(0,.455f,0),new(0,.59f,0),new(.296f*w,.185f),new(.154f,.123f),coat);
@@ -194,7 +207,7 @@ public partial class Gladiator : Node3D
                 chest.Ring(new(0,y,0),new(0,y+.073f,0),new(.239f*w,.176f),new(.22f*w,.154f),steel);
                 chest.Ring(new(0,y,0),new(0,y+.013f,0),new(.24f*w,.18f),new(.24f*w,.18f),trim);
             }
-            else if(kind==6)
+            else if(bare)
                 foreach (int s in new[]{-1,1}) chest.Orb(new(s*.063f,y+.048f,.121f),new(.061f,.057f,.046f),skin,6,4);
         }
         if (Plated)
@@ -213,9 +226,16 @@ public partial class Gladiator : Node3D
             }
             chest.Tube(crest,point,.012f,.007f,trim,5);
         }
-        else if(kind==6)
+        else if(bare)
         {
             foreach(int s in new[]{-1,1}) chest.Orb(new(.12f*w*s,.415f,.117f),new(.164f,.115f,.086f),skin);
+        }
+        if(ragged) Rags(chest,coat,w);
+        if(shackled)
+        {
+            // Iron slave collar with a ring for the chain.
+            chest.Ring(new(0,.545f,.01f),new(0,.615f,.016f),new(.142f,.13f),new(.136f,.124f),0x02403a38,10);
+            chest.Orb(new(0,.555f,.145f),new(.034f,.04f,.016f),0x025a524c,6,3);
         }
         // Leather baldric, inset brass buckle and chest rings.
         int slant=kind==6?-1:1;
@@ -228,15 +248,19 @@ public partial class Gladiator : Node3D
             chest.Tube(a+e,b+e,.009f,.009f,Black,5);
             for(int i=0;i<4;i++) chest.Orb(a.Lerp(b,(i+.5f)/4),new(.012f,.012f,.015f),trim,5,3);
         }
-        Band(upper,mid); Band(mid,lower);
-        chest.Orb(mid,new(.067f,.076f,.032f),trim,8,4);
-        chest.Orb(mid+V.Back*.029f,new(.043f,.051f,.023f),kind==7?0x01c13005u:Black,6,4);
+        if(!ragged)
+        {
+            Band(upper,mid); Band(mid,lower);
+            chest.Orb(mid,new(.067f,.076f,.032f),trim,8,4);
+            chest.Orb(mid+V.Back*.029f,new(.043f,.051f,.023f),kind==7?0x01c13005u:Black,6,4);
+        }
         chest.Ring(new(0,.519f,0),new(0,.593f,.019f),new(.232f*w,.171f),new(.183f,.151f),cloth,10);
         chest.Ring(new(0,.58f,0),new(0,.643f,.012f),new(.184f,.154f),new(.153f,.139f),Plated?trim:cloth);
 
         foreach(int s in new[]{-1,1})
         {
             V location=new(s*.297f*w,.477f,0);
+            if(ragged) continue;
             if(Plated || (kind==6 && s==1) || kind==7)
             {
                 float r=(kind==1?.177f:.15f)*w;
@@ -304,6 +328,36 @@ public partial class Gladiator : Node3D
         }
     }
 
+    // A torn tunic or a sackcloth shirt: frayed hem, patches and coarse stitches.
+    void Rags(MeshPart chest,uint coat,float w)
+    {
+        bool sack=look?.Top==LookTop.Sack;
+        uint shade=sack?0x6b5a3au:0x4f4232u, patch=sack?0x7a6640u:0x8a7656u;
+        for(int i=0;i<14;i++)
+        {
+            float a=i*Tau/14,b=(i+1)*Tau/14;
+            float len=.07f+.06f*Abs(Sin(i*2.3f+kind));
+            V At(float t,float y,float r)=>new(Sin(t)*.212f*w*r,y,Cos(t)*.15f*r);
+            chest.Tri(At(a,-.03f,1.02f),At(b,-.03f,1.02f),At((a+b)*.5f+.05f,-.03f-len,1.06f),i%3==0?shade:coat);
+        }
+        // Patches and a tear on the front, a coarse seam down the side.
+        chest.Quad(new(-.11f*w,.3f,.19f),new(-.02f*w,.31f,.205f),new(-.03f*w,.2f,.2f),new(-.12f*w,.19f,.185f),patch);
+        chest.Tri(new(.08f*w,.16f,.192f),new(.15f*w,.12f,.18f),new(.1f*w,.05f,.19f),shade);
+        for(int i=0;i<5;i++)
+        {
+            float y=.04f+i*.08f;
+            chest.Tube(new(.2f*w,y,.07f),new(.215f*w,y+.03f,.06f),.006f,.006f,0x2a2018,4);
+        }
+        // Rope belt instead of a baldric.
+        chest.Ring(new(0,-.02f,0),new(0,.02f,0),new(.222f*w,.158f),new(.22f*w,.156f),0xa08a5a,10);
+        chest.Tube(new(.05f,0,.16f),new(.07f,-.15f,.17f),.012f,.01f,0xa08a5a,4);
+        if(!sack)
+        {
+            // One bare shoulder: the rag hangs off a single strap.
+            chest.Tube(new(-.12f*w,.58f,.1f),new(-.2f*w,.4f,.15f),.03f,.03f,coat,5);
+        }
+    }
+
     // Each segment is modeled along local -Y. Pose supplies joint positions.
     const float Segment=.4f;
     void Limbs(MeshPart[] pieces,int start,int side)
@@ -316,7 +370,8 @@ public partial class Gladiator : Node3D
         var hand=pieces[start+Fist];
         float w=bulk;
         V Down(float y)=>V.Down*y;
-        uint pants=kind is 3 or 6?skin:kind==7?cloth:Black;
+        uint pants=look==null?(kind is 3 or 6?skin:kind==7?cloth:Black)
+            :look.Top==LookTop.Bare?0x3a2a20u:kind==7?cloth:ragged?0x4a3c2eu:0x2e2622u;
         thigh.Tube(V.Zero,Down(.395f),.134f*w,.094f*w,pants);
         thigh.Orb(Down(.177f),new(.12f*w,.199f,.136f*w),pants);
         thigh.Tube(Down(.226f),Down(.267f),.134f*w,.129f*w,Leather);
@@ -357,7 +412,13 @@ public partial class Gladiator : Node3D
             wrist.Tube(Down(y),Down(y+.025f),r,r,i==1?Strap:trim);
             wrist.Orb(new(side*r,-y,.003f),new(.018f,.02f,.021f),trim,5,3);
         }
-        if(kind==7)
+        if(shackled)
+        {
+            // Iron manacle with a short broken chain.
+            wrist.Tube(Down(.24f),Down(.31f),.094f*w,.09f*w,0x02403a38,8);
+            for(int i=0;i<3;i++) wrist.Tube(new(side*.07f*w,-.3f-.045f*i,.02f),new(side*.075f*w,-.33f-.045f*i,.02f),.016f,.016f,0x025a524c,5);
+        }
+        if(kind==7 && look?.Top is null or LookTop.Class or LookTop.Robe)
         {
             wrist.Tube(V.Zero,Down(.259f),.126f,.178f,cloth);
             wrist.Tube(Down(.249f),Down(.273f),.18f,.19f,trim);
