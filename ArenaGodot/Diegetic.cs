@@ -61,16 +61,15 @@ public partial class Game
     Transform2D ScreenXf=>Sheet(VendorPoint(.763f,1.86f,.84f),VendorX,V3.Up,.3f,.27f,150,135);
     Rect2 RefreshBtn=>Bounds(ButtonXf,new Rect2(0,0,150,250));
     static readonly Rect2 DoneShop=new(12,150,250,44);
-    // Like looking down at your own hands: the card rack shows only when the mouse goes low,
-    // or while a purchase is waiting for a card.
+    // At the machine the arena's own card rack and pocket stay on screen.
     bool handShown;
     bool PouchFront=>!title && !pauseMenu && run!=null && !(phase==Phase.Result && resultTime>.6f) &&
         (arena.Visible || phase==Phase.Shop && cellar!=null && station==Station.Machine && handShown);
-    bool HandWanted=>run.Selection>=0 || goodAim>=0 || mouse.Y>850 || handShown && mouse.Y>490;
+    bool HandWanted=>true;
     void VendorCamera()
     {
-        cam.Position=new(-1.76f,1.52f,-1.24f);cam.Fov=53;
-        cam.LookAt(new V3(-4.45f,1.36f,-1.24f));
+        cam.Position=new(-1.3f,1.47f,-1.24f);cam.Fov=53;
+        cam.LookAt(new V3(-4.45f,.95f,-1.24f));
     }
 
     // What left the machine since the last frame becomes something falling.
@@ -267,12 +266,8 @@ public partial class Game
         Text("카드 3장",75,230,14,Soft,0,140);
         EndPage();
         if(rollHot)tip="버튼을 누르면 카드 칸 3장이 한꺼번에 바뀐다.";
-        DrawOwnedCards();
-        if(handShown)DrawCabinet();
-        else
-        {
-            Text("▼  내 카드 · 주머니",800,882,15,new Color(Soft,.6f),0,290);
-        }
+        DrawCabinet();
+        DrawSellTags();
         // The tray at the bottom catches whatever was bought.
         foreach(var d in drops)
         {
@@ -299,26 +294,47 @@ public partial class Game
         }
         if(run.Selection>=0)tip="아래 카드 칸에서 바꿀 카드를 골라  ·  우클릭 취소";
         if(goodAim>=0)tip="아래에서 카드 선택  ·  우클릭 취소";
-        if(tip!=null && !(ShowCardTips && run.Sale.Where((id,i)=>id>=0 && SaleBtn(i).HasPoint(mouse)).Any() && run.Selection<0 && goodAim<0))
+        bool cardTip=ShowCardTips && run.Sale.Where((id,i)=>id>=0 && SaleBtn(i).HasPoint(mouse)).Any() && run.Selection<0 && goodAim<0;
+        if(tip!=null && !cardTip)
         {
-            var box=new Rect2(1050,436,530,62);
-            Slab(box,new Color(.05f,.03f,.025f,.92f));
-            Text(tip,box.GetCenter().X,box.GetCenter().Y,17,run.Selection>=0||goodAim>=0?Yellow:White,0,504);
-        }
-        else if(tip!=null)
-        {
-            var box=new Rect2(1050,436,530,50);
-            Slab(box,new Color(.05f,.03f,.025f,.92f));
-            Text(tip,box.GetCenter().X,box.GetCenter().Y,17,Yellow,0,504);
+            // Beside the cursor, like every other tip at the machine.
+            bool order=run.Selection>=0||goodAim>=0;
+            var box=PopupNear(new V(560,58));
+            if(order)box=new Rect2(535,600,530,50);
+            Slab(new Rect2(box.Position+new V(4,5),box.Size),new Color(0,0,0,.5f));
+            Slab(box,new Color(.05f,.03f,.025f,.94f));
+            pen.DrawRect(box,new Color(Brass,.7f),false,1);
+            Paragraph(tip,box.Position.X+14,box.Position.Y+22,16,box.Size.X-28,order?Yellow:White,2,20);
         }
     }
     // The cards already owned, beside the machine: which one a purchase would
     // level up, and a button to sell each back for tickets.
     int sellPick=-1;
-    Rect2 SellBtn(int i)=>new(1474,500+44+i*62+12,88,32);
+    // A sell tag sits on top of each card of the rack.
+    Rect2 SellBtn(int i){var c=CardBtn(i);return new(c.Position.X+22,c.Position.Y-34,c.Size.X-44,28);}
+    // A popup of this size beside the cursor, kept on screen.
+    Rect2 PopupNear(V size)
+    {
+        float x=mouse.X+22, y=mouse.Y-size.Y-14;
+        if(x+size.X>1590)x=mouse.X-22-size.X;
+        if(y<8)y=mouse.Y+26;
+        return new Rect2(Math.Clamp(x,8,1592-size.X),Math.Clamp(y,8,892-size.Y),size.X,size.Y);
+    }
+    void DrawSellTags()
+    {
+        if(run.Selection>=0 || goodAim>=0)return;
+        for(int i=0;i<run.Cards.Count;i++)
+        {
+            var sb=SellBtn(i);
+            bool can=run.CanSell(i), hot=sb.HasPoint(mouse), armed=sellPick==i;
+            pen.DrawRect(sb,armed?new Color("6b4a10"):hot&&can?new Color("3a2a18"):new Color(.08f,.05f,.04f,.92f));
+            pen.DrawRect(sb,armed?Yellow:can?new Color("a08868"):new Color("514538"),false,2);
+            Text(!can?"못 팖":armed?"정말 팔기":"팔기  티켓 "+run.SellValue(i)+"장",sb.GetCenter().X,sb.GetCenter().Y,14,armed?Yellow:can?White:Soft,0,sb.Size.X-6);
+        }
+    }
     bool SellClick()
     {
-        if(station!=Station.Machine || handShown || goodAim>=0)return false;
+        if(station!=Station.Machine || goodAim>=0 || run.Selection>=0)return false;
         for(int i=0;i<run.Cards.Count;i++)
         {
             if(!SellBtn(i).HasPoint(mouse))continue;

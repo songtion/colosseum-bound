@@ -48,7 +48,8 @@ public partial class Game
         var c=Run.Traits[id];
         float cx=anchor.GetCenter().X;
         // Keep the formula and the source card visible even during a payout.
-        var r=phase==Phase.Shop ? new Rect2(shop?1045:159,shop?120:369,540,159)
+        // At the machine the card opens beside the cursor.
+        var r=phase==Phase.Shop ? PopupNear(new V(540,159))
             : new Rect2(Math.Clamp(cx-270,18,1042),377,540,159);
         float x=r.Position.X, y=r.Position.Y;
         Slab(new Rect2(r.Position+new V(5,6),r.Size).Grow(5),new Color(0,0,0,.6f));

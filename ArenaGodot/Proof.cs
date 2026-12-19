@@ -287,6 +287,27 @@ public partial class Game
         Verify(renewing && !run.OffersOpen,"note answered before signing");
     }
     // A new contract opens at the lender's desk, not in a window.
+    // Screenshots of the machine: plain, a shelf card, an owned card, a gift.
+    void CheckVendor()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                ProofStation(Run.Restore(EmptyProofShop(1).Capture() with { Tickets=12, Gold=300, Cards=new[]{3,0,2}, CardLevels=new[]{2,1,1}, Brands=null }),Station.Machine);
+                mouse=new(800,300);step=0;clock=0;break;
+            case 0 when clock>.6f: SnapshotView("60-vendor");mouse=SaleBtn(1).GetCenter();step++;clock=0;break;
+            case 1 when clock>.4f: SnapshotView("61-vendor-shelf-tip");mouse=CardBtn(1).GetCenter();step++;clock=0;break;
+            case 2 when clock>.4f: SnapshotView("62-vendor-own-tip");mouse=GoodsBtn(2).GetCenter();step++;clock=0;break;
+            case 3 when clock>.4f: SnapshotView("63-vendor-goods-tip");mouse=SellBtn(0).GetCenter();Click();step++;clock=0;break;
+            case 4 when clock>.4f:
+                SnapshotView("64-vendor-sell-armed");
+                int before=run.Cards.Count;Click();
+                Verify(run.Cards.Count==before-1,"sell from the rack");
+                GD.Print("VENDOR OK");Forget();GetTree().Quit();break;
+        }
+        Verify(clock<30,"vendor step "+step);
+    }
     void CheckLoan()
     {
         switch(step)
@@ -524,6 +545,7 @@ public partial class Game
         if(checkMode is "settle" or "settledead"){CheckSettle();return;}
         if(checkMode=="items"){CheckItems();return;}
         if(checkMode=="loan"){CheckLoan();return;}
+        if(checkMode=="vendor"){CheckVendor();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)
         {
