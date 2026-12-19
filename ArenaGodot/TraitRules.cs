@@ -386,8 +386,9 @@ public sealed partial class Run
         ref var w=ref wagers[pick.Kind];
         var titles=TitlesOf(pick);
         BoardTitles=titles.Count;
-        int each=TitleGold*(Has(Perk.Scribe)?2:1);
-        if(titles.Count>0)
+        // Titles pay nothing by themselves: only the scribe clause and the medal card turn them into gold.
+        int each=Has(Perk.Scribe)?TitleGold*2:0;
+        if(titles.Count>0 && each>0)
             Pay(pick,"칭호",each*titles.Count,0,terms:string.Join(" · ",titles.Select(t=>TitleNames[t]))+$"  {titles.Count}개 × {each}G",premult:true);
         double board=BoardMult(pick);
         int mask=0;
