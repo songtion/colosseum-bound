@@ -257,7 +257,7 @@ public sealed partial class Run
     // of the notes. Gold goes on the wager, to the lender and on consumables
     // (sponsor items and black-market goods). Tickets are earned by paying
     // early and when the pick survives.
-    public const int StartTickets=2, EarlyTickets=1, SurviveTickets=2, TicketGold=10;
+    public const int StartTickets=2, EarlyTickets=1, TicketGold=10;
     public int Tickets { get; private set; } = StartTickets;
     // Tickets gained and why, for the screen.
     public Action<int,string> OnTickets;
@@ -415,7 +415,8 @@ public sealed partial class Run
             int before=Survival;
             Pay(pick,"생존",(int)Math.Min(int.MaxValue/2,(long)TotalStake+banked),0,quarters:OddsQuarters(pick),pot:banked);
             if(Survival>before) OnBank?.Invoke(Survival-before);
-            GainTickets(Has(Perk.Patron)?3:SurviveTickets,"지목 선수 생존");
+            // Survival itself gives no tickets; only the clause that says so does.
+            if(Has(Perk.Patron)) GainTickets(3,"단골 진열");
         }
         AfterMatch(pick);
         PactMatches++;
