@@ -151,7 +151,7 @@ public partial class Game
         {
             case 0 when caseClock>.2f:
             {
-                goalBefore=match.Goal;tierBefore=run.Tier;oddsBefore=run.OddsQuarters(run.Pick);
+                goalBefore=match.Goal;oddsBefore=run.OddsQuarters(run.Pick);
                 levelBefore=run.CardLevels[0];cardsBefore=run.Cards.Count;
                 hazardsSeen.Clear();
                 var hazard=run.OnHazard;
@@ -172,7 +172,7 @@ public partial class Game
                 {
                     Run.Scale=>$"odds {oddsBefore}->{run.OddsQuarters(run.Pick)} quarters",
                     Run.Tipoff=>$"tip={run.Tip}",
-                    Run.Books=>$"tier {tierBefore}->{run.Tier}",
+                    Run.Books=>$"books={run.DoubleBooks}",
                     Run.Policy=>$"insured={run.Insured}",
                     Run.TwinSeal=>$"twin={run.TwinCard} (card {run.Cards[0]})",
                     Run.Gilding=>$"level {levelBefore}->{run.CardLevels[0]}",

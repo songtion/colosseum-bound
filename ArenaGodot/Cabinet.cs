@@ -224,7 +224,6 @@ public partial class Game
             Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
             string outcome=pick==null?"걸고 남는 돈 "+(run.Gold-run.Stake)+"G":"생존 시 "+run.SurvivalReturn(pick)+"G";
             Text(outcome,1183,575,21,Yellow,0,205);
-            Text("카드 ×"+run.Tier,1183,601,16,run.Tier>1?Cyan:Soft,0,205);
             Button(MainBtn,"개전   ▶",Red,27,run.Bets.Count>0);
         }
         else
@@ -259,7 +258,7 @@ public partial class Game
         if(pick==null)return $"최종 {match.Goal}인에 들면 (판돈 + 판 위의 돈) × 배당";
         if(phase==Phase.Result && pick.Alive)
             return Settling && SettleT<StampAt ? $"{pick.Name} 생존  ·  정산 중" : $"{pick.Name} 생존  ·  (판돈 + 판 위의 돈) {Run.FormatOdds(run.OddsQuarters(pick))} = {run.Survival}G";
-        return pick.Alive?$"{pick.Name} 생존 시 {run.SurvivalReturn(pick)}G  ·  카드 수당 ×{run.Tier}"
+        return pick.Alive?$"{pick.Name} 생존 시 {run.SurvivalReturn(pick)}G"
             :$"{pick.Name} 탈락  ·  판돈 {run.TotalStake}G"+(run.Forfeit>0?$"와 판 위의 돈 {run.Forfeit}G":"")+" 몰수";
     }
     // The wager, its tier and the possible return, in place of the old allowance list.
@@ -282,15 +281,13 @@ public partial class Game
         if(phase==Phase.Shop)
         {
             Row(0,"빈손이면",$"급전 {run.RushGold}G · 빚 +{run.RushCost}G",Yellow);
-            Row(1,"카드 ×2","판돈 "+run.TierFloorOf(2)+"G부터",White);
-            Row(2,"카드 ×3","판돈 "+run.TierFloorOf(3)+"G부터",White);
-            Row(3,"생존 보상","(판돈+판 위의 돈) × 배당",Cyan);
-            Row(4,"탈락","판돈 몰수",Red);
+            Row(1,"생존 보상","(판돈+판 위의 돈) × 배당",Cyan);
+            Row(2,"탈락","판돈 몰수",Red);
             return;
         }
         Row(0,"지목",pick==null?"없음":pick.Name,pick==null?Soft:Cyan);
         Row(1,"판돈",run.TotalStake+"G",Yellow);
-        Row(2,"카드 수당","×"+run.Tier+(run.Tier<run.MaxTier?$"  (×{run.Tier+1}은 {run.TierFloorOf(run.Tier+1)}G부터)":""),run.Tier>1?Cyan:White,lit);
+        Row(2,"판 위의 돈",run.Pot+"G",run.Pot>0?Cyan:White,lit);
         if(pick==null)
         {
             Row(3,"배당","선수 선택",Soft);

@@ -73,7 +73,7 @@ public partial class Game
         {
             Run.Scale=>"저울을 기울였다  ·  오늘 배당 ×2",
             Run.Tipoff=>doomed==null?"쪽지: 오늘은 아무도 장담 못 한다":"쪽지: "+With(doomed.Name,"이","가")+" 가장 먼저 쓰러진다",
-            Run.Books=>"장부를 고쳤다  ·  오늘 카드 수당 ×"+run.Tier,
+            Run.Books=>"배짱주를 들이켰다  ·  오늘 모든 카드 ×+0.5",
             Run.Policy=>"보험을 들었다  ·  죽으면 판돈의 50% 환급",
             Run.TwinSeal=>cardName+"  ·  오늘 수당 ×2",
             Run.Gilding=>cardName+"  ·  Lv"+run.CardLevels[card],
@@ -229,7 +229,7 @@ public partial class Game
         var parts=new System.Collections.Generic.List<string>();
         if(run.Rigged)parts.Add("저울 배당 ×2");
         if(run.Doubled)parts.Add("목숨값 두 배");
-        if(run.DoubleBooks)parts.Add("이중 장부");
+        if(run.DoubleBooks)parts.Add("배짱주");
         if(run.Insured)parts.Add("보험");
         if(run.Trumpet)parts.Add("나팔");
         if(run.TwinCard>=0)parts.Add("쌍둥이 "+Run.Traits[run.TwinCard].Name);

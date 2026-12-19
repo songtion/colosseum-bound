@@ -12,8 +12,8 @@ public sealed partial class Run
     }
     public static readonly (Perk Id,string Name,string Gain)[] PerkNotes =
     {
-        (Perk.BigSpender,"큰손 대접","카드 ×2·×3 구간이 더 낮은 판돈에서 열린다 (빚의 20%, 45%)"),
-        (Perk.FourthTier,"네 번째 구간","판돈이 빚의 120%를 넘으면 카드 ×4"),
+        (Perk.BigSpender,"큰손 대접","(폐지) 더 이상 나오지 않는다"),
+        (Perk.FourthTier,"네 번째 구간","(폐지) 더 이상 나오지 않는다"),
         (Perk.Regular,"단골 대접","후원품과 술·도구 값 −30%"),
         (Perk.Patron,"단골 진열","매일 첫 다시 뽑기 무료, 지목 선수가 살면 티켓 3장"),
         (Perk.BloodBounty,"선혈 현상금","내 선수의 퍼스트킬 보상 두 배, 남이 따내도 5G"),
@@ -112,15 +112,4 @@ public sealed partial class Run
 
     // The wager: a share of the purse, and tiers measured against this pact's debt.
     static int Step5(long gold) => (int)Math.Min(int.MaxValue/2,(gold+StakeStep-1)/StakeStep*StakeStep);
-    public int MaxTier => Has(Perk.FourthTier)?4:3;
-    public int TierFloorOf(int tier) => tier<=1 ? 0 : Step5((long)Principal*(tier switch
-    {
-        2=>Has(Perk.BigSpender)?20:25, 3=>Has(Perk.BigSpender)?45:60, _=>120
-    })/100);
-    public int TierAt(int stake)
-    {
-        int t=1;
-        while(t<MaxTier && stake>=TierFloorOf(t+1)) t++;
-        return t;
-    }
 }

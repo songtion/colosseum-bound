@@ -121,6 +121,7 @@ public sealed partial class Run
         if((s=Slot(Plank))>=0) Add(.5*Boost(s),"외나무다리",s);
         if((s=Slot(Stump))>=0 && Fingers>0) Add(.25*Fingers*Boost(s),"잘린 손가락",s);
         if(FingerWine && Fingers>0) Add(.2*Fingers,"손가락주");
+        if(DoubleBooks) Add(.5,"배짱주");
         if((s=Slot(Kindling))>=0) Add(.5*(pick.Hits/10)*Boost(s),"불쏘시개",s);
         if((s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
             Add((Match.BestStreak[pick.Kind]>=3?3:1)*Boost(s),"연쇄 살인",s);
@@ -470,7 +471,7 @@ public sealed partial class Run
         Brands.RemoveAt(slot);
     }
 
-    // Every card payment of the match is multiplied by the betting tier.
+    // The stake no longer multiplies card payments; it only enters the survival return.
     // Survival returns (stake + pot) × odds. Refunds are flat.
     void Pay(Fighter who,string key,int basis,int mask,string label=null,Fighter opponent=null,
         string terms=null,int quarters=0,int combo=1,string comboName=null,bool premult=false,bool frenzied=false,int pot=0)
@@ -489,8 +490,6 @@ public sealed partial class Run
         else expression=(label??key)+"   "+(terms??basis+"G");
         if(!extra && !survival)
         {
-            int tier=Tier;
-            if(tier>1) { gold*=tier; expression+=" ×"+tier; }
             if(combo>1) { gold*=combo; expression+=$" ×{combo} {comboName}"; }
             if(!premult)
             {

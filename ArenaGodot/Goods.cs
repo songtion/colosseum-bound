@@ -13,7 +13,7 @@ public sealed partial class Run
     {
         new("뇌물주",25,"오늘 지목 선수의 배당 ×1.5"),
         new("예언주",12,"지금 지목대로라면 오늘 가장 먼저 쓰러질 선수를 알려 준다"),
-        new("배짱주",18,"오늘 카드 수당 구간 +1단계"),
+        new("배짱주",18,"오늘 모든 카드 ×+0.5"),
         new("보험 증서",15,"오늘 지목 선수가 죽으면 판돈의 50% 환급"),
         new("쌍둥이 인장",22,"오늘 고른 카드 1장의 수당 ×2",Card:true),
         new("금박 도장",32,"고른 카드 1장의 레벨 +1",Card:true,Anytime:true),
@@ -116,7 +116,7 @@ public sealed partial class Run
             case FingerJar: return FingerWine?"오늘은 이미 마셨다":null;
             case Scale: return Rigged?"오늘은 이미 저울을 기울였다":null;
             case Tipoff: return Tip>=0?"오늘 쪽지는 이미 받았다":null;
-            case Books: return DoubleBooks?"오늘은 이미 장부를 고쳤다":null;
+            case Books: return DoubleBooks?"오늘은 이미 배짱주를 마셨다":null;
             case Policy: return Insured?"오늘은 이미 보험을 들었다":null;
             case Horn: return Trumpet?"오늘은 이미 나팔을 불었다":null;
             case Rabbit: return Charm?"오늘은 이미 토끼발을 쥐었다":null;

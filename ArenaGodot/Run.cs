@@ -342,7 +342,6 @@ public sealed partial class Run
     public int Loan => Loans[Round];
     public int TotalStake => Stake;
     int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),StakeFloor);
-    public int Tier => Math.Min(MaxTier,TierAt(TotalStake)+(DoubleBooks?1:0));
     // Odds in quarters by chip value 5..18, about 90% of the fair price measured
     // over 1,500 seeds. Two survivors instead of three make every pick longer.
     static readonly int[][] OddsTable =
