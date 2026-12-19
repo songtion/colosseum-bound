@@ -20,6 +20,9 @@ static class Sim
             }
             return;
         }
+        // DEBTS=a,b,c,d tries other targets without a rebuild. TITLE_PAY has no effect here.
+        if(Environment.GetEnvironmentVariable("DEBTS") is {Length:>0} d)
+        { var v=d.Split(',').Select(int.Parse).ToArray(); for(int i=0;i<v.Length && i<Run.Debts.Length;i++) Run.Debts[i]=v[i]; }
         var cleared=new int[5];
         var fired=new int[Run.Traits.Length];
         var owned=new int[Run.Traits.Length];

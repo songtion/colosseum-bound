@@ -235,7 +235,7 @@ public sealed partial class Run
     }
     // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
     public static readonly int[] Loans = {80,100,150,250};
-    public static readonly int[] Debts = {105,300,1000,3200};
+    public static readonly int[] Debts = {80,220,750,2800};
     public const int MaxCards=5, MaxCardLevel=3, StakeStep=5, MinStake=5, OpeningStake=20;
     // A broke player is handed an emergency advance before the next match.
     // The emergency advance scales with the contract: a tenth of its debt
