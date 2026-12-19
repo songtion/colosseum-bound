@@ -10,7 +10,7 @@ public partial class Game
     // already applied, so it is never saved.
     bool loanNote, loanPaid;
     int loanLine;
-    float loanTime, lineTime, paidTime;
+    float loanTime, lineTime, paidTime, cutTime;
     const float TypeRate=34, LineRest=1.5f;
     bool RushNote=>run.Rushed;
     int LoanAmount=>RushNote?run.RushPaid:run.Loan;
@@ -39,7 +39,7 @@ public partial class Game
         cashFrom=shownCash=cashTarget=run.Gold-run.Loan;
         if(proof!=null && checkMode!="loan"){FinishCellarLoan();return;}
         loanInCellar=loanNote=true;
-        loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=0;
+        loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=cutTime=0;
         station=Station.Walk;
         UpdatePapers();
         CaptureMouse(false);
@@ -57,11 +57,11 @@ public partial class Game
     }
     void OfferLoan()
     {
-        loanNote=(proof==null || checkMode=="loan") && run.Phase==Phase.Betting && run.Bets.Count==0 &&
+        loanNote=(proof==null || checkMode is "loan" or "cut") && run.Phase==Phase.Betting && run.Bets.Count==0 &&
             (run.Rushed || (run.Due>0 && run.Remaining==Run.Term-1 && !run.Extended && !(loanRun==run && loanRound==run.Round)));
         if(!loanNote)return;
         loanRun=run;loanRound=run.Round;
-        loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=0;
+        loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=cutTime=0;
         // The arena waits behind the cellar until the money has changed hands.
         arena.Visible=false;
         foreach(var a in actors)a.Show(false);
@@ -85,15 +85,25 @@ public partial class Game
     {
         loanTime+=dt;
         if(loanTime>.7f)lineTime+=dt;
-        if(loanPaid)
+        if(loanPaid)paidTime+=dt;
+        bool rush=RushNote;
+        if(rush)
         {
-            paidTime+=dt;
-            if(RushNote && paidTime>=CutAt && paidTime-dt<CutAt){sound.Play("metal",.45f);sound.Play("remove",.6f);}
+            // The hand goes on the desk at his word; the cleaver waits for the second line.
+            float was=cutTime;
+            if(loanTime>.9f)cutTime+=dt;
+            if(loanLine==0)cutTime=Math.Min(cutTime,1f);
+            bool Cross(float time)=>was<time && cutTime>=time;
+            if(Cross(.35f))sound.Play("desk",.6f);
+            if(Cross(1.36f))sound.Play("metal",.6f);
+            if(Cross(1.97f))sound.Play("edge",.7f);
+            if(Cross(Cellar.CutHit)){sound.Play("rend",.75f);sound.Play("kill",.5f);sound.Play("remove",.6f);}
         }
-        // He pays as he names the sum.
-        if(loanLine==1 && !loanPaid && lineTime>.45f)PayLoan();
-        if(loanLine<2 && lineTime>LoanLines()[loanLine].Length/TypeRate+LineRest)NextLoanLine();
+        // He pays as he names the sum, or once the finger is his.
+        if(loanLine==1 && !loanPaid && (rush?cutTime>=Cellar.CutPay:lineTime>.45f))PayLoan();
+        if(loanLine<2 && lineTime>LoanLines()[loanLine].Length/TypeRate+LineRest && (!rush || loanLine==0 || cutTime>=Cellar.CutDone))NextLoanLine();
         LoanCamera();
+        if(rush)cellar.FingerCut(cam,cutTime,run.Fingers);
     }
     void PayLoan()
     {
@@ -108,7 +118,15 @@ public partial class Game
     // A click or a key finishes the line, then moves on. The last one takes the money.
     void LoanAdvance()
     {
-        if(!LineDone){lineTime=1000;if(loanLine>=1 && !loanPaid)PayLoan();return;}
+        if(!LineDone){lineTime=1000;if(loanLine>=1 && !loanPaid && !RushNote)PayLoan();return;}
+        // A second press cuts the scene short, never the finger.
+        if(RushNote && loanLine==1 && cutTime<Cellar.CutDone)
+        {
+            if(cutTime<Cellar.CutHit){sound.Play("rend",.75f);sound.Play("remove",.6f);}
+            cutTime=Cellar.CutDone;
+            if(!loanPaid)PayLoan();
+            return;
+        }
         if(loanLine<2){NextLoanLine();return;}
         TakeLoan();
     }
@@ -129,71 +147,13 @@ public partial class Game
         sound.Play("gate");
         Say(rush?$"급전 {run.RushPaid}G를 받았다. 빚이 {run.Due}G로 늘었다.":$"밑천 {run.Loan}G를 받았다. 살아남을 한 명을 지목해.");
     }
-    // An advance costs a finger: the hand on the counter, the cleaver, the flash.
-    const float CutAt=.32f;
+    // The cut itself is the cellar's 3D scene; the page only adds the flash.
     void DrawFingerCut()
     {
-        int cut=Math.Min(5,run.Fingers)-1;
-        if(cut<0)return;
-        float t=loanPaid?paidTime:-1;
-        var skin=new Color("b47554"); var shade=new Color("865039"); var blood=new Color("7a0f0c");
-        V palm=new(520,590);
-        // Pinky, ring, middle, index from the left; the thumb on the right.
-        V[] root={palm+new V(-46,-38),palm+new V(-18,-46),palm+new V(12,-48),palm+new V(40,-42),palm+new V(62,4)};
-        V[] dir={new(-.12f,-1),new(-.04f,-1),new(0,-1),new(.08f,-1),new(.85f,-.53f)};
-        float[] len={44,58,64,58,46}, wid={16,19,20,19,22};
-        pen.DrawRect(new Rect2(palm.X-64,palm.Y-48,128,92),shade);
-        pen.DrawRect(new Rect2(palm.X-60,palm.Y-46,120,86),skin);
-        pen.DrawRect(new Rect2(palm.X-58,palm.Y+40,116,40),new Color("4a3a30"));
-        for(int i=0;i<5;i++)
-        {
-            bool gone=i<cut || i==cut && t>=CutAt;
-            V a=root[i], d=dir[i].Normalized(), n=new V(-d.Y,d.X)*wid[i]*.5f;
-            float l=gone?10:len[i];
-            pen.DrawColoredPolygon(new[]{a+n,a-n,a-n+d*l,a+n+d*l},skin);
-            pen.DrawPolyline(new[]{a+n,a+n+d*l,a-n+d*l,a-n},shade,2);
-            if(gone)pen.DrawCircle(a+d*l,wid[i]*.42f,i==cut?blood:new Color("5a2a22"));
-            else pen.DrawRect(new Rect2(a+d*(l-10)-new V(5,3),new V(10,7)),new Color("c49f7f"));
-        }
-        // The severed finger skids across the counter.
-        if(t>=CutAt)
-        {
-            float s=Math.Min(1,(t-CutAt)/.5f);
-            V d=dir[cut].Normalized(), n=new V(-d.Y,d.X)*wid[cut]*.5f;
-            V a=root[cut]+d*10+new V(150*s,30*s*(1-s)*-2+40*s);
-            float ang=s*2.4f;
-            V R(V v)=>new(v.X*MathF.Cos(ang)-v.Y*MathF.Sin(ang),v.X*MathF.Sin(ang)+v.Y*MathF.Cos(ang));
-            float l=len[cut]-10;
-            pen.DrawColoredPolygon(new[]{a+R(n),a+R(-n),a+R(-n+d*l),a+R(n+d*l)},skin);
-            pen.DrawCircle(a,wid[cut]*.42f,blood);
-            for(int k=0;k<7;k++)
-            {
-                float fly=Math.Min(1,(t-CutAt)/.35f);
-                V drop=root[cut]+d*12+new V((k-3)*14*fly,-40*fly*(1-fly)*4+fly*28+k%3*6);
-                pen.DrawCircle(drop,3+k%3,blood);
-            }
-        }
-        // The cleaver falls, rests in the wood, then lifts away.
-        if(t>=0)
-        {
-            float drop=t<CutAt?t/CutAt:1;
-            drop*=drop;
-            float lift=t>1.1f?Math.Min(1,(t-1.1f)/.4f):0;
-            V tip=root[cut]+dir[cut].Normalized()*14;
-            float y=Mathf.Lerp(-260,tip.Y,drop)-lift*320;
-            var blade=new Rect2(tip.X-70,y-120,140,120);
-            pen.DrawRect(blade,new Color("8f969c"));
-            pen.DrawRect(new Rect2(blade.Position.X,blade.End.Y-10,140,10),new Color("d8dde0"));
-            pen.DrawRect(new Rect2(blade.Position.X+20,blade.Position.Y-70,26,74),new Color("3a2418"));
-            pen.DrawCircle(new V(blade.Position.X+100,blade.Position.Y+28),9,new Color("2a2a2a"));
-            if(t>=CutAt)pen.DrawRect(new Rect2(blade.Position.X,blade.End.Y-26,140,16),new Color(blood,.8f));
-        }
-        if(t>=CutAt)
-        {
-            float flash=Math.Max(0,1-(t-CutAt)/.55f);
-            pen.DrawRect(new Rect2(0,0,1600,900),new Color(.7f,0,0,.38f*flash));
-        }
-        Text($"잘린 손가락 {run.Fingers}",520,470,18,new Color("ff9a86"),0,240);
+        float hit=cutTime-Cellar.CutHit;
+        if(hit<0)return;
+        pen.DrawRect(new Rect2(0,0,1600,900),new Color(.7f,0,0,.4f*MathF.Exp(-hit*4)));
+        if(cutTime<Cellar.CutDone)Text($"잘린 손가락 {run.Fingers}",800,120,22,new Color("ff9a86"));
     }
     void DrawLoan()
     {

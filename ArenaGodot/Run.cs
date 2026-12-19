@@ -535,6 +535,15 @@ public sealed partial class Run
         }
         NextMatch();
     }
+    // Proof only: an advance and its finger without playing down to an empty purse.
+    internal void ForceRush()
+    {
+        Rushed=true;
+        Gold+=RushPaid;
+        Due+=RushCost;
+        Rush++;
+        Fingers=Math.Min(MaxFingers,Fingers+1);
+    }
     void NextMatch()
     {
         Match.NextDay();

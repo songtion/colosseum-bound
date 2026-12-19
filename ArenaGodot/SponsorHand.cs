@@ -147,6 +147,111 @@ public partial class SponsorHand : Node3D
             bool gone=k<n;
             int i=order[k];
             joints[i,1].Visible=joints[i,2].Visible=!gone;
+            if(wounds!=null)wounds[i].Visible=gone;
+        }
+    }
+
+    // Laid palm down on the lender's desk. Fwd runs along the fingers, Palm
+    // points into the wood and Thumbward at the index side, all in rig space.
+    public static readonly V Fwd=new(-.783f,0,-.622f), Palm=new(-.622f,0,.783f), Thumbward=V.Up;
+    public const float DeskPlane=.006f;
+    static readonly int[] CutOrder={3,2,1,0,4};
+    MeshInstance3D[] wounds;
+    MeshInstance3D pool;
+    readonly MeshInstance3D[] drops=new MeshInstance3D[7];
+    readonly V[] flatWay=new V[5];
+    Node3D cutPart;
+    int cutFinger=-1;
+    const float Stretch=1.35f;
+    static float Girth(int i)=>(i==4?17:i==3?10:12)*.001f;
+    public void LayOnDesk()
+    {
+        Visible=true;
+        held.Visible=false;
+        var sleeve=new Part();
+        V wrist=P(111,-79,49), elbow=P(305,-223,154), along=(elbow-wrist).Normalized();
+        Bar(sleeve,elbow-along*.03f,elbow+along*.8f,100,104,0x332823,10);
+        Piece("Reach",sleeve.Bake());
+        wounds=new MeshInstance3D[5];
+        V up=-Palm;
+        for(int i=0;i<5;i++)
+        {
+            V a=i==4?P(71,22,36):closed[i,0];
+            float r=Girth(i);
+            float splay=i switch {0=>.16f,1=>.04f,2=>-.07f,3=>-.2f,_=>.95f};
+            V flat=(Fwd*Cos(splay)+Thumbward*Sin(splay)).Normalized();
+            flatWay[i]=flat;
+            float l0=closed[i,0].DistanceTo(closed[i,1])*Stretch, l1=closed[i,1].DistanceTo(closed[i,2])*Stretch;
+            float height=DeskPlane-Palm.Dot(a);
+            float tilt=Asin(Mathf.Clamp((height-r)/(l0+l1),0,.8f));
+            for(int j=0;j<3;j++)
+            {
+                V axis=j<2?(flat*Cos(tilt)+Palm*Sin(tilt)).Normalized():flat;
+                V x=axis.Cross(up).Normalized();
+                joints[i,j].Transform=new Transform3D(new Basis(x,axis*Stretch,x.Cross(axis)),a);
+                a+=axis*closed[i,j].DistanceTo(closed[i,j+1])*Stretch;
+            }
+            var cap=new Part();
+            Ball(cap,V.Zero,r*1040,r*1040,r*1040,0x7a0f0c);
+            wounds[i]=Piece($"Wound{i}",cap.Bake());
+            wounds[i].Position=joints[i,1].Position;
+            wounds[i].Scale=new V(1,1,1)*.92f;
+            wounds[i].Visible=false;
+        }
+        var blood=new Part();
+        Ball(blood,V.Zero,1000,1000,1000,0x8c0d0b);
+        var drop=blood.Bake();
+        pool=Piece("Pool",drop);
+        pool.Visible=false;
+        for(int n=0;n<drops.Length;n++){drops[n]=Piece($"Drop{n}",drop);drops[n].Visible=false;}
+    }
+    public V CutPoint(int k)=>joints[CutOrder[System.Math.Clamp(k,0,4)],1].Position;
+    // The taken finger leaves the hand: a hop, a skid and a spin on the wood.
+    public void Sever(int k,float s)
+    {
+        int i=CutOrder[System.Math.Clamp(k,0,4)];
+        V up=-Palm, flat=flatWay[i];
+        float r=Girth(i);
+        if(cutPart==null || cutFinger!=i)
+        {
+            cutPart?.QueueFree();
+            AddChild(cutPart=new Node3D{Name="Forfeit"});
+            cutFinger=i;
+            V x=flat.Cross(up).Normalized();
+            var lie=new Basis(x,flat*Stretch,x.Cross(flat));
+            float l1=closed[i,1].DistanceTo(closed[i,2])*Stretch;
+            for(int j=1;j<3;j++)
+                cutPart.AddChild(new MeshInstance3D{Mesh=joints[i,j].Mesh,MaterialOverride=finish,
+                    CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,
+                    Transform=new Transform3D(lie,j==1?V.Zero:flat*l1)});
+            cutPart.AddChild(new MeshInstance3D{Mesh=wounds[i].Mesh,MaterialOverride=finish,
+                CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+        }
+        bool on=s>=0;
+        cutPart.Visible=pool.Visible=on;
+        foreach(var d in drops)d.Visible=on;
+        if(!on)return;
+        V pivot=joints[i,1].Position;
+        float height=DeskPlane-Palm.Dot(pivot);
+        float go=1-Exp(-5*s), settle=Min(1,s*5);
+        float hop=.035f*Sin(PI*Min(1,s/.3f));
+        V pos=pivot+flat*(.11f*go)-Thumbward*(.035f*go)+Palm*((height-r)*settle)+up*hop;
+        cutPart.Transform=new Transform3D(new Basis(up,2.3f*go),pos);
+        // Blood wells under the stump and spatters ahead of it.
+        V Floor(V p)=>p+Palm*(DeskPlane-Palm.Dot(p))+up*.0012f;
+        float grow=1-Exp(-2.2f*s);
+        pool.Transform=new Transform3D(new Basis(Fwd*(.006f+.06f*grow),up*.0012f,-Thumbward*(.005f+.042f*grow)),Floor(pivot+flat*.012f));
+        for(int n=0;n<drops.Length;n++)
+        {
+            float rise=.5f+.13f*(n%3), fall=6;
+            float land=(rise+Sqrt(rise*rise+2*fall*height))/fall;
+            float u=Min(s,land);
+            V p=pivot+(flat*(.22f+.07f*(n%4))+Thumbward*((n-3)*.07f))*u+up*(rise*u-.5f*fall*u*u);
+            bool wet=s>=land;
+            float size=.005f+.0015f*(n%3);
+            drops[n].Transform=wet
+                ? new Transform3D(new Basis(Fwd*size*2.4f,up*.001f,-Thumbward*size*1.8f),Floor(p))
+                : new Transform3D(Basis.Identity.Scaled(V.One*size),p);
         }
     }
     void Fingers()

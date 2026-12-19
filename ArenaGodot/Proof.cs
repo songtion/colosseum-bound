@@ -308,6 +308,33 @@ public partial class Game
         }
         Verify(clock<30,"vendor step "+step);
     }
+    // The advance: the hand on the desk, the cleaver, the finger on the wood.
+    int cutShot;
+    void CheckCut()
+    {
+        if(step==-1)
+        {
+            title=false;BeginNew();
+            int n=int.TryParse(System.Environment.GetEnvironmentVariable("CUT_FINGERS"),out int v)?v:1;
+            for(int i=0;i<n;i++)run.ForceRush();
+            loanRun=null;OfferLoan();
+            Verify(loanNote && run.Rushed,"the advance opens in the cellar");
+            step=0;clock=0;return;
+        }
+        float[] at={.95f,1.75f,2.06f,2.2f,2.5f,3.1f};
+        if(cutShot==0 && cutTime>=.99f && clock>3){SnapshotView("60-cut-hand");cutShot=1;if(loanLine==0){lineTime=1000;NextLoanLine();}return;}
+        if(cutShot>=1 && cutShot<at.Length && cutTime>=at[cutShot]){SnapshotView("6"+cutShot+"-cut");cutShot++;return;}
+        if(cutShot==at.Length && loanLine==2 && LineDone)
+        {
+            SnapshotView("66-cut-terms");
+            Verify(loanPaid,"paid after the cut");
+            Tap(new(800,450));
+            Verify(!loanNote && arena.Visible,"back to the arena");
+            GD.Print("CUT OK");
+            Forget();GetTree().Quit();return;
+        }
+        Verify(clock<40,"cut step "+cutShot);
+    }
     void CheckLoan()
     {
         switch(step)
@@ -545,6 +572,7 @@ public partial class Game
         if(checkMode is "settle" or "settledead"){CheckSettle();return;}
         if(checkMode=="items"){CheckItems();return;}
         if(checkMode=="loan"){CheckLoan();return;}
+        if(checkMode=="cut"){CheckCut();return;}
         if(checkMode=="vendor"){CheckVendor();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)

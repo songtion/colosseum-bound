@@ -52,7 +52,7 @@ public partial class Game : Node2D
 	}
 	void Reset()
 	{
-		run=IsCheck ? (checkMode=="loan" ? new Run(347) : ProofRun(347)) : new Run(random.Next());
+		run=IsCheck ? (checkMode is "loan" or "cut" ? new Run(347) : ProofRun(347)) : new Run(random.Next());
 		BindRun();
 	}
 	void BindRun()
