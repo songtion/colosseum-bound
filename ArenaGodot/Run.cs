@@ -327,7 +327,13 @@ public sealed partial class Run
     public int OddsQuarters(Fighter f) => (int)Math.Min(4000,(long)BaseOdds(f)*(Rigged?3:2)/2*(Doubled?2:1)*(Sworn(Oath.LongShot)?3:2)/2*(Leashed?3:1));
     public static string FormatOdds(int quarters) =>
         "×"+(quarters/4)+(quarters%4==0?"":quarters%4==2?".5":quarters%4==1?".25":".75");
-    public int SurvivalReturn(Fighter f) => (int)Math.Min(int.MaxValue,(long)TotalStake*OddsQuarters(f)/4);
+    // The odds come last: the stake and everything the cards piled on the table
+    // are multiplied together when the pick walks out alive.
+    public int SurvivalReturn(Fighter f) => f==Pick && Phase is Phase.Result or Phase.Shop && Survival>0 ? Survival
+        : (int)Math.Min(int.MaxValue,((long)TotalStake+(f==Pick && Phase==Phase.Fight?Pot:0))*OddsQuarters(f)/4);
+    // The pot that went into today's survival payout, read back from it.
+    public int BankedPot => Pick is {Alive:true} p && Survival>0 && Phase is Phase.Result or Phase.Shop
+        ? Math.Max(0,(int)(((long)Survival*4+OddsQuarters(p)-1)/OddsQuarters(p))-TotalStake) : 0;
 
     public void Bet(Fighter f)
     {
@@ -372,14 +378,15 @@ public sealed partial class Run
         var pick=Pick;
         if(pick!=null && pick.Alive)
         {
-            Pay(pick,"생존",TotalStake,0,quarters:OddsQuarters(pick));
+            // Cards, titles and the pot multiplier fill the table first; then the
+            // stake and the whole table are paid at the odds in one line.
             SurvivalCards(pick);
             Scoreboard(pick);
             int banked=Pot;
             Pot=0;
-            Gold+=banked;
-            Actions+=banked;
-            if(banked>0) OnBank?.Invoke(banked);
+            int before=Survival;
+            Pay(pick,"생존",(int)Math.Min(int.MaxValue/2,(long)TotalStake+banked),0,quarters:OddsQuarters(pick),pot:banked);
+            if(Survival>before) OnBank?.Invoke(Survival-before);
             GainTickets(Has(Perk.Patron)?3:SurviveTickets,"지목 선수 생존");
         }
         AfterMatch(pick);

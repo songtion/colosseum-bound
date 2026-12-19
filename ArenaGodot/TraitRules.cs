@@ -467,9 +467,9 @@ public sealed partial class Run
     }
 
     // Every card payment of the match is multiplied by the betting tier.
-    // Survival returns stake × odds. Refunds are flat.
+    // Survival returns (stake + pot) × odds. Refunds are flat.
     void Pay(Fighter who,string key,int basis,int mask,string label=null,Fighter opponent=null,
-        string terms=null,int quarters=0,int combo=1,string comboName=null,bool premult=false,bool frenzied=false)
+        string terms=null,int quarters=0,int combo=1,string comboName=null,bool premult=false,bool frenzied=false,int pot=0)
     {
         bool survival=key=="생존";
         bool extra=key is "유언장" or "보험 증서" or "살생부" or "예치 이자" or "대이변" or "부고" or "유품 상자" or "퍼스트킬 내기";
@@ -481,7 +481,7 @@ public sealed partial class Run
         else if(survival)
         {
             gold=gold*quarters/4;
-            expression=$"생존   판돈 {basis}G {FormatOdds(quarters)}";
+            expression=pot>0?$"생존   (판돈 {basis-pot}G + 판 위 {pot}G) {FormatOdds(quarters)}":$"생존   판돈 {basis}G {FormatOdds(quarters)}";
         }
         else expression=(label??key)+"   "+(terms??basis+"G");
         if(!extra && !survival)

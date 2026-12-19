@@ -14,7 +14,7 @@ static class Sim
         var owned=new int[Run.Traits.Length];
         var keys=new Dictionary<string,long>();
         var hazards=new Dictionary<string,int>();
-        long potSum=0, matches=0, survived=0, goalSum=0; int roundTrips=0, dooms=0, maxPay=0;
+        long potSum=0, incomeSum=0, endGold=0, matches=0, survived=0, goalSum=0; int roundTrips=0, dooms=0, maxPay=0;
         var rarity=new int[3];
         for(int seed=1;seed<=runs;seed++)
         {
@@ -69,7 +69,7 @@ static class Sim
                         }
                     }
                     if(run.Phase==Phase.Fight) throw new Exception("match did not end, seed "+seed);
-                    if(run.Pick.Alive){ survived++; potSum+=run.Actions; }
+                    if(run.Pick.Alive){ survived++; potSum+=run.Actions; incomeSum+=run.Actions+run.Survival; }
                 }
                 else if(run.Phase==Phase.Result) run.OpenShop();
                 else if(run.Phase==Phase.Shop)
@@ -97,9 +97,10 @@ static class Sim
                 }
             }
             if(run.Phase==Phase.Won) cleared[4]++;
+            endGold+=run.Gold;
         }
         Console.WriteLine($"runs {runs}  reached pact2 {cleared[1]} pact3 {cleared[2]} pact4 {cleared[3]} won {cleared[4]}");
-        Console.WriteLine($"matches {matches} survived {survived} avg goal {goalSum/(double)matches:0.00} avg card income when alive {potSum/(double)Math.Max(1,survived):0} max single payment {maxPay} dooms {dooms} round trips {roundTrips}");
+        Console.WriteLine($"matches {matches} survived {survived} avg goal {goalSum/(double)matches:0.00} avg card income when alive {potSum/(double)Math.Max(1,survived):0} avg match income when alive {incomeSum/(double)Math.Max(1,survived):0} avg gold at end {endGold/(double)runs:0} max single payment {maxPay} dooms {dooms} round trips {roundTrips}");
         Console.WriteLine("shelf rarity common/fine/rare: "+string.Join("/",rarity));
         Console.WriteLine("hazards: "+string.Join(", ",hazards.Select(k=>k.Key+" "+k.Value)));
         Console.WriteLine("payments: "+string.Join(", ",keys.OrderByDescending(k=>k.Value).Select(k=>k.Key+" "+k.Value)));

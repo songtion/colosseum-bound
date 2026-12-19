@@ -158,19 +158,7 @@ public partial class Game
                 tx+=w+5;
             }
         }
-        pen.DrawLine(new(270,356),new(1330,356),Bronze,2);
-        // Interest on the gold held back is paid whatever happens to the pick.
-        int interest=Math.Min(run.Actions,run.SavingsQuote), rest=run.Actions-interest;
-        Text(alive?$"판 위의 돈  +{rest}G":"판 위의 돈  0G"+(run.Forfeit>0?$"  ({run.Forfeit}G 몰수)":""),520,380,19,alive?Cyan:Red,0,300);
-        if(interest>0)Text($"예치 이자  +{interest}G",520,404,16,Cyan,0,300);
-        if(!alive && rest>0)Text($"죽어도 건진 돈  +{rest}G",520,interest>0?426:404,16,Cyan,0,300);
-        if(alive)
-        {
-            Text($"생존  판돈 {run.TotalStake}G {Run.FormatOdds(run.OddsQuarters(pick))} = {run.Survival}G",1010,380,20,White,0,420);
-            if(run.BoardTitles>0)Text($"칭호 {run.BoardTitles}개  ·  기록 카드는 여기서 터진다",1010,404,15,Soft,0,420);
-        }
-        else Text($"{pick?.Name} 탈락  ·  판돈 {run.TotalStake}G 몰수",1010,380,20,Red,0,420);
-        Text("+"+(run.Actions+run.Survival)+"G",800,424,36,Yellow);
+        DrawSettle(pick,alive);
         Button(ResultBtn,"사채업자에게  ▶",Red,23);
         if(tip!=null)
         {

@@ -32,6 +32,7 @@ public partial class Game
     void SnapshotView(string name)
     {
         string path=System.IO.Path.Combine(proof,name+".png");
+        RenderingServer.ForceDraw(false);
         using var image=GetViewport().GetTexture().GetImage();
         var err=image.SavePng(path);
         GD.Print(name+" "+err+" "+(title?"Title":phase+" "+run.Gold+"G"));
@@ -399,6 +400,40 @@ public partial class Game
         Verify(clock<90,"extras step "+step);
     }
     // The expansion on screen: stand-in cards, the goad button, drops, the board and the shelf.
+    // The staged count on the result sheet, caught at a few moments.
+    void CheckSettle()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                run=Run.Restore(new Run(347).Capture() with
+                    {Gold=300,Tickets=30,Cards=new[]{23,33,50,57,3},CardLevels=new[]{1,1,2,1,1},Brands=null});
+                BindRun();
+                var order=match.Fighters.OrderByDescending(f=>f.Power);
+                run.Bet(checkMode=="settledead"?order.Last():order.First());
+                run.SetStake(120);
+                mouse=Vector2.Zero;loanNote=false;
+                step=0;clock=0;break;
+            case 0 when clock>.5f:
+                speed=1;Primary();
+                Verify(phase==Phase.Fight,"match started");
+                step++;clock=0;break;
+            case 1 when match.Time>6:
+                SnapshotView("79-settle-fight");step=10;break;
+            case 10 when phase==Phase.Result && SettleT>.45f+LineGap*Math.Min(2,PotLines.Count)+.1f:
+                SnapshotView("80-settle-lines");step=2;break;
+            case 2 when phase==Phase.Result && SettleT>SumAt+.5f:
+                SnapshotView("81-settle-sum");step++;break;
+            case 3 when phase==Phase.Result && SettleT>StampAt+.08f:
+                SnapshotView("82-settle-stamp");step++;break;
+            case 4 when phase==Phase.Result && SettleT>SettleEnd+.3f:
+                SnapshotView("83-settle-done");
+                Verify(run.Pick.Alive ? run.Survival==(run.TotalStake+run.BankedPot)*run.OddsQuarters(run.Pick)/4 : run.Survival==0,"stake and pot paid at the odds");
+                GD.Print("SETTLE OK alive="+run.Pick.Alive+" lines="+PotLines.Count+" banked="+run.BankedPot+" survival="+run.Survival);
+                GetTree().Quit();step++;break;
+        }
+    }
     // Several white notes and red clauses at once: the seal row, its tip, and the fight.
     void CheckSeals()
     {
@@ -484,6 +519,7 @@ public partial class Game
         if(checkMode=="extras"){CheckExtras();return;}
         if(checkMode=="expansion"){CheckExpansion();return;}
         if(checkMode=="seals"){CheckSeals();return;}
+        if(checkMode is "settle" or "settledead"){CheckSettle();return;}
         if(checkMode=="loan"){CheckLoan();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)

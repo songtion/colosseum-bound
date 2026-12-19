@@ -84,6 +84,8 @@ public partial class Game
     {
         // The balance waits until the lender has pushed the money across.
         if(loanNote && !loanPaid)return;
+        // The payout lands with the odds stamp on the result sheet.
+        if(Settling && run.Pick is {Alive:true} && SettleT<StampAt+.1f)return;
         int delta=run.Gold-cashTarget;
         if(delta!=0)
         {

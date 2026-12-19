@@ -316,7 +316,8 @@ public partial class Game
         else
         {
             Text(run.Pot+"G",1386,700-kick*8,38+(int)(14*kick),stakePulse>0?White:Yellow,0,310);
-            Text("판 위의 돈 · 살아남아야 받는다"+(run.Actions>0?"   확정 +"+run.Actions+"G":""),1386,729,14,run.Actions>0?Cyan:Soft,0,350);
+            string odds=pick!=null?Run.FormatOdds(run.OddsQuarters(pick)):"배당";
+            Text($"판 위의 돈 · 살면 판돈과 함께 {odds}"+(run.Actions>0?"   확정 +"+run.Actions+"G":""),1386,729,14,run.Actions>0?Cyan:Soft,0,350);
         }
     }
     void ForfeitFx(int gold)
@@ -328,7 +329,6 @@ public partial class Game
     void BankFx(int gold)
     {
         potFlash=1;
-        Say($"생존!  판 위의 돈 {gold}G를 받았다");
     }
     void DebtFx(string why,int gold)=>Say($"{why}  ·  빚 +{gold}G");
 

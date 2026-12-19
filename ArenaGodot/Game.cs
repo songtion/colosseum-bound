@@ -84,7 +84,7 @@ public partial class Game : Node2D
 		arena.Visible=true;
 		recent=null;
 		effects.Clear(); coins.Clear();
-		ResetCards(); stakePulse=0;
+		ResetCards(); stakePulse=0; ClearSettle();
 		comboTime=resultTime=startTime=messageTime=feedTime=0;
 		foreach(var f in match.Fighters) actors[f.Kind].Reset(f);
 		BeginEntry();
@@ -95,6 +95,8 @@ public partial class Game : Node2D
 	void Say(string s) {message=s; messageTime=2;}
 	void Receive(Run.Payment p)
 	{
+		// The closing count is staged on the result sheet instead.
+		if(phase==Phase.Result){settle.Add(p);return;}
 		// Keep a major payout readable even when a regular hit follows immediately.
 		if(comboTime<=.7f || recent==null || recent.Mask==0 || p.Mask!=0 || p.Key=="생존")
 		{
@@ -184,7 +186,7 @@ public partial class Game : Node2D
 		{
 			switch(k.Keycode)
 			{
-				case Key.Space: case Key.Enter: if(phase is Phase.Betting or Phase.Fight or Phase.Result)Primary();break;
+				case Key.Space: case Key.Enter: if(Settling && resultTime>.6f)SkipSettle(); else if(phase is Phase.Betting or Phase.Fight or Phase.Result)Primary();break;
 				case Key.Up: case Key.Down: if(phase==Phase.Betting && !help) StakeWheel(k.Keycode==Key.Up?1:-1);break;
 				case Key.Key1: case Key.Key2: case Key.Key3: case Key.Key4: case Key.Key5: case Key.Key6:
 					if(!help) Supply((int)k.Keycode-(int)Key.Key1);break;
@@ -208,7 +210,7 @@ public partial class Game : Node2D
 		if(arena.Visible && MenuButton.HasPoint(mouse)){EnterPause();return;}
 		if(phase is Phase.Lost or Phase.Won) {if((phase==Phase.Lost?DeathMenu:EndBtn).HasPoint(mouse)) Primary();return;}
 		if(phase==Phase.Shop){HallClick();return;}
-		if(phase==Phase.Result) {if(ResultBtn.HasPoint(mouse) || MainBtn.HasPoint(mouse))Primary(); return;}
+		if(phase==Phase.Result) {if(ResultBtn.HasPoint(mouse) || MainBtn.HasPoint(mouse))Primary(); else if(Settling)SkipSettle(); return;}
 		if(MainBtn.HasPoint(mouse)){Primary();return;}
 		if(phase==Phase.Betting)
 		{
@@ -280,7 +282,7 @@ public partial class Game : Node2D
 				}
 				if(phase==Phase.Result){ClearThrows();sound.Play("crowd");}
 			}
-			if(phase==Phase.Result)resultTime+=dt;
+			if(phase==Phase.Result){resultTime+=dt;TickSettle(dt);}
 			if(arena.Visible)
 			{
 				if(phase==Phase.Result)motion=dt*ImpactRate;

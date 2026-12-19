@@ -255,7 +255,9 @@ public partial class Game
     string StakeLine()
     {
         var pick=run.Pick;
-        if(pick==null)return $"최종 {match.Goal}인에 들면 판돈 × 배당";
+        if(pick==null)return $"최종 {match.Goal}인에 들면 (판돈 + 판 위의 돈) × 배당";
+        if(phase==Phase.Result && pick.Alive)
+            return Settling && SettleT<StampAt ? $"{pick.Name} 생존  ·  정산 중" : $"{pick.Name} 생존  ·  (판돈 + 판 위의 돈) {Run.FormatOdds(run.OddsQuarters(pick))} = {run.Survival}G";
         return pick.Alive?$"{pick.Name} 생존 시 {run.SurvivalReturn(pick)}G  ·  카드 수당 ×{run.Tier}"
             :$"{pick.Name} 탈락  ·  판돈 {run.TotalStake}G"+(run.Forfeit>0?$"와 판 위의 돈 {run.Forfeit}G":"")+" 몰수";
     }
@@ -281,7 +283,7 @@ public partial class Game
             Row(0,"빈손이면",$"급전 {Run.RushGold}G · 빚 +{Run.RushCost}G",Yellow);
             Row(1,"카드 ×2","판돈 "+run.TierFloorOf(2)+"G부터",White);
             Row(2,"카드 ×3","판돈 "+run.TierFloorOf(3)+"G부터",White);
-            Row(3,"생존 보상","판돈 × 배당",Cyan);
+            Row(3,"생존 보상","(판돈+판 위의 돈) × 배당",Cyan);
             Row(4,"탈락","판돈 몰수",Red);
             return;
         }
@@ -296,7 +298,7 @@ public partial class Game
         else if(pick.Alive || phase==Phase.Betting)
         {
             Row(3,"배당",Run.FormatOdds(run.OddsQuarters(pick)),White);
-            Row(4,"생존 시","+"+run.SurvivalReturn(pick)+"G",Yellow);
+            Row(4,"생존 시",Settling && SettleT<StampAt?"정산 중":"+"+run.SurvivalReturn(pick)+"G",Yellow);
         }
         else
         {
