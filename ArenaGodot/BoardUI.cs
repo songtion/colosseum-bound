@@ -8,7 +8,6 @@ using NV=System.Numerics.Vector2;
 // sand, the patron's goading, and stand-in plates for cards without art.
 public partial class Game
 {
-    static readonly Rect2 GoadBtn=new(1300,488,272,50);
     static readonly Color[] TagHues={new("d9a441"),new("5fb4c9"),new("c8463c"),new("7d68b8"),new("74af61"),new("e07a3a"),new("cfc7b0")};
 
     // New arena events: announcer lines and marks over the fighters.
@@ -41,9 +40,6 @@ public partial class Game
                 Pop(f,"표적!",Red,27,1.4f,60);
                 if(mine)Call("판이 너무 커졌습니다.  모두가 "+f.Name+"을(를) 노립니다!",Red,2.6f,3);
                 sound.Play("metal",.55f);
-                break;
-            case "부추기기":
-                Pop(f,"부추기기!",Yellow,24,1.2f,60);
                 break;
             case "엄지":
                 Pop(f,amount==1?"황제의 자비":"황제의 엄지 ↓",amount==1?Green:Red,24,1.6f,60);
@@ -107,7 +103,6 @@ public partial class Game
             if(f.Flag>0)mark=(mark==null?"":mark+" ")+"깃발";
             if(f.Doom>0)mark=(mark==null?"":mark+" ")+"엄지↓";
             if(match.MarkedOne==f)mark=(mark==null?"":mark+" ")+"표적";
-            if(f.Goad>0)mark=(mark==null?"":mark+" ")+"부추김";
             if(mark==null)continue;
             var at=Screen(f.Pos,2.35f);
             if(at.Y is <70 or >540)continue;
@@ -118,35 +113,6 @@ public partial class Game
             pen.DrawRect(new(0,68,1600,480),new Color(.78f,.62f,.36f,.16f+.04f*MathF.Sin(now*9)));
             Text("모래폭풍  ·  공격 30% 빗나감",800,140,18,new Color("f0d9a8"),0,500);
         }
-    }
-
-    bool GoadShown=>phase==Phase.Fight && run.Pick is {Alive:true} && (run.GoadsLeft>0 || run.Goading);
-    void DrawGoad()
-    {
-        if(!GoadShown)return;
-        if(run.Goading)
-        {
-            Slab(GoadBtn,new Color("5a1d10"),6);
-            Text("부추기는 중  ·  카드 ×2 · 받는 피해 +30%",GoadBtn.GetCenter().X,GoadBtn.GetCenter().Y,15,Yellow,0,260);
-            return;
-        }
-        Button(GoadBtn,"부추기기 (G)  ·  "+run.GoadsLeft+"회",Red,18,run.CanGoad);
-        if(GoadBtn.HasPoint(mouse))
-        {
-            Box(new(1040,430,532,50),Ink,Bronze,false);
-            Text("10초간 카드 수당 ×2, 대신 내 선수가 받는 피해 +30%",1306,455,16,White,0,512);
-        }
-    }
-    bool GoadClick()
-    {
-        if(!GoadShown || !GoadBtn.HasPoint(mouse))return false;
-        TryGoad();
-        return true;
-    }
-    void TryGoad()
-    {
-        if(run.Goad()){sound.Play("combo",.7f);Call("8번석이 소리칩니다.  "+run.Pick.Name+", 앞으로!",Yellow,2,2);}
-        else if(phase==Phase.Fight)Say(run.Goading?"이미 부추기는 중이다":"부추기기는 이번 경기에 더 못 쓴다");
     }
 
     // The board: every fighter's match on one sheet, the titles, then the money.

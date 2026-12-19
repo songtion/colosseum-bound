@@ -49,7 +49,6 @@ static class Sim
                     while(run.Phase==Phase.Fight && t++<60*400)
                     {
                         run.Step(1/60f);
-                        if(t==300 && run.CanGoad) run.Goad();
                         if(t%240==0)
                         {
                             for(int i=0;i<run.Inventory.Length;i++) if(run.Inventory[i]>0)

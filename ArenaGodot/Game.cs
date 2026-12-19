@@ -185,7 +185,6 @@ public partial class Game : Node2D
 			switch(k.Keycode)
 			{
 				case Key.Space: case Key.Enter: if(phase is Phase.Betting or Phase.Fight or Phase.Result)Primary();break;
-				case Key.G: if(phase==Phase.Fight && !help)TryGoad();break;
 				case Key.Up: case Key.Down: if(phase==Phase.Betting && !help) StakeWheel(k.Keycode==Key.Up?1:-1);break;
 				case Key.Key1: case Key.Key2: case Key.Key3: case Key.Key4: case Key.Key5: case Key.Key6:
 					if(!help) Supply((int)k.Keycode-(int)Key.Key1);break;
@@ -225,7 +224,7 @@ public partial class Game : Node2D
 		}
 		else if(phase==Phase.Fight)
 		{
-			if(TabClick() || GoadClick())return;
+			if(TabClick())return;
 			for(int i=0;i<HotSlots;i++) if(SupplyBtn(i).HasPoint(mouse))
 			{
 				// Grab: the item can be dragged straight from its slot onto the stone.
@@ -317,7 +316,6 @@ public partial class Game : Node2D
 			DrawSeals();
 			if(hover!=null)Inspect(hover);
 			DrawPactHud();
-			DrawGoad();
 			DrawSealTip();
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);

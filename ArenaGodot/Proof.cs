@@ -423,13 +423,10 @@ public partial class Game
                 Verify(phase==Phase.Fight,"match started");
                 step++;clock=0;break;
             case 1 when match.Time>6:
-                TryGoad();
                 match.Give(run.Pick,24);
                 step++;clock=0;break;
             case 2 when clock>1.2f:
-                mouse=GoadBtn.GetCenter();
                 SnapshotView("61-fight");
-                mouse=Vector2.Zero;
                 step++;clock=0;break;
             case 3 when phase==Phase.Result && resultTime>1.2f:
                 SnapshotView("62-board");

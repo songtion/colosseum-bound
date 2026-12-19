@@ -103,7 +103,7 @@ public sealed partial class Run
         if(PocketBonus<MaxPocketBonus) white.Add(new(2,0,"안주머니","술과 도구를 넣는 주머니 +1칸",null,false));
         if(ItemCap<MaxItemSlots) white.Add(new(6,0,"후원품 칸 +1",$"경기에 들고 가는 후원품 {ItemCap}칸 → {ItemCap+1}칸  ·  최대 {MaxItemSlots}칸",null,false));
         for(int i=0;i<PerkNotes.Length;i++)
-            if(!Has(PerkNotes[i].Id)) white.Add(new(7,i,PerkNotes[i].Name,PerkNotes[i].Gain,null,false));
+            if(!Has(PerkNotes[i].Id) && PerkNotes[i].Id!=Perk.Agitator) white.Add(new(7,i,PerkNotes[i].Name,PerkNotes[i].Gain,null,false));
         if(SealCard<0 && Cards.Count>0)
         {
             var paying=Enumerable.Range(0,Cards.Count).Where(i=>Traits[Cards[i]].Gain>0).ToArray();

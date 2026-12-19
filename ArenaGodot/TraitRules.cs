@@ -118,7 +118,6 @@ public sealed partial class Run
             if(why!=null && !why.Contains(name)) why.Add(name);
         }
         if(Frenzy) Add(Has(Perk.Fans)?2:1,"열광");
-        if(now<w.GoadUntil) Add(1,"부추기기");
         if(now<w.DoomUntil) Add(1,"표적");
         if(SignedTo(pick)) Add(.5,"전속 계약");
         if(Sworn(Oath.Bloodbath)) Add(.5,"피바다");

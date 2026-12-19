@@ -22,7 +22,7 @@ public sealed partial class Run
         (Perk.Underdog,"약자 편애","배당 ×4 이상인 선수를 지목하면 이변 수치 +8"),
         (Perk.Tamer,"조련사 친분","돌발 이변이 두 경기에 한 번꼴로 터지고, 맹수 사냥 보상 두 배"),
         (Perk.Fans,"열성 팬","열기 150에서 열광이 터지고, 열광 중 카드 ×3"),
-        (Perk.Agitator,"선동가","부추기기를 한 경기에 두 번 쓴다"),
+        (Perk.Agitator,"선동가","(폐지) 더 이상 나오지 않는다"),
         (Perk.Condolence,"조의금 규약","지목 선수가 죽어도 판 위의 돈 25%를 건진다"),
         (Perk.Keepsake,"유품 상자","판이 탈 때 가장 컸던 카드 발동 한 번의 값은 남는다"),
         (Perk.Tolerance,"주량","술을 하루에 두 병 마신다")
@@ -54,21 +54,8 @@ public sealed partial class Run
         return null;
     }
 
-    // The patron goads the pick: ten seconds of doubled cards, and harder blows taken.
-    public const int GoadTicks=600, DoomTicks=720;
-    public int GoadsLeft => Phase==Phase.Fight && Pick is {Alive:true} p ? (Has(Perk.Agitator)?2:1)-wagers[p.Kind].Goads : 0;
-    public bool Goading => Phase==Phase.Fight && Pick is {} p && Match.CurrentTick<wagers[p.Kind].GoadUntil;
+    public const int DoomTicks=720;
     public bool Doomed => Phase==Phase.Fight && Pick is {} p && Match.CurrentTick<wagers[p.Kind].DoomUntil;
-    public bool CanGoad => GoadsLeft>0 && !Goading && !Match.Done;
-    public bool Goad()
-    {
-        if(!CanGoad) return false;
-        var p=Pick;
-        Match.Give(p,Battle.GoadOrder);
-        wagers[p.Kind].Goads++;
-        wagers[p.Kind].GoadUntil=Match.CurrentTick+GoadTicks;
-        return true;
-    }
     // A pot this large turns the nearest three on the pick, once a match.
     public int DoomLine => Math.Max(Principal/2,120);
     public Action OnDoom;
