@@ -10,11 +10,16 @@ public partial class Game
     Gladiator[] bookBodies;
     Label3D[] bookLabels;
     Battle bookBattle;
+    int[] bookLooks;
     bool InitLookBook()
     {
         var flag=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--lookbook="));
         if(flag==null) return false;
         lookBook=flag[11..];
+        // --lookbook-fem-slaves keeps only enslaved women, shot closer.
+        bool slaves=OS.GetCmdlineUserArgs().Contains("--lookbook-fem-slaves");
+        bookLooks=Enumerable.Range(0,FighterLooks.All.Length).Where(i=>!slaves ||
+            (FighterLooks.All[i].Fem && FighterLooks.All[i].Has(LookMark.Shackles))).ToArray();
         System.IO.Directory.CreateDirectory(lookBook);
         Visible=false;
         foreach(var a in actors) a.Show(false);
@@ -35,10 +40,11 @@ public partial class Game
     {
         for(int i=0;i<6;i++)
         {
-            int look=page*6+i;
-            bool on=look<FighterLooks.All.Length;
+            int slot=page*6+i;
+            bool on=slot<bookLooks.Length;
             bookBodies[i].Visible=bookLabels[i].Visible=on;
             if(!on) continue;
+            int look=bookLooks[slot];
             var d=FighterLooks.All[look];
             int kind=d.Kinds[(page+i)%d.Kinds.Length]-'0';
             var f=bookBattle.Fighters.Find(x=>x.Kind==kind);
@@ -62,7 +68,7 @@ public partial class Game
             image.SavePng(System.IO.Path.Combine(lookBook,$"looks-{bookPage+1}.png"));
         }
         bookPage++;
-        if(bookPage*6>=FighterLooks.All.Length){ GetTree().Quit(); return; }
+        if(bookPage*6>=bookLooks.Length){ GetTree().Quit(); return; }
         ShowBookPage(bookPage);
     }
 }
