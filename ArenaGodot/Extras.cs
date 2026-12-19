@@ -257,7 +257,7 @@ public partial class Game
     void DrawBuildTable()
     {
         Box(new(31,672,344,194),Ink,new Color("69482e"),false);
-        string info="서로 다른 카드가 3초 안에 이어서 터지면 연계";
+        string info="카드가 연속으로 터지면 곱해진다 (3초 끊기면 다시)";
         for(int i=0;i<Run.Combos.Length;i++)
         {
             float y=686+i*20;

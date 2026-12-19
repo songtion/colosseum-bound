@@ -19,7 +19,7 @@ public sealed partial class Run
         CliffTrade=36, Plank=37, Return=38, Gawk=39, Plunge=40, Cocktail=41, Wake=42, Deathbed=43, Culture=44, Trapper=45,
         Narrow=46, Mayhem=47, Monopoly=48, Bottom=49, Billboard=50, Receipt=51, Throne=52, Butcher=53, Supporting=54,
         FreeRide=55, Attendance=56, Medals=57, Obituary=58, Ghostwriter=59,
-        Stump=60, Junker=61, Collateral=62;
+        Stump=60, Junker=61, Collateral=62, Snowball=63, Jackpot=64, Streak=65;
 
     public struct Wager
     {
@@ -82,8 +82,9 @@ public sealed partial class Run
     int Link(ref Wager w,int mask,out string name)
     {
         name=null;
-        if(!ChainLive(w)) w.Fired=0;
+        if(!ChainLive(w)) { w.Fired=0; Memo[Snowball]=0; }
         w.Fired|=mask;
+        Memo[Snowball]=Math.Min(10_000,Memo[Snowball]+1);
         w.LinkTick=Match.CurrentTick;
         int length=Math.Min(MaxLink,Bits(w.Fired));
         w.LinkLen=Math.Max(w.LinkLen,length);
@@ -153,6 +154,12 @@ public sealed partial class Run
             parts.Add(Traits[id].Name+" "+value+"G"+(m>1?$" ×{m:0.##}":""));
         }
         if(total<=0) return;
+        // Growth cards multiply the whole payment, past the match cap.
+        double grow=1;
+        int gs;
+        if((gs=Slot(Snowball))>=0 && ChainLive(w) && Memo[Snowball]>0) { grow*=1+Memo[Snowball]*Boost(gs); used|=1<<gs; why.Add("눈덩이"); }
+        if((gs=Slot(Streak))>=0 && Memo[Streak]>0) { grow*=1+.5*Memo[Streak]*Boost(gs); used|=1<<gs; why.Add("연승 장부"); }
+        if(grow>1) { total=(long)Math.Min(int.MaxValue,Math.Round(total*grow)); parts.Add($"성장 ×{grow:0.##}"); }
         mask|=used;
         int combo=Link(ref w,mask,out string comboNames);
         Pay(pick,key,(int)Math.Min(int.MaxValue,total),mask,label:label,opponent:opponent,
@@ -364,6 +371,11 @@ public sealed partial class Run
         if(earned>0 && pick.Power==Match.Fighters.Min(f=>f.Power))
             Pay(pick,"대이변",(int)Math.Min(int.MaxValue,(long)earned*(ComboLevels[Upheaval]-1)),0,
                 terms:$"카드 수익 {earned}G ×{ComboLevels[Upheaval]}");
+        int js=Slot(Jackpot);
+        earned=w.Earned;
+        if(js>=0 && earned>0 && w.LinkLen>=4)
+            Pay(pick,"대박 정산",(int)Math.Min(int.MaxValue,(long)earned*CardLevels[js]),1<<js,
+                terms:$"카드 수익 {earned}G ×{CardLevels[js]+1}");
         if(pick.Crown) Pay(pick,"왕관",CrownGold,0,terms:$"왕관을 쓰고 생존 {CrownGold}G");
     }
 
@@ -435,6 +447,7 @@ public sealed partial class Run
         ref var w=ref wagers[pick.Kind];
         if(Cards.Contains(Whetstone)) Memo[Whetstone]=Math.Min(99,Memo[Whetstone]+pick.Hits/30);
         if(pick.Alive && Cards.Contains(Attendance)) Memo[Attendance]=Math.Min(4,Memo[Attendance]+1);
+        if(Cards.Contains(Streak)) Memo[Streak]=pick.Alive?Math.Min(99,Memo[Streak]+1):0;
         int s=Slot(Scalper);
         if(s>=0)
         {
@@ -462,7 +475,7 @@ public sealed partial class Run
         string terms=null,int quarters=0,int combo=1,string comboName=null,bool premult=false,bool frenzied=false,int pot=0)
     {
         bool survival=key=="생존";
-        bool extra=key is "유언장" or "보험 증서" or "살생부" or "대이변" or "부고" or "유품 상자" or "퍼스트킬 내기";
+        bool extra=key is "유언장" or "보험 증서" or "살생부" or "대이변" or "대박 정산" or "부고" or "유품 상자" or "퍼스트킬 내기";
         long gold=basis;
         string expression;
         if(key=="살생부") expression=$"살생부   {Favorite.Name} 탈락";

@@ -167,7 +167,14 @@ public sealed partial class Run
         new("고물상","기록","카드 판매",0,18)
             { Badge="판매", Explain="내 카드를 팔 때마다 그 카드 레벨 × 15G를 더 받는다" },
         new("담보 장부","역전","급전",0,22)
-            { Rarity=1, Badge="급전 ×2", Explain="급전을 받을 때 사채업자가 같은 돈을 한 번 더 얹어 준다. 손가락은 그대로 잘린다" }
+            { Rarity=1, Badge="급전 ×2", Explain="급전을 받을 때 사채업자가 같은 돈을 한 번 더 얹어 준다. 손가락은 그대로 잘린다" },
+        // 63: growth cards. Their factors multiply on top of everything else and have no cap.
+        new("눈덩이","연타","성장 배수",0,26)
+            { Rarity=2, Badge="×성장", Explain="연계가 이어지는 동안 카드가 터질 때마다 카드 수당 배수 +1씩 쌓인다. 연계가 끊기면 ×1부터" },
+        new("대박 정산","기록","정산 곱",0,26)
+            { Rarity=2, Badge="정산 ×2", Explain="이번 경기에 4줄 이상 연계가 한 번이라도 터지고 살아남으면 경기 카드 수익 전체 ×2. 레벨마다 +1" },
+        new("연승 장부","역전","연속 생존",0,22)
+            { Rarity=1, Badge="연승 ×", Explain="지목 선수가 살아남은 날이 이어질 때마다 카드 수당 ×+0.5씩 영구히 쌓인다. 지목 선수가 죽으면 ×1부터" }
     };
     // Combat events a card can listen to. Used to name payments in the HUD.
     public static readonly string[] Keys = {"정타","회피","처치","패링","스킬","도움","낙사","상태이상","패시브"};
