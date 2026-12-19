@@ -580,7 +580,7 @@ public partial class Game
                 GD.Print("RESTART OK");GetTree().Quit();break;
             case 5 when resultTime>.95f:
                 Verify(caughtFall && caughtArt && caughtPassive && caughtStatus && caughtUlt,"combat evidence");
-                Verify(run.Actions==0 && run.Survival==run.Stake*run.OddsQuarters(f)/4 && run.Gold==run.Survival && run.Gold>=51,"survival only");
+                Verify(run.Actions==0 && run.Survival==(run.Stake+run.BankedPot)*run.OddsQuarters(f)/4 && run.Gold==run.Survival && run.Gold>=51,"survival only");
                 Capture("05-result"); Tap(ResultBtn.GetCenter());break;
             case 6 when clock>.4f: Capture("08-hall");break;
             case 7:
