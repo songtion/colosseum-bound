@@ -22,8 +22,16 @@ public partial class Game
     static readonly (int Hops,float Roll,float Settle)[] Landing =
     {
         (1,.7f,.55f),(0,0,0),(0,1.4f,.6f),(0,0,0),(0,0,0),(0,0,0),(1,1.1f,.6f),(1,2f,1.1f),(3,2.4f,1.3f),(1,.5f,.4f),
-        (0,.3f,.25f),(0,0,0),(0,0,0),(2,2f,1f),(1,.9f,.6f),(0,0,0),(0,.2f,.2f)
+        (0,.3f,.25f),(0,0,0),(0,0,0),(2,2f,1f),(1,.9f,.6f),(0,0,0),(0,.2f,.2f),
+        // 17 flag sticks upright, 18 crown bounces and rolls, 19 poster flutters down flat,
+        // 20 hook bites in, 21 die tumbles, 22 keys and 24 whistle clink and skid,
+        // 23 lever lands heavy, 25 fan slides flat, 26 bouquet flops
+        (0,0,0),(2,1.5f,.95f),(0,.25f,.45f),(0,0,0),(3,1.9f,1.2f),(2,.9f,.55f),(0,.08f,.12f),(2,.9f,.55f),(0,.7f,.55f),(0,.18f,.25f)
     };
+    static (int Hops,float Roll,float Settle) LandingOf(int item)=>item>=0 && item<Landing.Length?Landing[item]:(0,.3f,.3f);
+    // The ring drawn while aiming and where a good breaks. Goods that find the
+    // nearest fighter wherever they land carry a huge reach; draw a small mark.
+    static float RingOf(int item)=>Run.ItemRadius[item]>=10?.9f:Math.Max(.61f,Run.ItemRadius[item]);
 
     sealed class Shot
     {
@@ -41,7 +49,7 @@ public partial class Game
         void Plan()
         {
             if(settle>=0)return;
-            var shape=Landing[Item];
+            var shape=LandingOf(Item);
             var flat=Pos-new NV(From.X,From.Z);
             float speed=flat.Length()/Math.Max(.1f,Duration);
             dir=flat.LengthSquared()>.0001f?NV.Normalize(flat):new NV(0,-1);
@@ -98,6 +106,16 @@ public partial class Game
             }
             if(t>edge)lift-=.5f*Gravity*(t-edge)*(t-edge);
             return Game.Pos(g,.31f+lift);
+        }
+        public int LastHop;
+        // Which bounce the good is on: 0 in the air, 1.. each touch of the stone.
+        public int HopIndex(float t)
+        {
+            Plan();
+            if(t<Duration)return 0;
+            if(hops<=0 || settle<=0)return 1;
+            float u=(t-Duration)/(settle*.6f);
+            return u>=1?hops+1:1+Math.Min(hops-1,(int)(u*hops));
         }
         public float Turn(float t)=>t<=Duration?0:(Ground(t)-Pos).Length()*2.2f;
         // A single trajectory is shared by the guide, the thrown item and the
@@ -206,7 +224,21 @@ public partial class Game
         float t=s.Time;
         float fly=Math.Min(t/s.Duration,1);
         s.Model.Position=s.Place(t);
-        s.Model.Rotation=new W(-fly*Mathf.Tau-s.Turn(t),fly*3.2f+(s.Off?Math.Max(0,t-s.Duration)*3:0),Mathf.Sin(fly*Mathf.Pi)*.69f);
+        float turn=s.Turn(t)*(s.Item==21?2.6f:1);
+        s.Model.Rotation=new W(-fly*Mathf.Tau-turn,fly*3.2f+(s.Off?Math.Max(0,t-s.Duration)*3:0)+(s.Item==21?turn*.7f:0),Mathf.Sin(fly*Mathf.Pi)*.69f);
+        // The poster and the fan come to rest lying flat; the flag stands in the sand.
+        if(t>s.Duration && s.Item is 19 or 25)
+        {
+            float k=Math.Min(1,(t-s.Duration)/.3f);
+            s.Model.Rotation=s.Model.Rotation.Lerp(new W(-Mathf.Pi/2,s.Model.Rotation.Y,0),k);
+        }
+        else if(t>s.Duration && s.Item==17)s.Model.Rotation=new W(-.18f,3.2f,.12f);
+        int hop=s.HopIndex(t);
+        if(hop!=s.LastHop)
+        {
+            if(hop>0 && s.Item is 18 or 21 or 22 or 24)sound.Play("metal",1.5f+.15f*hop);
+            s.LastHop=hop;
+        }
         s.Model.Scale=W.One*Mathf.Lerp(s.Scale,1,Mathf.SmoothStep(0,.34f,fly));
     }
 
@@ -254,10 +286,11 @@ public partial class Game
     }
     // Expanding rings where traps spring and bursts break.
     readonly List<(NV Pos,float Radius,float Age,Color Hue)> bursts=new();
+    static readonly Color Petal=new("f08cb4");
     void Burst(Shot s)
     {
-        float r=Math.Max(.8f,Run.ItemRadius[s.Item]);
-        bursts.Add((s.Here,r,0,s.Item switch{11=>new Color("9cf04a"),12=>new Color("f0a040"),13=>White,14=>new Color("d060ff"),15=>new Color("e8c890"),16=>new Color("f0d080"),_=>Red}));
+        float r=Math.Max(.8f,RingOf(s.Item));
+        bursts.Add((s.Here,r,0,s.Item switch{11=>new Color("9cf04a"),12=>new Color("f0a040"),13=>White,14=>new Color("d060ff"),15=>new Color("e8c890"),16=>new Color("f0d080"),26=>Petal,_=>Red}));
         sound.Play(s.Item==13?"crowd":"metal",s.Item==13?1.4f:.8f);
     }
     void DrawBursts(float dt)
@@ -270,6 +303,17 @@ public partial class Game
             bursts[i]=b;
             float u=b.Age/.7f, r=b.Radius*(.35f+.65f*MathF.Sqrt(u));
             var hue=new Color(b.Hue,(1-u)*.9f);
+            if(b.Hue==Petal)
+            {
+                // Petals thrown up and drifting down around the bouquet.
+                for(int k=0;k<14;k++)
+                {
+                    float a=k*2.39996f, d=(.3f+.5f*((k*37)%10)/10f)*(.4f+1.4f*u);
+                    var p=Screen(b.Pos+new NV(MathF.Cos(a),MathF.Sin(a))*d,.31f+1.2f*u*(1-u)*4*(.5f+((k*13)%7)/14f));
+                    pen.DrawCircle(p,4*(1-u*.5f),new Color(k%3==0?White:Petal,(1-u)));
+                }
+                continue;
+            }
             for(int k=0;k<32;k++)
             {
                 NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/32),MathF.Sin(n*Mathf.Tau/32))*r;
@@ -308,7 +352,7 @@ public partial class Game
         {
             for(int i=0;i<24;i++)
             {
-                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*Math.Max(.61f,Run.ItemRadius[b.Item]);
+                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*RingOf(b.Item);
                 pen.DrawLine(Screen(Rim(i)),Screen(Rim(i+1)),hue,3);
             }
             if(!b.OnStone)Text("장외",end.X,end.Y-36,17,Red);

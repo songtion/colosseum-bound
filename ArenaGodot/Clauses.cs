@@ -99,8 +99,12 @@ public sealed partial class Run
         if(shift<0) Match.Give(pick,Battle.FewerOrder);
         else if(shift>0) Match.Give(pick,Battle.MoreOrder);
         if(Sworn(Oath.BeastNight)) Match.Give(pick,Battle.StirOrder+(int)Battle.HazardKind.Beast);
-        else if(Match.Incident==null && (Stirred || (Has(Perk.Tamer) &&
-            new Random(unchecked(seed*13+Match.Day*0x45d9f3b)).Next(2)==0))) Match.Give(pick,Battle.StirOrder);
+        // The riot bottle names its incident, so it also fires on the first day,
+        // which otherwise stays calm.
+        else if(Match.Incident==null && Stirred)
+            Match.Give(pick,Battle.StirOrder+1+new Random(unchecked(seed*29+Match.Day*0x2c1b3c6d)).Next(7));
+        else if(Match.Incident==null && Has(Perk.Tamer) &&
+            new Random(unchecked(seed*13+Match.Day*0x45d9f3b)).Next(2)==0) Match.Give(pick,Battle.StirOrder);
         // The cooked ledger and the rolled-over debt grow with every match.
         if(Cards.Contains(Ledger)) Owe((Due*3+99)/100,"장부 조작");
         if(Sworn(Oath.Rebond)) Owe((Due*12+99)/100,"되빚");

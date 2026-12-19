@@ -522,6 +522,7 @@ public partial class Game
         if(checkMode=="expansion"){CheckExpansion();return;}
         if(checkMode=="seals"){CheckSeals();return;}
         if(checkMode is "settle" or "settledead"){CheckSettle();return;}
+        if(checkMode=="items"){CheckItems();return;}
         if(checkMode=="loan"){CheckLoan();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)

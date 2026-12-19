@@ -46,18 +46,21 @@ static class Sim
                 else if(run.Phase==Phase.Fight)
                 {
                     int t=0;
+                    // ALL_ITEMS=1: every match starts with one of each sponsor item.
+                    if(Environment.GetEnvironmentVariable("ALL_ITEMS")=="1")
+                        for(int i=0;i<run.Inventory.Length;i++) run.Inventory[i]=Math.Max(run.Inventory[i],1);
                     while(run.Phase==Phase.Fight && t++<60*400)
                     {
                         run.Step(1/60f);
                         if(t%240==0)
                         {
-                            for(int i=0;i<run.Inventory.Length;i++) if(run.Inventory[i]>0)
+                            for(int k=0;k<run.Inventory.Length;k++){int i=(k+t/240)%run.Inventory.Length; if(run.Inventory[i]>0)
                             {
                                 var live=run.Match.Fighters.Where(f=>f.Alive).ToList();
                                 var target=Run.Hostile(i)?live.FirstOrDefault(f=>f!=run.Pick):run.Pick;
                                 if(target is {Alive:true} && !run.Match.Done){ run.Inventory[i]--; run.Match.Give(target,i); }
                                 break;
-                            }
+                            }}
                         }
                         if(t==500 && seed%5==0)
                         {
