@@ -421,12 +421,14 @@ public partial class Game
                 step++;clock=0;break;
             case 1 when match.Time>6:
                 SnapshotView("79-settle-fight");step=10;break;
-            case 10 when phase==Phase.Result && SettleT>.45f+LineGap*Math.Min(2,PotLines.Count)+.1f:
+            case 10 when phase==Phase.Result && SettleT>LineAt(Math.Max(0,Math.Min(2,PotLines.Count)-1))+.1f:
                 SnapshotView("80-settle-lines");step=2;break;
-            case 2 when phase==Phase.Result && SettleT>SumAt+.5f:
+            case 2 when phase==Phase.Result && SettleT>SumAt+.45f+(StampAt-SumAt-.45f)*.7f:
                 SnapshotView("81-settle-sum");step++;break;
             case 3 when phase==Phase.Result && SettleT>StampAt+.08f:
-                SnapshotView("82-settle-stamp");step++;break;
+                SnapshotView("82-settle-stamp");step=11;break;
+            case 11 when phase==Phase.Result && SettleT>StampAt+.1f+RollTime*.5f:
+                SnapshotView("82b-settle-roll");step=4;break;
             case 4 when phase==Phase.Result && SettleT>SettleEnd+.3f:
                 SnapshotView("83-settle-done");
                 Verify(run.Pick.Alive ? run.Survival==(run.TotalStake+run.BankedPot)*run.OddsQuarters(run.Pick)/4 : run.Survival==0,"stake and pot paid at the odds");

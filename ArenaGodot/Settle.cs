@@ -16,19 +16,27 @@ public partial class Game
     float settleShake;
     int settleFired;
 
-    void ClearSettle(){settle.Clear();settleSkip=false;settleShake=0;settleFired=0;}
+    void ClearSettle(){settle.Clear();settleSkip=false;settleShake=0;settleFired=0;sparks.Clear();settleTick=0;}
 
     // Lines that went onto the table at the end (cards, titles, records, pot multiplier).
     List<Run.Payment> PotLines=>settle.Where(p=>p.Pending).ToList();
     // Paid beside the table: interest, upsets, papers.
     List<Run.Payment> SideLines=>settle.Where(p=>!p.Pending && p.Key!="생존").ToList();
 
-    const float SettleStart=.9f, LineGap=.38f;
+    const float SettleStart=.9f;
     float SettleT=>settleSkip || settle.Count==0 ? 99 : resultTime-SettleStart;
-    float LinesEnd=>.45f+LineGap*PotLines.Count;
-    float SumAt=>LinesEnd+.25f;
-    float StampAt=>SumAt+.7f;
-    float SettleEnd=>StampAt+1.2f;
+    // Each line comes a little sooner than the one before, like a chain catching.
+    static float LineAt(int i){float t=.45f;for(int k=0;k<i;k++)t+=Math.Max(.16f,.42f-.06f*k);return t;}
+    float LinesEnd=>LineAt(PotLines.Count);
+    float SumAt=>LinesEnd+.2f;
+    // Longer odds hold the breath a little longer before the stamp.
+    float OddsHeat=>run.Pick is {} p ? Math.Clamp(MathF.Log2(run.OddsQuarters(p)/4f),0,4)/4 : 0;
+    float StampAt=>SumAt+.75f+.45f*OddsHeat;
+    float RollTime=>Math.Clamp(.45f+.18f*MathF.Log10(Math.Max(10,run.Actions+run.Survival)),.6f,1.4f);
+    float SettleEnd=>StampAt+RollTime+.5f;
+    float settleTick;
+    // Burst sparks thrown off by the stamp.
+    readonly List<(V Dir,float Speed,float Size)> sparks=new();
     bool Settling=>phase==Phase.Result && SettleT<SettleEnd;
     void SkipSettle(){settleSkip=true;settleShake=0;}
 
@@ -44,23 +52,42 @@ public partial class Game
         while(true)
         {
             int k=settleFired;
-            float at=k==0?0:k<=lines.Count?.45f+LineGap*(k-1):k==lines.Count+1?SumAt:k==lines.Count+2?StampAt:float.MaxValue;
+            float at=k==0?0:k<=lines.Count?LineAt(k-1):k==lines.Count+1?SumAt:k==lines.Count+2?StampAt:float.MaxValue;
             if(t<at)break;
             if(k>=1 && k<=lines.Count)
             {
                 var p=lines[k-1];
                 if(p.Mask!=0)TriggerCards(p);
-                sound.Play(p.Mask!=0?"combo":"gold",1+.05f*k);
+                // A semitone higher each time.
+                sound.Play(p.Mask!=0?"combo":"gold",MathF.Pow(2,(k-1)/12f));
+                settleShake=Math.Max(settleShake,.08f+.03f*Math.Min(k,6));
             }
-            else if(k==lines.Count+1 && alive)sound.Play("select",.8f);
+            else if(k==lines.Count+1 && alive){sound.Play("select",.8f);sound.Play("drop",.7f);}
             else if(k==lines.Count+2 && alive)
             {
-                sound.Play("metal",.7f);sound.Play("combo",.85f);
-                settleShake=.3f;
+                sound.Play("metal",.62f-.1f*OddsHeat);sound.Play("combo",.8f);sound.Play("kill",.9f);
+                settleShake=.3f+.25f*OddsHeat;
                 Pour(run.Actions+run.Survival);
+                sparks.Clear();
+                int n=14+(int)(18*OddsHeat);
+                for(int i=0;i<n;i++)
+                {
+                    float a=i*Mathf.Tau/n+random.NextSingle()*.3f;
+                    sparks.Add((new V(MathF.Cos(a),MathF.Sin(a)),160+random.Next(220)*(1+OddsHeat),2+random.Next(4)));
+                }
             }
             settleFired++;
             if(settleFired>lines.Count+2)break;
+        }
+        if(alive && t>StampAt+.1f && t<StampAt+.1f+RollTime)
+        {
+            settleTick-=dt;
+            if(settleTick<=0)
+            {
+                float q=(t-StampAt-.1f)/RollTime;
+                sound.Play("tally",.9f+.7f*q);
+                settleTick=.055f;
+            }
         }
     }
 
@@ -108,19 +135,32 @@ public partial class Game
         int added=lines.Sum(p=>p.Gold);
         int start=settle.Count==0?banked:Math.Max(0,banked-added);
         // The running pot: everything shown so far.
-        int shown=start;
+        double shown=start;
         int visible=0;
-        for(int i=0;i<lines.Count;i++)if(t>=.45f+LineGap*i){shown+=lines[i].Gold;visible++;}
+        float punch=0;
+        for(int i=0;i<lines.Count;i++)
+        {
+            float age=t-LineAt(i);
+            if(age<0)break;
+            shown+=lines[i].Gold*Ease(age/.2f);
+            visible++;
+            punch=Math.Max(punch,1-age/.25f);
+        }
         if(t>=SumAt)shown=banked;
         Text("판 위의 돈",300,374,17,Soft,-1);
-        Text(shown+"G",770,374,24,Cyan,1,200);
+        Text((int)Math.Round(shown)+"G",770,374,(int)(24*(1+.4f*punch)),punch>0?White.Lerp(Cyan,1-punch):Cyan,1,260);
+        if(visible>0 && t<SumAt)
+        {
+            float age=t-LineAt(visible-1);
+            if(age<.6f)Text("+"+lines[visible-1].Gold+"G",690,352-30*Ease(age/.6f),(int)(20+8*(1-age/.6f)),new Color(Yellow,1-age/.6f),1,200);
+        }
         Text($"경기 중 카드  {start}G",300,398,15,Soft,-1,330);
         // The last few lines that arrived, newest at the bottom.
         int from=Math.Max(0,visible-2);
         for(int i=from;i<visible;i++)
         {
             var p=lines[i];
-            float age=t-(.45f+LineGap*i);
+            float age=t-LineAt(i);
             float y=420+(i-from)*20-8*(1-Ease(age/.25f));
             var c=new Color(p.Key=="판 곱"?Yellow:White,Ease(age/.2f));
             string label=p.Key=="판 곱"?"판 곱":p.Key;
@@ -146,13 +186,31 @@ public partial class Game
             Text($"판돈 {run.TotalStake}G",960-gap+o.X,380+o.Y,19,Yellow,1,200);
             Text("+",970+o.X,380+o.Y,19,White);
             Text($"판 위 {banked}G",980+gap+o.X,380+o.Y,19,Cyan,-1,200);
-            if(slide>.6f)Text($"= {sum}G",1060+o.X,408+o.Y,20,new Color(White,(slide-.6f)/.4f),0,300);
+            if(slide>.6f)
+            {
+                float throb=t<StampAt && t>SumAt+.45f?.5f+.5f*MathF.Sin((t-SumAt)*(14+10*OddsHeat)):0;
+                Text($"= {sum}G",1060+o.X,408+o.Y,(int)(20+3*throb),new Color(White.Lerp(Yellow,throb),(slide-.6f)/.4f),0,300);
+            }
+            if(t<StampAt && t>SumAt+.45f)
+            {
+                float w=(t-SumAt-.45f)/Math.Max(.01f,StampAt-SumAt-.45f);
+                var at=new V(1240,394)+new V(MathF.Sin(now*60)*3*w,0);
+                pen.DrawArc(at,34,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*w,32,new Color(Yellow,.7f),3);
+                Text("×?",at.X,at.Y,22,new Color(Soft,.6f+.4f*w),0,140);
+            }
         }
         if(t>=StampAt)
         {
             float s=t-StampAt;
-            float pop=s<.18f?2.6f-1.6f*(s/.18f):1;
+            float pop=s<.18f?2.6f+OddsHeat-(1.6f+OddsHeat)*(s/.18f):1;
             var at=new V(1240,394)+shake;
+            foreach(var sp in sparks)
+            {
+                float life=1-s/.7f;
+                if(life<=0)break;
+                var head=new V(1240,394)+sp.Dir*sp.Speed*Ease(s/.7f);
+                pen.DrawLine(head-sp.Dir*sp.Size*4*life,head,new Color(Yellow.Lerp(White,life),life),sp.Size);
+            }
             pen.DrawCircle(at,34*pop,new Color("5a1d10",Math.Min(1,s*6)));
             pen.DrawArc(at,34*pop,0,Mathf.Tau,32,Yellow,3);
             Text(odds,at.X,at.Y,(int)(26*pop),Yellow,0,140);
@@ -162,11 +220,13 @@ public partial class Game
         int final=run.Actions+run.Survival;
         if(t>=StampAt)
         {
-            float roll=Ease((t-StampAt-.1f)/.7f);
+            float roll=Ease((t-StampAt-.1f)/RollTime);
             int value=(int)(sum+(final-sum)*(double)roll);
-            int size=36+(int)(10*settleShake/.3f);
-            Text("+"+value+"G",1180+shake.X,478+shake.Y,size,Yellow);
-            if(t>StampAt+.8f)
+            bool done=roll>=1;
+            float land=done?Math.Max(0,1-(t-StampAt-.1f-RollTime)/.25f):0;
+            int size=36+(int)(10*settleShake/.3f)+(int)(12*land);
+            Text("+"+value+"G",1180+shake.X,478+shake.Y,size,land>0?White.Lerp(Yellow,1-land):Yellow);
+            if(t>StampAt+.1f+RollTime*.6f)
             {
                 float y=438;
                 if(interest>0){Text($"예치 이자  +{interest}G",300,y+22,15,Cyan,-1,460);y+=20;}
