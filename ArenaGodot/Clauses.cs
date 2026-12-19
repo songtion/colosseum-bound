@@ -21,7 +21,7 @@ public sealed partial class Run
         (Perk.MedalPay,"훈장 정산","내 선수가 칭호를 3개 이상 받으면 판 위의 돈 전체에 ×+0.5"),
         (Perk.Underdog,"약자 편애","배당 ×4 이상인 선수를 지목하면 이변 수치 +8"),
         (Perk.Tamer,"조련사 친분","돌발 이변이 두 경기에 한 번꼴로 터지고, 맹수 사냥 보상 두 배"),
-        (Perk.Fans,"열성 팬","열기 150에서 열광이 터지고, 열광 중 카드 ×3"),
+        (Perk.Fans,"열성 팬","열기 150에서 열광이 터지고, 열광 중 카드 ×2"),
         (Perk.Agitator,"선동가","(폐지) 더 이상 나오지 않는다"),
         (Perk.Condolence,"조의금 규약","지목 선수가 죽어도 판 위의 돈 25%를 건진다"),
         (Perk.Keepsake,"유품 상자","판이 탈 때 가장 컸던 카드 발동 한 번의 값은 남는다"),
@@ -72,13 +72,6 @@ public sealed partial class Run
         }
         if(!p.Alive) return;
         int now=Match.CurrentTick;
-        if(!wagers[p.Kind].Doomed && Pot>DoomLine)
-        {
-            wagers[p.Kind].Doomed=true;
-            wagers[p.Kind].DoomUntil=now+DoomTicks;
-            Match.Give(p,Battle.MarkBig);
-            OnDoom?.Invoke();
-        }
         // Back from the lip within three seconds.
         float r=(p.Pos/Battle.ArenaBounds).LengthSquared();
         int edge=wagers[p.Kind].EdgeTick;

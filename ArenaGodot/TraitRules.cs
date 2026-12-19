@@ -58,8 +58,8 @@ public sealed partial class Run
     // the keg's fuse, the culture's strength, the attendance streak.
     public readonly int[] Memo = new int[Traits.Length];
 
-    // A duplicate is worth more than a second card: Lv2 pays triple, Lv3 five times.
-    public static readonly int[] LevelPay={1,3,5};
+    // A duplicate is worth more than a second card: every level adds two shares.
+    public static readonly int[] LevelPay={1,3,5,7,9,11};
     public static int LevelRate(int level) => LevelPay[Math.Clamp(level,1,MaxCardLevel)-1];
     public int CardValue(int slot)
     {
@@ -98,8 +98,7 @@ public sealed partial class Run
     // How much of the chain window is left, 0 to 1.
     public float ChainLeft => FiredMask==0 ? 0 : 1-(Match.CurrentTick-wagers[Pick.Kind].LinkTick)/(float)ChainWindow;
 
-    // The multipliers of a running match add up and stop at five.
-    public const double MatchCap=5, BoardCap=3, PotCap=3;
+    // The multipliers of a running match add up, with no ceiling.
     public bool Frenzied3 => Has(Perk.Fans);
     double MatchMult(int slot,Fighter pick,string key,ref Wager w,ref int used,List<string> why)
     {
@@ -112,8 +111,7 @@ public sealed partial class Run
             if(by>=0) lit|=1<<by;
             if(why!=null && !why.Contains(name)) why.Add(name);
         }
-        if(Frenzy) Add(Has(Perk.Fans)?2:1,"열광");
-        if(now<w.DoomUntil) Add(1,"표적");
+        if(Frenzy && Has(Perk.Fans)) Add(1,"열성 팬");
         if(SignedTo(pick)) Add(.5,"전속 계약");
         if(Sworn(Oath.Bloodbath)) Add(.5,"피바다");
         if(key=="처치" && Bloody) Add(1,"피의 계약");
@@ -130,7 +128,7 @@ public sealed partial class Run
         if(slot+1<Cards.Count && Cards[slot+1]==Ledger) Add(Boost(slot+1),"장부 조작",slot+1);
         if(SealCard==Cards[slot] && w.SealUses<3) { Add(1,"재발동 인장"); w.SealUses++; }
         used|=lit;
-        return Math.Min(MatchCap,1+extra);
+        return 1+extra;
     }
 
     // Pays every card of the rack that the test accepts, as one payment.
@@ -328,7 +326,7 @@ public sealed partial class Run
         if((s=Slot(Billboard))>=0) extra+=Math.Min(1,.25*pick.Kills*Boost(s));
         if((s=Slot(Attendance))>=0) extra+=Math.Min(1,.25*Memo[Attendance]*Boost(s));
         if(ScribeCup) extra+=1;
-        return Math.Min(BoardCap,1+extra);
+        return 1+extra;
     }
     public double PotMult(Fighter pick,int titles)
     {
@@ -337,7 +335,7 @@ public sealed partial class Run
         if((s=Slot(Plunge))>=0) extra+=.5*wagers[pick.Kind].Falls*Boost(s);
         if((s=Slot(Receipt))>=0) extra+=.04*(Match.Dealt[pick.Kind]/100)*Boost(s);
         if(Has(Perk.MedalPay) && titles>=3) extra+=.5;
-        return Math.Min(PotCap,1+extra);
+        return 1+extra;
     }
 
     void SurvivalCards(Fighter pick)
@@ -494,7 +492,7 @@ public sealed partial class Run
             if(!premult)
             {
                 if(key=="처치" && Bloody) { gold*=2; expression+=" ×2 피의 계약"; }
-                if(Frenzy) { gold*=Has(Perk.Fans)?3:2; expression+=Has(Perk.Fans)?" ×3 열광":" ×2 열광"; frenzied=true; }
+                if(Frenzy && Has(Perk.Fans)) { gold*=2; expression+=" ×2 열성 팬"; frenzied=true; }
             }
         }
         // Card money waits in the pot until the pick is among the survivors.
