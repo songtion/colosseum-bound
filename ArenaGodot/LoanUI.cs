@@ -13,14 +13,14 @@ public partial class Game
     float loanTime, lineTime, paidTime;
     const float TypeRate=34, LineRest=1.5f;
     bool RushNote=>run.Rushed;
-    int LoanAmount=>RushNote?Run.RushGold:run.Loan;
+    int LoanAmount=>RushNote?run.RushGold:run.Loan;
 
     string[] LoanLines()
     {
         bool first=run.Round==0;
         return RushNote?new[]{
             "“벌써 빈손인가.”",
-            $"“{Run.RushGold}G 더 얹어 주지. 장부에는 {Run.RushCost}G로 적는다.”",
+            $"“{run.RushGold}G 더 얹어 주지. 장부에는 {run.RushCost}G로 적는다.”",
             $"“{run.Deadline}일 차까지 {run.Due}G다. 잊지 마라.”"}
         :new[]{
             first?"“빈손이군. 밑천은 내가 빌려주지.”":"“또 왔나. 이번엔 더 크게 빌려주지.”",
@@ -123,7 +123,7 @@ public partial class Game
         curtain=.28f;
         stakePulse=.46f;
         sound.Play("gate");
-        Say(rush?$"급전 {Run.RushGold}G를 받았다. 빚이 {run.Due}G로 늘었다.":$"밑천 {run.Loan}G를 받았다. 살아남을 한 명을 지목해.");
+        Say(rush?$"급전 {run.RushGold}G를 받았다. 빚이 {run.Due}G로 늘었다.":$"밑천 {run.Loan}G를 받았다. 살아남을 한 명을 지목해.");
     }
     void DrawLoan()
     {

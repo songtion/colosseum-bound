@@ -111,8 +111,9 @@ public partial class Game
     {
         if(run.Stake==before)
         {
-            Say(!up?$"최소 판돈은 {run.StakeFloor}G야. 빚의 {Run.FloorOfDebt}%와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
+            Say(!up?$"최소 판돈은 {run.StakeFloor}G야. 5G와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
                 :run.TableBound?$"이 계약 판 한도는 빚의 {Run.TableShares[run.StakeCap]}%, {run.TableCap}G야. 재계약 쪽지로 올려."
+                :run.BaseBound?$"기본 한도는 빚의 {Run.BaseShare}%, {run.BaseLimit}G야. 돈이 불어나면 가진 돈의 {Run.StakeShares[run.StakeCap]}%까지 열려."
                 :$"지금 한도는 가진 돈의 {Run.StakeShares[run.StakeCap]}%, {run.StakeLimit}G야. 재계약 쪽지로 한도를 올려.");
             return;
         }
@@ -218,7 +219,7 @@ public partial class Game
             Box(StakeBox,Dark,stakePulse>0?Yellow:Brass,false);
             Coin(new(StakeBox.Position.X+27,586),13);
             Text($"판돈 {run.TotalStake}G",StakeBox.GetCenter().X+14,578,23,Yellow,0,178);
-            Text($"{run.StakeFloor}~{run.StakeLimit}G"+(run.StakeLimit>=run.Gold?" · 올인 가능":run.TableBound?$" (빚의 {Run.TableShares[run.StakeCap]}%)":$" (잔액 {Run.StakeShares[run.StakeCap]}%)"),StakeBox.GetCenter().X+14,600,14,Soft,0,178);
+            Text($"{run.StakeFloor}~{run.StakeLimit}G"+(run.StakeLimit>=run.Gold?" · 올인 가능":run.TableBound?$" (빚의 {Run.TableShares[run.StakeCap]}%)":run.BaseBound?$" (빚의 {Run.BaseShare}%)":$" (잔액 {Run.StakeShares[run.StakeCap]}%)"),StakeBox.GetCenter().X+14,600,14,Soft,0,178);
             Button(StakePlus,"+"+run.StakeStepNow,Bronze,21,run.Stake<run.StakeLimit);
             Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
             string outcome=pick==null?"걸고 남는 돈 "+(run.Gold-run.Stake)+"G":"생존 시 "+run.SurvivalReturn(pick)+"G";
@@ -280,7 +281,7 @@ public partial class Game
         }
         if(phase==Phase.Shop)
         {
-            Row(0,"빈손이면",$"급전 {Run.RushGold}G · 빚 +{Run.RushCost}G",Yellow);
+            Row(0,"빈손이면",$"급전 {run.RushGold}G · 빚 +{run.RushCost}G",Yellow);
             Row(1,"카드 ×2","판돈 "+run.TierFloorOf(2)+"G부터",White);
             Row(2,"카드 ×3","판돈 "+run.TierFloorOf(3)+"G부터",White);
             Row(3,"생존 보상","(판돈+판 위의 돈) × 배당",Cyan);

@@ -13,7 +13,7 @@ public partial class Game
         var list=new List<Seal>();
         if(run.StakeCap>0)
             list.Add(new(0,new("b0242b"),run.AllIn?"올인 허가":$"판돈 한도 {Run.StakeShares[run.StakeCap]}%",
-                run.AllIn?$"잔액 전부를 걸 수 있다 (빚의 {Run.TableShares[run.StakeCap]}%까지)":$"판돈을 가진 돈의 {Run.StakeShares[run.StakeCap]}%, 빚의 {Run.TableShares[run.StakeCap]}%까지 걸 수 있다",run.StakeCap));
+                run.AllIn?$"잔액 전부를 걸 수 있다 (빚의 {Run.TableShares[run.StakeCap]}%까지)":$"판돈을 가진 돈의 {Run.StakeShares[run.StakeCap]}%(적어도 빚의 {Run.BaseShare}%), 빚의 {Run.TableShares[run.StakeCap]}%까지 걸 수 있다",run.StakeCap));
         if(run.ItemBonus>0)
             list.Add(new(1,new("3d7a3a"),$"후원품 칸 +{run.ItemBonus}",$"경기에 들고 가는 후원품 {Run.BaseItemSlots}칸 → {run.ItemCap}칸",run.ItemBonus));
         if(run.PocketBonus>0)

@@ -9,6 +9,17 @@ static class Sim
     static void Main(string[] args)
     {
         int runs=args.Length>0?int.Parse(args[0]):200;
+        if(Environment.GetEnvironmentVariable("STAKE_TABLE")=="1")
+        {
+            foreach(int round in new[]{0})foreach(int gold in new[]{5,20,22,40,100,300,30,3})
+            {
+                var r=Run.Restore(new Run(1).Capture() with {Gold=gold,Round=round,Due=Run.Debts[round],Stake=Math.Min(gold,5)});
+                r.Bet(r.Match.Fighters[0]); r.SetStake(99999); int hi=r.Stake;
+                int clicks=0; r.SetStake(0); while(r.Stake<hi && clicks<200){r.RaiseStake(r.StakeStepNow);clicks++;}
+                Console.WriteLine($"debt {Run.Debts[round]} gold {gold}: {r.StakeFloor}~{r.StakeLimit}G reached {r.Stake} by + ({clicks} clicks), rush {r.RushGold}G/+{r.RushCost}G");
+            }
+            return;
+        }
         var cleared=new int[5];
         var fired=new int[Run.Traits.Length];
         var owned=new int[Run.Traits.Length];

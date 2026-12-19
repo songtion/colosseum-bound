@@ -129,7 +129,7 @@ public sealed partial class Run
         if(StakeCap<StakeShares.Length-1)
             notes.Add(new(5,StakeCap+1,StakeCap+1==StakeShares.Length-1?"올인 허가":$"판돈 한도 {StakeShares[StakeCap+1]}%",
                 StakeCap+1==StakeShares.Length-1?$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → 전부(올인), 판 한도 빚의 {TableShares[StakeCap]}% → {TableShares[StakeCap+1]}%"
-                    :$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → {StakeShares[StakeCap+1]}%, 판 한도 빚의 {TableShares[StakeCap]}% → {TableShares[StakeCap+1]}%",null,false));
+                    :$"판돈 한도 가진 돈의 {StakeShares[StakeCap]}% → {StakeShares[StakeCap+1]}%, 판 한도 빚의 {TableShares[StakeCap]}% → {TableShares[StakeCap+1]}% (빚의 {BaseShare}% 기본 한도는 그대로)",null,false));
         return notes.ToArray();
     }
     // Places on the desk that can still be taken. A pact carries one red clause.

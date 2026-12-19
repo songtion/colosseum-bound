@@ -222,7 +222,11 @@ public sealed partial class Run
     public static readonly int[] Debts = {105,300,1000,3200};
     public const int MaxCards=5, MaxCardLevel=3, StakeStep=5, MinStake=5, OpeningStake=20;
     // A broke player is handed an emergency advance before the next match.
-    public const int RushGold=20, RushCost=30;
+    // The emergency advance scales with the contract: a tenth of its debt
+    // (20G at least, rounded to 5G), booked at half again as much.
+    public const int RushFloor=20, RushShare=10, BaseShare=25;
+    public int RushGold => Math.Max(RushFloor,(int)Math.Min(int.MaxValue/4,((long)Principal*RushShare+250)/500*5));
+    public int RushCost => Up((long)RushGold*3/2,StakeStep);
 
     public readonly int[] Inventory = new int[Items.Length];
     public readonly List<int> Cards = new();
@@ -270,15 +274,20 @@ public sealed partial class Run
     // The house table also caps a wager against this pact's debt, so a swollen
     // purse cannot stake a fortune on one longshot. Notes raise both together.
     public static readonly int[] TableShares = {150,200,300};
-    public const int FloorOfDebt=5, FloorOfPurse=10;
+    public const int FloorOfPurse=10;
     static int Down(long gold,int step) => (int)Math.Min(int.MaxValue/2,gold/step*step);
     static int Up(long gold,int step) => (int)Math.Min(int.MaxValue/2,(gold+step-1)/step*step);
     public int TableCap => Up((long)Principal*TableShares[StakeCap]/100,StakeStep);
-    // The least a wager may be: a sliver of the debt and a tenth of the purse,
-    // so a rich player cannot sit a match out on pocket change.
-    public int StakeFloor => Math.Min(Gold,Math.Max(MinStake,Math.Max(Up((long)Principal*FloorOfDebt/100,StakeStep),Down((long)Gold*FloorOfPurse/100,StakeStep))));
-    public int StakeLimit => Math.Max(StakeFloor,Math.Min(TableCap,AllIn ? Gold : Down((long)Gold*StakeShares[StakeCap]/100,StakeStep)));
+    // The least a wager may be: 5G or a tenth of the purse, so a rich player
+    // cannot sit a match out on pocket change, and never more than the purse.
+    public int StakeFloor => Math.Min(Gold,Math.Max(MinStake,Down((long)Gold*FloorOfPurse/100,StakeStep)));
+    // A quarter of this contract's debt may always be staked, so a thin purse
+    // can still swing for what it owes instead of creeping by halves.
+    public int BaseLimit => (int)Math.Min(int.MaxValue/2,(long)Principal*BaseShare/100);
+    int PurseLimit => AllIn ? Gold : Down((long)Gold*StakeShares[StakeCap]/100,StakeStep);
+    public int StakeLimit => Math.Max(StakeFloor,Math.Min(Gold,Math.Min(TableCap,Math.Max(PurseLimit,BaseLimit))));
     public bool TableBound => StakeLimit<Gold && StakeLimit==TableCap;
+    public bool BaseBound => StakeLimit<Gold && !TableBound && StakeLimit==BaseLimit && BaseLimit>PurseLimit;
     // Coarser steps for bigger wagers, about twenty clicks from floor to limit.
     public int StakeStepNow => StakeLimit<=100?5:StakeLimit<=300?10:StakeLimit<=800?25:50;
     // Emergency advances taken in this contract, and whether one opened today.
