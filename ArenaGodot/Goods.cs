@@ -40,7 +40,7 @@ public sealed partial class Run
     public bool ScribeCup { get; private set; }
     public bool Stirred { get; private set; }
     public int GoalShift { get; private set; }
-    public int GoodCost(int id) => Has(Perk.Regular) ? (Goods[id].Price*7+9)/10 : Goods[id].Price;
+    public int GoodCost(int id) { int p=StagePrice(Goods[id].Price); return Has(Perk.Regular) ? (p*7+9)/10 : p; }
     // Goods are priced in gold; the shred fee and the rare card in tickets.
     public const int PocketSize=2, ShredFee=1, MinPool=24, RareTickets=4;
     public readonly List<int> Pocket = new();
