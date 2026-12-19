@@ -12,6 +12,7 @@ public sealed partial class Run
     public bool CanCredit => Phase==Phase.Shop && Due>0 && Remaining>0 && CreditDebt==0;
     public bool CanRenew => Phase==Phase.Shop && Due==0 && Round<Debts.Length-1;
     public const int Term=3;
+    public int RepayTickets => RoundTickets*(Term-Math.Max(0,Remaining));
     public int Principal => Debts[Round];
     public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due;
 
@@ -60,6 +61,9 @@ public sealed partial class Run
 
         // Commit only after the player resolves a full rack. Skipped days do
         // not simulate combat, or replenish fighters.
+        // Tickets come only with the repayment: one for each match of the pact, played or not
+        // (CloverPit pays one a round), and four for every day skipped.
+        GainTickets(RepayTickets,"상환");
         GainTickets(EarlyTickets*Math.Max(0,Remaining),"조기 상환");
         if(bonusCard && replace!=-2) Grant(BonusTrait,replace);
         bool unbeaten=Sworn(Oath.Unbeaten) && PactDeaths==0 && PactMatches>=Term;

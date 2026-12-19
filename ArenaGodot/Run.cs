@@ -419,8 +419,6 @@ public sealed partial class Run
             if(Has(Perk.Patron)) GainTickets(3,"단골 진열");
         }
         AfterMatch(pick);
-        // Every match played pays a ticket, won or lost; a skipped day pays EarlyTickets.
-        GainTickets(RoundTickets,"경기 종료");
         PactMatches++;
         SettleDeals(pick);
     }

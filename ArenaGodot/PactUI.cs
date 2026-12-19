@@ -96,8 +96,8 @@ public partial class Game
     string BonusSummary()
     {
         if(FinalPact)return "마지막 빚을 갚으면 석방";
-        if(run.Remaining<1)return "기한 도달  ·  압류품 없음";
-        string cash="티켓 "+Run.EarlyTickets*run.Remaining+"장";
+        string cash="티켓 "+(run.RepayTickets+Run.EarlyTickets*Math.Max(0,run.Remaining))+"장";
+        if(run.Remaining<1)return cash+"  ·  압류품 없음";
         return run.Remaining>=2?cash+"  +  "+Run.Traits[run.BonusTrait].Name+(run.LevelOf(run.BonusTrait)>0?" 레벨 업":""):cash;
     }
     void DrawLedger()
