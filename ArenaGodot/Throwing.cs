@@ -145,6 +145,7 @@ public partial class Game
         CancelAim();
         ResetGaze();
         aim=item;sightLine=new(800,330);
+        hand.SetMissing(run.Fingers);
         hand.ShowItem(aim,0,0,0,cam.Fov);
         sound.Play("select");
     }
@@ -152,14 +153,14 @@ public partial class Game
     void StartCharge()
     {
         if(aim<0 || phase!=Phase.Fight || charging)return;
-        charging=true;charge=0;sightLine=mouse;
+        charging=true;charge=0;sightLine=mouse+DrunkSway;
     }
 
     void UpdateHand(float dt)
     {
         if(aim>=0)
         {
-            if(mouse.Y is >68 and <548)sightLine=mouse;
+            if(mouse.Y is >68 and <548)sightLine=mouse+DrunkSway;
             if(charging)charge=Math.Min(1,charge+dt/ChargeSeconds);
             hand.ShowItem(aim,charge,0,dt,cam.Fov);
         }
@@ -194,12 +195,36 @@ public partial class Game
             Scale=hand.GripTransform.Basis.Scale.X*expand};
     }
     static float MaxReach(float power)=>3+power*26;
+    // After a drink the aim drifts in slow, lazy loops.
+    float Tipsy=>run.Drinks<=0?0:Math.Min(1,run.Drinks*.6f+.2f);
+    V DrunkSway=>Tipsy<=0?V.Zero:new V(MathF.Sin(now*1.6f)+.45f*MathF.Sin(now*3.7f+1),.6f*MathF.Sin(now*2.2f+.5f)+.3f*MathF.Cos(now*4.1f))*26*Tipsy;
+    // With a finger gone the hand cannot judge the far half of the arc.
+    bool HalfSight=>run.Fingers>0 && !run.Numb;
+    void DrawDrunk()
+    {
+        float k=Tipsy;
+        if(k<=0)return;
+        float breathe=.5f+.5f*MathF.Sin(now*1.3f);
+        var tint=new Color(.32f,.08f,.18f);
+        for(int i=0;i<14;i++)
+        {
+            float a=k*(.11f+.05f*breathe)*(1-i/14f)*(1-i/14f);
+            float wob=6*MathF.Sin(now*1.1f+i*.4f)*k;
+            float d=i*9+wob;
+            var c=new Color(tint,a);
+            pen.DrawRect(new Rect2(0,d,1600,9),c);
+            pen.DrawRect(new Rect2(0,900-d-9,1600,9),c);
+            pen.DrawRect(new Rect2(d,0,9,900),c);
+            pen.DrawRect(new Rect2(1600-d-9,0,9,900),c);
+        }
+        pen.DrawRect(new Rect2(0,0,1600,900),new Color(.4f,.2f,.1f,.025f*k*breathe));
+    }
     void ReleaseThrow()
     {
         if(aim<0 || phase!=Phase.Fight || !charging || run.Inventory[aim]<=0)return;
         // Dragged from the item slot and let go over the panel: keep holding it.
         if(mouse.Y is <=68 or >=548){charging=false;charge=0;return;}
-        sightLine=mouse;
+        sightLine=mouse+DrunkSway;
         var shot=PlanThrow();
         SpawnShot(shot);
         run.Inventory[aim]--;
@@ -338,7 +363,9 @@ public partial class Game
         if(aim<0 || !hand.Visible)return;
         var b=PlanThrow();
         Color hue=!b.OnStone?Red:Run.Hostile(b.Item)?new Color("ff7a3a"):Yellow;
-        for(int i=2;i<32;i++)
+        if(HalfSight)hue=Run.Hostile(b.Item)?new Color("ff7a3a"):Yellow;
+        int shown=HalfSight?16:32;
+        for(int i=2;i<shown;i++)
         {
             V point=cam.UnprojectPosition(b.At(b.Duration*i/32));
             if(point.Y>74 && point.Y<544)
@@ -347,6 +374,7 @@ public partial class Game
                 pen.DrawCircle(point,r+1,Ink); pen.DrawCircle(point,r,i%4==0?White:hue);
             }
         }
+        if(HalfSight)return;
         V end=Screen(b.Pos);
         if(end.X>30 && end.X<1570 && end.Y is >89 and <532)
         {
@@ -361,12 +389,13 @@ public partial class Game
     void DrawPower()
     {
         var b=PlanThrow();
-        var hue=b.OnStone?Yellow:Red;
+        bool off=!b.OnStone && !HalfSight;
+        var hue=off?Red:Yellow;
         Text(charging?"놓아서 투척":"좌클릭 유지",591,585,16,White,0,96);
         pen.DrawRect(new(642,573,282,24),Ink);
         pen.DrawRect(new(645,576,276*charge,18),hue);
         for(int i=1;i<10;i++)pen.DrawLine(new(645+i*27.6f,576),new(645+i*27.6f,594),Ink,2);
         Text($"{(int)(charge*100)}%",968,585,21,hue);
-        Text(!b.OnStone && charging?"장외":"우클릭 취소",1095,585,17,!b.OnStone&&charging?Red:Soft);
+        Text(off && charging?"장외":HalfSight?"손가락이 없어 끝이 안 보인다":"우클릭 취소",1095,585,17,off&&charging?Red:Soft,0,240);
     }
 }

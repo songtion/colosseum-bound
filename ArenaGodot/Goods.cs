@@ -25,9 +25,13 @@ public sealed partial class Run
         new("폭탄주",20,"오늘 살아 나가는 선수가 한 명 줄어든다 (최소 1명) · 배당은 그대로"),
         new("화해주",20,"오늘 살아 나가는 선수가 한 명 늘어난다 (최대 4명) · 배당은 그대로"),
         new("소동주",15,"오늘 돌발 이변이 반드시 터진다"),
-        new("기록원의 잔",16,"오늘 점수판 배수 +1")
+        new("기록원의 잔",16,"오늘 점수판 배수 +1"),
+        new("진통주",12,"오늘 잘린 손가락의 아픔을 잊는다 · 투척 포물선이 끝까지 보인다"),
+        new("손가락주",20,"잘린 손가락 1개마다 오늘 모든 카드 ×+0.2 · 손가락이 없으면 그냥 독한 술")
     };
-    public const int Bloodwine_=10, Bomb=11, Truce=12, Riot=13, Cup=14;
+    public const int Bloodwine_=10, Bomb=11, Truce=12, Riot=13, Cup=14, Painkiller=15, FingerJar=16;
+    public bool Numb { get; private set; }
+    public bool FingerWine { get; private set; }
     // Drinks are limited to one a day. Tools are not.
     public static bool Bottle(int id) => id is Scale or Tipoff or Books or Horn or Rabbit or >=Bloodwine_;
     public int Drinks { get; private set; }
@@ -143,6 +147,8 @@ public sealed partial class Run
             case Truce: GoalShift=1; break;
             case Riot: Stirred=true; break;
             case Cup: ScribeCup=true; break;
+            case Painkiller: Numb=true; break;
+            case FingerJar: FingerWine=true; break;
             case Scale: Rigged=true; break;
             case Tipoff: Tip=Foresee(); break;
             case Books: DoubleBooks=true; break;
@@ -187,9 +193,10 @@ public sealed partial class Run
     public bool Sell(int slot)
     {
         if(!CanSell(slot)) return false;
-        int value=SellValue(slot);
+        int value=SellValue(slot), level=CardLevels[slot];
         RemoveCard(slot);
         GainTickets(value,"카드 판매");
+        if(Cards.Contains(Junker)) Gold=(int)Math.Min(int.MaxValue,(long)Gold+15*level);
         Cancel();
         return true;
     }
@@ -209,7 +216,7 @@ public sealed partial class Run
 
     void ClearDay()
     {
-        Rigged=DoubleBooks=Insured=Trumpet=Charm=Bloodwine=ScribeCup=Stirred=false;
+        Rigged=DoubleBooks=Insured=Trumpet=Charm=Bloodwine=ScribeCup=Stirred=Numb=FingerWine=false;
         Drinks=GoalShift=0;
         TwinCard=Tip=-1;
         Shreds=Redials=0;

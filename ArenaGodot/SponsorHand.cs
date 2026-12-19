@@ -135,6 +135,20 @@ public partial class SponsorHand : Node3D
         return p.Bake();
     }
 
+    // Fingers the lender took, pinky first: only the first knuckle is left.
+    int missing=-1;
+    public void SetMissing(int n)
+    {
+        if(n==missing)return;
+        missing=n;
+        int[] order={3,2,1,0,4};
+        for(int k=0;k<5;k++)
+        {
+            bool gone=k<n;
+            int i=order[k];
+            joints[i,1].Visible=joints[i,2].Visible=!gone;
+        }
+    }
     void Fingers()
     {
         for(int i=0;i<4;i++)

@@ -321,6 +321,7 @@ public partial class Game : Node2D
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);
 			if(startTime>.25f) Banner("개  전",Yellow);
+			if(phase is Phase.Betting or Phase.Fight)DrawDrunk();
 		}
 		else
 		{

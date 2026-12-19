@@ -160,7 +160,14 @@ public sealed partial class Run
         new("부고","기록","사망",12,22)
             { Rarity=1, Explain="지목 선수가 죽어도 처치 1번마다 12G를 바로 받는다. 첫 탈락이면 30G 더" },
         new("대필","기록","복제",0,22)
-            { Rarity=1, Badge="한 번 더", Explain="바로 왼쪽 기록 카드가 점수판에서 한 번 더 지급된다. 배수 카드는 못 베낀다" }
+            { Rarity=1, Badge="한 번 더", Explain="바로 왼쪽 기록 카드가 점수판에서 한 번 더 지급된다. 배수 카드는 못 베낀다" },
+        // 60: cards about the lender's collateral and selling cards back.
+        new("잘린 손가락","역전","배수",0,22)
+            { Rarity=1, Badge="손가락", Explain="잘린 손가락 1개마다 모든 카드 ×+0.25" },
+        new("고물상","기록","카드 판매",0,18)
+            { Badge="판매", Explain="내 카드를 팔 때마다 그 카드 레벨 × 15G를 더 받는다" },
+        new("담보 장부","역전","급전",0,22)
+            { Rarity=1, Badge="급전 ×2", Explain="급전을 받을 때 사채업자가 같은 돈을 한 번 더 얹어 준다. 손가락은 그대로 잘린다" }
     };
     // Combat events a card can listen to. Used to name payments in the HUD.
     public static readonly string[] Keys = {"정타","회피","처치","패링","스킬","도움","낙사","상태이상","패시브"};
@@ -292,6 +299,10 @@ public sealed partial class Run
     public int StakeStepNow => StakeLimit<=100?5:StakeLimit<=300?10:StakeLimit<=800?25:50;
     // Emergency advances taken in this contract, and whether one opened today.
     public int Rush { get; private set; }
+    // Fingers cut off by the lender over the whole run. Throws lose the far half of the guide.
+    public const int MaxFingers=9;
+    public int Fingers { get; private set; }
+    public int RushPaid => RushGold*(Cards.Contains(Collateral)?2:1);
     public bool Rushed { get; private set; }
     public int RushDebt => Rush*RushCost;
     public int Due { get; private set; } = Debts[0];
@@ -526,9 +537,11 @@ public sealed partial class Run
         Rushed=Gold<MinStake;
         if(Rushed)
         {
-            Gold+=RushGold;
+            // The lender takes a finger as collateral for every advance.
+            Gold+=RushPaid;
             Due+=RushCost;
             Rush++;
+            Fingers=Math.Min(MaxFingers,Fingers+1);
         }
         // Keep the last wager size as the default, limited to what is left.
         Stake=Limit(Stake);

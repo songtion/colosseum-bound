@@ -67,6 +67,9 @@ public sealed partial class Run
         public int Drinks { get; init; }
         public bool Bloodwine { get; init; }
         public bool ScribeCup { get; init; }
+        public bool Numb { get; init; }
+        public bool FingerWine { get; init; }
+        public int Fingers { get; init; }
         public bool Stirred { get; init; }
         public int GoalShift { get; init; }
         public int OfferTaken { get; init; }
@@ -85,7 +88,7 @@ public sealed partial class Run
             Marked=Marked, Hoard=Hoard, Reserve=Reserve, Pot=Pot, Forfeit=Forfeit, Hype=hype, HypeTick=hypeTick, FrenzyUntil=FrenzyUntil,
             StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
             Memo=(int[])Memo.Clone(), Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
-            SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup,
+            SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup, Numb=Numb, FingerWine=FingerWine, Fingers=Fingers,
             Stirred=Stirred, GoalShift=GoalShift, OfferTaken=OfferTaken, BoardTitles=BoardTitles
         };
 
@@ -159,7 +162,7 @@ public sealed partial class Run
         var battle=Battle.Restore(s.Battle);
         Require(battle.Done==(s.Phase is Phase.Result or Phase.Shop));
         Require(s.Phase!=Phase.Betting || s.Battle.Ticks==0);
-        Require(s.Memo==null || (s.Memo.Length==Traits.Length && s.Memo.All(v=>v is >=0 and <=10_000)));
+        Require(s.Memo==null || (s.Memo.Length<=Traits.Length && s.Memo.All(v=>v is >=0 and <=10_000)));
         Require(s.SealCard>=-1 && s.SealCard<Traits.Length && s.Signed is >=-1 and <8 && s.GoalShift is >=-1 and <=1 &&
             s.Drinks is >=0 and <=2 && s.PactMatches>=0 && s.PactDeaths>=0 && s.OfferTaken is >=0 and <64);
         var run=new Run(s.Battle.Seed,battle)
@@ -172,7 +175,7 @@ public sealed partial class Run
             Hoard=s.Hoard,Reserve=s.Reserve,Pot=s.Pot,Forfeit=s.Forfeit,hype=s.Hype,hypeTick=s.HypeTick,FrenzyUntil=s.FrenzyUntil,
             StakeCap=s.StakeCap,StakeLevel=s.StakeLevel,ItemBonus=s.ItemBonus,Tickets=s.Tickets,
             Perks=(Perk)s.Perks,Oaths=(Oath)s.Oaths,PactMatches=s.PactMatches,PactDeaths=s.PactDeaths,SealCard=s.SealCard,
-            Signed=s.Signed,SignedName=s.SignedName,Drinks=s.Drinks,Bloodwine=s.Bloodwine,ScribeCup=s.ScribeCup,Stirred=s.Stirred,
+            Signed=s.Signed,SignedName=s.SignedName,Drinks=s.Drinks,Bloodwine=s.Bloodwine,ScribeCup=s.ScribeCup,Numb=s.Numb,FingerWine=s.FingerWine,Fingers=Math.Clamp(s.Fingers,0,MaxFingers),Stirred=s.Stirred,
             GoalShift=s.GoalShift,OfferTaken=s.OfferTaken,BoardTitles=s.BoardTitles
         };
         s.Memo?.CopyTo(run.Memo,0);

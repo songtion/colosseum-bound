@@ -18,7 +18,8 @@ public sealed partial class Run
         Kindling=24, Whetstone=25, Encore=26, Whiff=28, Ledger=30, Scalper=31, Spree=33, Keg=34,
         CliffTrade=36, Plank=37, Return=38, Gawk=39, Plunge=40, Cocktail=41, Wake=42, Deathbed=43, Culture=44, Trapper=45,
         Narrow=46, Mayhem=47, Monopoly=48, Bottom=49, Billboard=50, Receipt=51, Throne=52, Butcher=53, Supporting=54,
-        FreeRide=55, Attendance=56, Medals=57, Obituary=58, Ghostwriter=59;
+        FreeRide=55, Attendance=56, Medals=57, Obituary=58, Ghostwriter=59,
+        Stump=60, Junker=61, Collateral=62;
 
     public struct Wager
     {
@@ -117,6 +118,8 @@ public sealed partial class Run
         if(key=="처치" && Bloody) Add(1,"피의 계약");
         if((s=Slot(CliffTrade))>=0 && Edge(pick)) Add(Boost(s),"벼랑 장사",s);
         if((s=Slot(Plank))>=0) Add(.5*Boost(s),"외나무다리",s);
+        if((s=Slot(Stump))>=0 && Fingers>0) Add(.25*Fingers*Boost(s),"잘린 손가락",s);
+        if(FingerWine && Fingers>0) Add(.2*Fingers,"손가락주");
         if((s=Slot(Kindling))>=0) Add(.5*(pick.Hits/10)*Boost(s),"불쏘시개",s);
         if((s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
             Add((Match.BestStreak[pick.Kind]>=3?3:1)*Boost(s),"연쇄 살인",s);
