@@ -315,6 +315,7 @@ public partial class Game
     void Burst(Shot s)
     {
         float r=Math.Max(.8f,RingOf(s.Item));
+        AddItemBlast(s.Here,s.Item,r);
         bursts.Add((s.Here,r,0,s.Item switch{11=>new Color("9cf04a"),12=>new Color("f0a040"),13=>White,14=>new Color("d060ff"),15=>new Color("e8c890"),16=>new Color("f0d080"),26=>Petal,_=>Red}));
         sound.Play(s.Item==13?"crowd":"metal",s.Item==13?1.4f:.8f);
     }

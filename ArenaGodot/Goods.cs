@@ -112,6 +112,8 @@ public sealed partial class Run
             case Bomb or Truce: return GoalShift!=0?"오늘 생존자 수는 이미 바뀌었다":null;
             case Riot: return Stirred?"오늘은 이미 소동을 걸었다":Match.Incident!=null?"오늘은 이미 이변이 잡혀 있다":null;
             case Cup: return ScribeCup?"오늘은 이미 마셨다":null;
+            case Painkiller: return Numb?"오늘은 이미 마셨다":null;
+            case FingerJar: return FingerWine?"오늘은 이미 마셨다":null;
             case Scale: return Rigged?"오늘은 이미 저울을 기울였다":null;
             case Tipoff: return Tip>=0?"오늘 쪽지는 이미 받았다":null;
             case Books: return DoubleBooks?"오늘은 이미 장부를 고쳤다":null;

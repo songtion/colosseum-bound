@@ -107,6 +107,7 @@ public partial class Game
         drawingTrails = false;
         if(phase==Phase.Fight) DrawActiveConditions();
         if(arena.Visible)DrawEnchants(dt);
+        if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);}
         for(int i=combatFx.Count-1;i>=0;i--)
         {
             var e=combatFx[i];
@@ -280,6 +281,8 @@ public partial class Game
                 break;
             case "회복": case "방패": case "화염검": case "후원품": case "함정":
                 Color gift=e.Key is "회복" or "후원품"?RuneFlash:e.Key=="방패"?SteelFlash:HotFlash;
+                if(e.Key is "후원품" or "함정")gift=e.Count switch{3=>AcidFx,4=>new Color("a6e8ff"),5=>new Color("fff06a"),6=>HasteFx,7=>RageFx,8=>SmokeFx,9=>GoldFlash,
+                    10 or 15 or 20=>RopeFx,11=>AcidFx,12=>OilSheen,13=>AshFlash,14=>HexFx,16=>SandFx,17=>BloodFlash,18=>CrownFx,19=>TargetFx,21=>GoldFlash,25=>WindFx,26=>PetalFx,_=>gift};
                 FxRing(live+Sky*(.05f+u*1.49f),.64f,.11f,gift,fade);
                 for(int i=0;i<7;i++)
                 {

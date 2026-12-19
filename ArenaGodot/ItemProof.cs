@@ -91,6 +91,16 @@ public partial class Game
     void ItemCaseStep(int item,int variant)
     {
         string name=Run.Items[item];
+        // ITEM_SHOTS=1: only the plain throw of each item, with a screenshot of its effect.
+        bool shots1=System.Environment.GetEnvironmentVariable("ITEM_SHOTS")=="1";
+        if(shots1 && variant!=0){NextCase($"ITEM {item} skip");return;}
+        if(shots1 && step==2 && !itemSnapped && (itemBlasts.Count>0 && itemBlasts[0].Age>.35f || caseClock>1.9f))
+        {
+            itemSnapped=true;
+            cam.Fov=Mathf.Max(30,cam.Fov);
+            SnapshotView($"item-{item:00}");
+        }
+        if(step!=2)itemSnapped=false;
         switch(step)
         {
             case 0 when caseClock>.2f:
@@ -115,7 +125,7 @@ public partial class Game
                 if(run.Inventory[item]!=0 || shots.Count!=1){NextCase($"ITEM {item} {name} v{variant} FAIL inventory {run.Inventory[item]} shots {shots.Count}");return;}
                 if(!SaveNow()){NextCase($"ITEM {item} {name} v{variant} FAIL save in flight");return;}
                 step++;caseClock=0;break;
-            case 2 when shots.Count==0 || caseClock>8:
+            case 2 when (shots.Count==0 || caseClock>8) && (itemSnapped || !shots1):
             {
                 var s=run.Capture();
                 int after=s.Battle.Pickups?.Length??0;
@@ -130,6 +140,7 @@ public partial class Game
         }
     }
 
+    bool itemSnapped;
     int firstDead=-1;
     int goalBefore, tierBefore, oddsBefore, levelBefore, cardsBefore;
     readonly List<string> hazardsSeen=new();
