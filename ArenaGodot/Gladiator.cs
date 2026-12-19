@@ -254,8 +254,9 @@ public partial class Gladiator : Node3D
             chest.Orb(mid,new(.067f,.076f,.032f),trim,8,4);
             chest.Orb(mid+V.Back*.029f,new(.043f,.051f,.023f),kind==7?0x01c13005u:Black,6,4);
         }
-        chest.Ring(new(0,.519f,0),new(0,.593f,.019f),new(.232f*w,.171f),new(.183f,.151f),cloth,10);
-        chest.Ring(new(0,.58f,0),new(0,.643f,.012f),new(.184f,.154f),new(.153f,.139f),Plated?trim:cloth);
+        uint scarf=ragged?Shade(coat):cloth;
+        chest.Ring(new(0,.519f,0),new(0,.593f,.019f),new(.232f*w,.171f),new(.183f,.151f),scarf,10);
+        chest.Ring(new(0,.58f,0),new(0,.643f,.012f),new(.184f,.154f),new(.153f,.139f),Plated?trim:scarf);
 
         foreach(int s in new[]{-1,1})
         {
@@ -321,12 +322,14 @@ public partial class Gladiator : Node3D
                 float flare=kind==7?.22f:.071f;
                 return new(Sin(angle)*(.26f*w+t*flare),-t*len,Cos(angle)*(.222f+flare*t)+.015f*Sin(i*3f));
             }
-            uint dye=i%3==2 && i%2!=0?Leather:cloth;
+            uint dye=look?.Top==LookTop.Sack?(i%3==1?0x7a6640u:0x8f7a50u):i%3==2 && i%2!=0?Leather:cloth;
             skirt.Quad(Hem(a,0),Hem(b,0),Hem(b,1),Hem(a,1),dye);
             skirt.Tri(Hem(a,1),Hem(b,1),Hem(a+.02f,1.144f),dye);
             if(i==0 || i==strips-1) skirt.Tube(Hem(a,0),Hem(a,1),.013f,.007f,Linen,4);
         }
     }
+
+    static uint Shade(uint c)=>((c>>16&255)*4/5<<16)|((c>>8&255)*4/5<<8)|((c&255)*4/5);
 
     // A torn tunic or a sackcloth shirt: frayed hem, patches and coarse stitches.
     void Rags(MeshPart chest,uint coat,float w)

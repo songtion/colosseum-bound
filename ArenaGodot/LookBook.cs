@@ -24,7 +24,7 @@ public partial class Game
         for(int i=0;i<6;i++)
         {
             arena.AddChild(bookBodies[i]=new Gladiator{Name="Book"+i});
-            arena.AddChild(bookLabels[i]=new Label3D{Font=font,FontSize=48,PixelSize=.0035f,OutlineSize=14,
+            arena.AddChild(bookLabels[i]=new Label3D{Font=font,FontSize=34,PixelSize=.0035f,OutlineSize=14,
                 Billboard=BaseMaterial3D.BillboardModeEnum.Enabled,NoDepthTest=true});
         }
         cam.Position=new(0,1.8f,10.6f);

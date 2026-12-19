@@ -16,7 +16,7 @@ public enum LookTop { Class, Leather, Rags, Sack, Bare, Robe }
 public sealed record LookDef(string Species, string[] Names, string Kinds,
     uint Skin, uint Hair, uint Eye, LookFace Face, LookEars Ears, LookHorns Horns,
     LookHair HairStyle, LookGear Gear, LookTail Tail, LookWings Wings, LookTop Top,
-    float Height, float Bulk, LookMark Marks, uint Cloth = 0)
+    float Height, float Bulk, LookMark Marks, uint Cloth = 0, int Weight = 1)
 {
     public bool Fem => (Marks & LookMark.Fem) != 0;
     public bool Has(LookMark m) => (Marks & m) != 0;
@@ -32,8 +32,13 @@ public static class FighterLooks
     static string[] N(string s) => s.Split(',');
     static LookDef L(string sp, string names, string kinds, uint skin, uint hair, uint eye, LookFace face,
         LookEars ears, LookHorns horns, LookHair style, LookGear gear, LookTail tail, LookWings wings,
-        LookTop top, float h, float b, LookMark m = LookMark.None, uint cloth = 0)
-        => new(sp, N(names), kinds, skin, hair, eye, face, ears, horns, style, gear, tail, wings, top, h, b, m, cloth);
+        LookTop top, float h, float b, LookMark m = LookMark.None, uint cloth = 0, int weight = 1)
+        => new(sp, N(names), kinds, skin, hair, eye, face, ears, horns, style, gear, tail, wings, top, h, b, m, cloth, weight);
+    // Sackcloth slave women: common in the pits, so each is drawn three times as often.
+    static LookDef Slave(string sp, string names, string kinds, uint skin, uint hair, uint eye, LookEars ears,
+        LookHair style, LookTail tail, float h, LookFace face = LookFace.Human, LookHorns horns = LookHorns.None, LookMark extra = 0)
+        => L(sp, names, kinds, skin, hair, eye, face, ears, horns, style, LookGear.None, tail, LookWings.None,
+            LookTop.Sack, h, .86f, F | Sh | extra, 0, 3);
 
     const LookFace Hu = LookFace.Human;
     const LookMark F = LookMark.Fem, Bd = LookMark.Beard, Sh = LookMark.Shackles;
@@ -92,6 +97,18 @@ public static class FighterLooks
         L("버그베어","뭉,부그,호그,덜","036",0x8a6a3a,0x5a3a1a,Amber,LookFace.Goblin,LookEars.Bear,LookHorns.None,LookHair.Wild,LookGear.None,LookTail.None,LookWings.None,LookTop.Leather,1.12f,1.12f),
         L("마녀","모르웬,헤카,일다,그웬","7",0xe0b898,0x3a1a3a,Green,Hu,LookEars.None,LookHorns.None,LookHair.Long,LookGear.Hood,LookTail.None,LookWings.None,LookTop.Robe,.98f,.88f,F,0x2a3a2a),
         L("야만족 여전사","카라,돌라,이르마,베사","1246",0xc8906a,0x2a1a12,Dark,Hu,LookEars.None,LookHorns.None,LookHair.Wild,LookGear.Band,LookTail.None,LookWings.None,LookTop.Leather,1.02f,1,F,0x7a2a1a),
+        Slave("거적 노예","마야,소라,에다,리타","023456",0xd2a07c,0x4a2a1a,Dark,LookEars.None,LookHair.Long,LookTail.None,.97f),
+        Slave("거적 노예","한나,제나,올가,베아","023456",0xe8c0a0,0xc89a5a,Dark,LookEars.None,LookHair.Braid,LookTail.None,.98f),
+        Slave("거적 노예","누르,라일라,자라,아미나","02346",0x9a6a48,0x141010,Dark,LookEars.None,LookHair.Wild,LookTail.None,.96f),
+        Slave("거적 노예","잉그리드,시바,카트야,릴","02345",0xf0d0b8,0xb84a22,Dark,LookEars.None,LookHair.Tail,LookTail.None,.99f),
+        Slave("엘프 거적 노예","미리엘,시엘,에렌,타나","0234",0xe6c9a8,0xe2c07a,Dark,LookEars.Elf,LookHair.Long,LookTail.None,.97f),
+        Slave("다크 엘프 거적 노예","자이나,벨리스,킬레,오르마","0345",0x7d6f8a,0xeae6e0,Red,LookEars.Elf,LookHair.Tail,LookTail.None,.98f),
+        Slave("고양이 수인 거적 노예","나나,모모,치요,하루","0346",0xe0b894,0x2a2228,Gold,LookEars.Cat,LookHair.Short,LookTail.Cat,.94f),
+        Slave("여우 수인 거적 노예","가을,노을,다홍,서리","034",0xe0b894,0xc0602a,Amber,LookEars.Fox,LookHair.Long,LookTail.Fox,.95f),
+        Slave("늑대 수인 거적 노예","잿빛,새벽,눈발,바람","0246",0xc89a78,0x8a8680,Amber,LookEars.Wolf,LookHair.Wild,LookTail.Wolf,.98f),
+        Slave("토끼 수인 거적 노예","솜이,달래,보미,하양","03",0xf0d0b8,0xefe8e0,Dark,LookEars.Rabbit,LookHair.Short,LookTail.Rabbit,.9f),
+        Slave("하프오크 거적 노예","가라,무샤,토르카,우나","0456",0x9aa070,0x1a1410,Dark,LookEars.Small,LookHair.Braid,LookTail.None,1.02f,LookFace.Human,LookHorns.None,LookMark.Tusks),
+        Slave("티플링 거적 노예","릴라,세트,마리스,노바","034",0xa8483e,0x161014,Gold,LookEars.Small,LookHair.Long,LookTail.Demon,.97f,LookFace.Human,LookHorns.Curl),
     };
 
     // A new fighter's look comes from its own stream so that names, stats and
@@ -103,10 +120,10 @@ public static class FighterLooks
         if (r.Next(100) >= Chance) return -1;
         char k = (char)('0' + kind);
         int count = 0;
-        foreach (var d in All) if (d.Kinds.IndexOf(k) >= 0) ++count;
+        foreach (var d in All) if (d.Kinds.IndexOf(k) >= 0) count += d.Weight;
         int pick = r.Next(count);
         for (int i = 0; i < All.Length; ++i)
-            if (All[i].Kinds.IndexOf(k) >= 0 && pick-- == 0) return i;
+            if (All[i].Kinds.IndexOf(k) >= 0 && (pick -= All[i].Weight) < 0) return i;
         return -1;
     }
     public static string NameFor(int seed, int day, int kind, int look, string avoid)
