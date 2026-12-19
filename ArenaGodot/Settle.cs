@@ -153,7 +153,7 @@ public partial class Game
             float age=t-LineAt(visible-1);
             if(age<.6f)Text("+"+lines[visible-1].Gold+"G",690,352-30*Ease(age/.6f),(int)(20+8*(1-age/.6f)),new Color(Yellow,1-age/.6f),1,200);
         }
-        Text($"경기 중 카드  {start}G",300,398,15,Soft,-1,330);
+        Text($"경기 중 번 돈  {start}G",300,398,15,Soft,-1,330);
         // The last few lines that arrived, newest at the bottom.
         int from=Math.Max(0,visible-2);
         for(int i=from;i<visible;i++)

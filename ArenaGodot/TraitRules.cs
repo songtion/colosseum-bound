@@ -243,8 +243,10 @@ public sealed partial class Run
             case "퍼스트킬":
                 if(a==pick)
                 {
-                    int gold=(FirstBloodGold+(Has(Perk.BloodBounty)?15:0))*(Bloodwine?3:1);
-                    Pay(pick,"퍼스트킬",gold,0,opponent:b,terms:$"첫 처치 {gold}G");
+                    // A first kill is worth nothing by itself: the clause or the drink pays for it.
+                    int gold=!Has(Perk.BloodBounty) && !Bloodwine ? 0 :
+                        (FirstBloodGold+(Has(Perk.BloodBounty)?15:0))*(Bloodwine?3:1);
+                    if(gold>0) Pay(pick,"퍼스트킬",gold,0,opponent:b,terms:$"첫 처치 {gold}G");
                     if(Bloodwine) Ignite();
                     if(Sworn(Oath.FirstBlood)) Pay(null,"퍼스트킬 내기",FirstBetGain[Round],0);
                 }

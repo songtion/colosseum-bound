@@ -80,7 +80,7 @@ public partial class Game
             Run.Bundle=>"장물: "+Run.Traits[run.Cards[^1]].Name+" 획득",
             Run.Horn=>"앵콜주  ·  관중 열기가 절반에서 시작",
             Run.Rabbit=>"행운주  ·  오늘 이변 수치 +"+Run.CharmLuck,
-            Run.Bloodwine_=>"선혈주  ·  오늘 퍼스트킬 보상 3배",
+            Run.Bloodwine_=>"선혈주  ·  오늘 퍼스트킬을 따내면 45G",
             Run.Bomb=>"폭탄주  ·  오늘은 한 명 덜 살아 나간다",
             Run.Truce=>"화해주  ·  오늘은 한 명 더 살아 나간다",
             Run.Riot=>"소동주  ·  오늘 돌발 이변이 터진다",

@@ -16,7 +16,7 @@ public sealed partial class Run
         (Perk.FourthTier,"네 번째 구간","(폐지) 더 이상 나오지 않는다"),
         (Perk.Regular,"단골 대접","후원품과 술·도구 값 −30%"),
         (Perk.Patron,"단골 진열","매일 첫 다시 뽑기 무료, 지목 선수가 살면 티켓 3장"),
-        (Perk.BloodBounty,"선혈 현상금","내 선수의 퍼스트킬 보상 두 배, 남이 따내도 5G"),
+        (Perk.BloodBounty,"선혈 현상금","내 선수가 퍼스트킬을 따내면 30G, 남이 따내도 5G"),
         (Perk.Scribe,"전속 기록원","점수판 칭호 하나에 20G"),
         (Perk.MedalPay,"훈장 정산","내 선수가 칭호를 3개 이상 받으면 판 위의 돈 전체에 ×+0.5"),
         (Perk.Underdog,"약자 편애","배당 ×4 이상인 선수를 지목하면 이변 수치 +8"),
