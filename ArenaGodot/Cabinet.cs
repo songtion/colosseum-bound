@@ -18,9 +18,9 @@ public partial class Game
     bool StakeClick()
     {
         int before=run.Stake;
-        if(StakeMinus.HasPoint(mouse))run.RaiseStake(-Run.StakeStep);
-        else if(StakePlus.HasPoint(mouse))run.RaiseStake(Run.StakeStep);
-        else if(StakeAll.HasPoint(mouse))run.SetStake(run.Stake>=run.StakeLimit?Run.MinStake:run.StakeLimit);
+        if(StakeMinus.HasPoint(mouse))run.RaiseStake(-run.StakeStepNow);
+        else if(StakePlus.HasPoint(mouse))run.RaiseStake(run.StakeStepNow);
+        else if(StakeAll.HasPoint(mouse))run.SetStake(run.Stake>=run.StakeLimit?run.StakeFloor:run.StakeLimit);
         else return false;
         StakeSound(before,!StakeMinus.HasPoint(mouse));
         return true;
@@ -111,7 +111,8 @@ public partial class Game
     {
         if(run.Stake==before)
         {
-            Say(!up?$"최소 판돈은 {Run.MinStake}G야.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
+            Say(!up?$"최소 판돈은 {run.StakeFloor}G야. 빚의 {Run.FloorOfDebt}%와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
+                :run.TableBound?$"이 계약 판 한도는 빚의 {Run.TableShares[run.StakeCap]}%, {run.TableCap}G야. 재계약 쪽지로 올려."
                 :$"지금 한도는 가진 돈의 {Run.StakeShares[run.StakeCap]}%, {run.StakeLimit}G야. 재계약 쪽지로 한도를 올려.");
             return;
         }
@@ -121,7 +122,7 @@ public partial class Game
     void StakeWheel(int direction)
     {
         int before=run.Stake;
-        run.RaiseStake(direction*Run.StakeStep);
+        run.RaiseStake(direction*run.StakeStepNow);
         StakeSound(before,direction>0);
     }
     // Sponsor items lie loose in the pouch at the bottom right, on the upper row.
@@ -213,13 +214,13 @@ public partial class Game
                 Text(pick.Name+"  ·  "+pick.Job,74,585,22,Cyan,-1,330);
                 Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),576,585,23,Yellow,1,160);
             }
-            Button(StakeMinus,"−"+Run.StakeStep,Bronze,21,run.Stake>Run.MinStake);
+            Button(StakeMinus,"−"+run.StakeStepNow,Bronze,21,run.Stake>run.StakeFloor);
             Box(StakeBox,Dark,stakePulse>0?Yellow:Brass,false);
             Coin(new(StakeBox.Position.X+27,586),13);
             Text($"판돈 {run.TotalStake}G",StakeBox.GetCenter().X+14,578,23,Yellow,0,178);
-            Text(run.AllIn?"한도 없음 · 올인 가능":$"한도 {run.StakeLimit}G (가진 돈의 {Run.StakeShares[run.StakeCap]}%)",StakeBox.GetCenter().X+14,600,14,Soft,0,178);
-            Button(StakePlus,"+"+Run.StakeStep,Bronze,21,run.Stake<run.StakeLimit);
-            Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.AllIn?"올인":"최대",Red,21,run.StakeLimit>Run.MinStake);
+            Text($"{run.StakeFloor}~{run.StakeLimit}G"+(run.StakeLimit>=run.Gold?" · 올인 가능":run.TableBound?$" (빚의 {Run.TableShares[run.StakeCap]}%)":$" (잔액 {Run.StakeShares[run.StakeCap]}%)"),StakeBox.GetCenter().X+14,600,14,Soft,0,178);
+            Button(StakePlus,"+"+run.StakeStepNow,Bronze,21,run.Stake<run.StakeLimit);
+            Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
             string outcome=pick==null?"걸고 남는 돈 "+(run.Gold-run.Stake)+"G":"생존 시 "+run.SurvivalReturn(pick)+"G";
             Text(outcome,1183,575,21,Yellow,0,205);
             Text("카드 ×"+run.Tier+(run.SavingsQuote>0?"  ·  이자 +"+run.SavingsQuote+"G":"  ·  이자 없음"),1183,601,16,run.Tier>1 || run.SavingsQuote>0?Cyan:Soft,0,205);

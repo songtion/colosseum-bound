@@ -267,7 +267,20 @@ public sealed partial class Run
     // Kept for saves from the share-of-balance rule; no longer used.
     public int StakeLevel { get; private set; }
     public bool AllIn => StakeCap>=StakeShares.Length-1;
-    public int StakeLimit => AllIn ? Gold : Math.Max(Math.Min(MinStake,Gold),(int)((long)Gold*StakeShares[StakeCap]/100/StakeStep*StakeStep));
+    // The house table also caps a wager against this pact's debt, so a swollen
+    // purse cannot stake a fortune on one longshot. Notes raise both together.
+    public static readonly int[] TableShares = {150,200,300};
+    public const int FloorOfDebt=5, FloorOfPurse=10;
+    static int Down(long gold,int step) => (int)Math.Min(int.MaxValue/2,gold/step*step);
+    static int Up(long gold,int step) => (int)Math.Min(int.MaxValue/2,(gold+step-1)/step*step);
+    public int TableCap => Up((long)Principal*TableShares[StakeCap]/100,StakeStep);
+    // The least a wager may be: a sliver of the debt and a tenth of the purse,
+    // so a rich player cannot sit a match out on pocket change.
+    public int StakeFloor => Math.Min(Gold,Math.Max(MinStake,Math.Max(Up((long)Principal*FloorOfDebt/100,StakeStep),Down((long)Gold*FloorOfPurse/100,StakeStep))));
+    public int StakeLimit => Math.Max(StakeFloor,Math.Min(TableCap,AllIn ? Gold : Down((long)Gold*StakeShares[StakeCap]/100,StakeStep)));
+    public bool TableBound => StakeLimit<Gold && StakeLimit==TableCap;
+    // Coarser steps for bigger wagers, about twenty clicks from floor to limit.
+    public int StakeStepNow => StakeLimit<=100?5:StakeLimit<=300?10:StakeLimit<=800?25:50;
     // Emergency advances taken in this contract, and whether one opened today.
     public int Rush { get; private set; }
     public bool Rushed { get; private set; }
@@ -299,7 +312,7 @@ public sealed partial class Run
     public Fighter Pick => Bets.Count>0 ? Bets[0] : null;
     public int Loan => Loans[Round];
     public int TotalStake => Stake;
-    int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),Math.Min(MinStake,Gold));
+    int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),StakeFloor);
     public int Tier => Math.Min(MaxTier,TierAt(TotalStake)+(DoubleBooks?1:0));
     // Odds in quarters by chip value 5..18, about 90% of the fair price measured
     // over 1,500 seeds. Two survivors instead of three make every pick longer.
