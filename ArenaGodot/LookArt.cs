@@ -56,10 +56,12 @@ public static class LookArt
     public static void Head(Part part, LookDef l)
     {
         var h = new Mm(part);
-        uint skin = l.Skin, dark = Shade(skin, .72f), hair = l.Hair, hairDark = Shade(hair, .7f);
+        uint skin = l.Skin | (l.Fem ? 0x04000000u : 0), dark = Shade(skin, .72f), hair = l.Hair, hairDark = Shade(hair, .7f);
         bool fem = l.Fem;
         switch (l.Face)
         {
+            case LookFace.Human when fem: Fair(h, l, skin, hair); break;
+            case LookFace.Orc when fem: Fair(h, l, skin, hair); break;
             case LookFace.Human: Human(h, l, skin, dark, fem); break;
             case LookFace.Goblin: Goblin(h, l, skin, dark); break;
             case LookFace.Orc: Orc(h, l, skin, dark, fem, false); break;
@@ -88,6 +90,53 @@ public static class LookArt
         {
             h.Oval(Coal, P(spread * s, y, z), size * 1.35f, size * .9f, size * .6f, 6);
             h.Oval(eye, P(spread * s, y, z + size * .45f), size * .55f, size * .55f, size * .35f, 5);
+        }
+    }
+
+    static uint Mix(uint a, uint b, float t)
+    {
+        uint C(int sh) => (uint)((a >> sh & 255) * (1 - t) + (b >> sh & 255) * t);
+        return (C(16) << 16) | (C(8) << 8) | C(0);
+    }
+
+    // A soft, youthful face: narrow chin, large clear eyes, small nose and lips.
+    static void Fair(Mm h, LookDef l, uint skin, uint hair)
+    {
+        uint soft = Shade(skin, .9f), brow = hair == 0 ? 0x3a2a22 : Shade(hair, .55f);
+        h.Oval(skin, P(0, 30, -10), 136, 146, 142, 10);
+        // Full cheeks narrowing to a small rounded chin, all facing forward.
+        h.Oval(skin, P(0, -48, 52), 116, 96, 98, 10);
+        h.Oval(skin, P(0, -104, 80), 62, 50, 62, 8);
+        h.Oval(skin, P(0, -128, 92), 32, 24, 34, 7);
+        // Natural eye colour; only demon-blooded and beast-kin keep a tint, never a glow.
+        uint eye = l.Eye & 0xffffff;
+        if (eye == 0x2b1f1a) eye = (hair >> 16 & 255) + (hair >> 8 & 255) > 300 ? 0x3a6ab0u : 0x6a4428u;
+        foreach (int s in Sides)
+        {
+            V c = P(48 * s, 6, 134);
+            h.Oval(0xf4ece4, c, 30, 19, 10, 8);
+            h.Oval(eye, c + P(2 * s, -1, 7), 15, 17, 7, 8);
+            h.Oval(Coal, c + P(2 * s, -1, 12), 7, 9, 4, 6);
+            h.Oval(0xffffff, c + P(-4 * s, 6, 14), 4, 4, 2, 5);
+            // Upper lid with lashes flicking outward, thin arched brow.
+            h.Curve(Coal, Coal, 6, 3, c + P(-30 * s, 2, 6), c + P(-4 * s, 18, 10), c + P(24 * s, 14, 4), c + P(38 * s, 20, -4));
+            h.Curve(brow, brow, 5, 3, P(20 * s, 50, 142), P(50 * s, 60, 140), P(84 * s, 50, 118));
+            h.Oval(Mix(skin, 0xe07a7a, .35f) | 0x04000000u, P(70 * s, -40, 120), 22, 13, 8, 6);
+        }
+        h.Fold(skin, soft, P(-10, -34, 148), P(10, -34, 148), P(0, 2, 150), P(0, -40, 162));
+        h.Bar(0xb85a5a, P(-22, -80, 140), P(22, -80, 140), 6, 6, 6);
+        h.Oval(0xc86a68, P(0, -88, 138), 17, 8, 8, 6);
+        if (l.Has(LookMark.Tusks))
+            foreach (int s in Sides) h.Bar(Teeth, P(18 * s, -92, 138), P(22 * s, -74, 146), 6, 1, 4);
+        // A smooth swept fringe over the forehead.
+        if (l.HairStyle != LookHair.None && hair != 0)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float x = -110 + i * 44;
+                h.Fold(hair, Shade(hair, .82f), P(x - 30, 164, 70), P(x + 30, 164, 70),
+                    P(x, 160, 128), P(x * .9f + 14, 84 - (i % 2) * 18 + Math.Abs(x) * .25f, 136));
+            }
         }
     }
 

@@ -9,6 +9,8 @@ using V2 = Godot.Vector2;
 // ornaments and weapons. All coordinates are metres, +Z is the fighter's front.
 public partial class Gladiator : Node3D
 {
+    // 0x04 in the high byte marks clean skin: the shader leaves out grime.
+    const uint Smooth = 0x04000000;
     const uint Iron = 0x02000000, Brass = Iron | 0xb88043, Leather=0x452720;
     const uint Strap=0x693c29, Black=0x231a18, Linen=0xb29471;
     static readonly uint[] Sashes = {0x713551,0xcdac84,0x317276,0x67652e,0xa52d22,0x304569,0x812819,0x59324b};
@@ -24,7 +26,7 @@ public partial class Gladiator : Node3D
         {
             points.Add(pos);
             colors.Add(new Color((color<<8)|255u));
-            uv.Add(new V2((color>>24)&1,(color & Iron)!=0 ? 1f : .032f));
+            uv.Add(new V2((color>>24)&1,(color & Iron)!=0 ? 1f : (color & Smooth)!=0 ? -.032f : .032f));
         }
 
         public void Tri(V a,V b,V c,uint color)
@@ -160,7 +162,7 @@ public partial class Gladiator : Node3D
         kind=f.Kind;
         human=f.Human;
         look=f.Look>=0?FighterLooks.All[f.Look]:null;
-        cloth=look!=null && look.Cloth!=0?look.Cloth:Sashes[kind]; skin=look!=null?look.Skin:human?0xb78369:Skin[kind];
+        cloth=look!=null && look.Cloth!=0?look.Cloth:Sashes[kind]; skin=look!=null?look.Skin|(look.Fem?Smooth:0):human?0xb78369:Skin[kind];
         var top=look?.Top ?? LookTop.Class;
         plated=kind is 1 or 2 or 5 && top==LookTop.Class;
         bare=(kind==6 && top==LookTop.Class) || top==LookTop.Bare;
@@ -190,7 +192,7 @@ public partial class Gladiator : Node3D
     void Body(MeshPart chest,MeshPart belt,MeshPart skirt)
     {
         // A rigid cuirass over the flexible waist. Mantles and the head move independently.
-        float w=bulk;
+        float w=bulk*(look?.Fem==true?.9f:1);
         uint coat=look?.Top switch {
             LookTop.Bare=>skin, LookTop.Rags=>0x6f5f48u, LookTop.Sack=>0x8f7a50u,
             LookTop.Robe=>cloth, LookTop.Leather=>0x4a2e22u,
@@ -198,7 +200,8 @@ public partial class Gladiator : Node3D
         chest.Ring(new(0,-.035f,0),new(0,.21f,0),new(.206f*w,.144f),new(.214f*w,.144f),coat);
         chest.Ring(new(0,.19f,0),new(0,.465f,0),new(.21f*w,.144f),new(.298f*w,.187f),coat);
         chest.Ring(new(0,.455f,0),new(0,.59f,0),new(.296f*w,.185f),new(.154f,.123f),coat);
-        chest.Tube(new(0,.54f,0),new(0,.72f,.024f),.119f,.089f,kind==5?Black:skin);
+        bool slim=look?.Fem==true;
+        chest.Tube(new(0,.54f,0),new(0,.72f,.024f),slim?.092f:.119f,slim?.072f:.089f,kind==5 && look==null?Black:skin);
         for(int i=0;i<3;i++)
         {
             float y=.10f+i*.065f;
@@ -371,7 +374,7 @@ public partial class Gladiator : Node3D
         var arm=pieces[start+Arm];
         var wrist=pieces[start+Forearm];
         var hand=pieces[start+Fist];
-        float w=bulk;
+        float w=bulk*(look?.Fem==true?.82f:1);
         V Down(float y)=>V.Down*y;
         uint pants=look==null?(kind is 3 or 6?skin:kind==7?cloth:Black)
             :look.Top==LookTop.Bare?0x3a2a20u:kind==7?cloth:ragged?0x4a3c2eu:0x2e2622u;
