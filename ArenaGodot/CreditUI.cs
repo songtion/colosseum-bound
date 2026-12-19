@@ -9,7 +9,7 @@ public partial class Game
     static readonly Rect2 CreditOk=new(811,573,284,62), CreditBack=new(505,573,279,62);
 
     string CreditStatus=>run.CreditDebt>0?$"외상 사용  ·  빚에 {run.CreditDebt}G 포함":
-        run.Due==0?"완납한 계약":run.Remaining==0?"마감일  ·  외상 불가":"돈이나 티켓이 모자라면 한 번 외상 가능";
+        run.Due==0?"완납한 계약":run.Remaining==0?"마감일  ·  외상 불가":"돈이 모자라면 한 번 외상 가능";
 
     // Keep the quote separate from the actual purchase. Esc, right-click and
     // saving during a confirmation never consume the one line of credit.
@@ -21,6 +21,7 @@ public partial class Game
             else {Say("구매할 수 없는 상품이다.");sound.Play("remove");}
             return;
         }
+        if(!gold){Say("티켓 부족  ·  티켓은 외상으로 살 수 없다");sound.Play("remove");return;}
         if(!run.CanCredit)
         {
             Say((gold?"돈 부족  ·  ":"티켓 부족  ·  ")+CreditStatus);sound.Play("remove");return;

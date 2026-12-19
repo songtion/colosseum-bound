@@ -257,7 +257,7 @@ public sealed partial class Run
     // of the notes. Gold goes on the wager, to the lender and on consumables
     // (sponsor items and black-market goods). Tickets are earned by paying
     // early and when the pick survives.
-    public const int StartTickets=2, EarlyTickets=1, TicketGold=10;
+    public const int StartTickets=2, EarlyTickets=4, RoundTickets=1, TicketGold=10;
     public int Tickets { get; private set; } = StartTickets;
     // Tickets gained and why, for the screen.
     public Action<int,string> OnTickets;
@@ -419,6 +419,8 @@ public sealed partial class Run
             if(Has(Perk.Patron)) GainTickets(3,"단골 진열");
         }
         AfterMatch(pick);
+        // Every match played pays a ticket, won or lost; a skipped day pays EarlyTickets.
+        GainTickets(RoundTickets,"경기 종료");
         PactMatches++;
         SettleDeals(pick);
     }

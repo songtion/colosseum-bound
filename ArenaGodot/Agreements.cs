@@ -22,7 +22,8 @@ public sealed partial class Run
     public static int CreditCost(int price,bool gold=false) => ((gold?price:price*TicketGold)*3+1)/2;
 
     bool CanSpend(int price,bool credit,bool gold=false) => Phase==Phase.Shop && price>=0 &&
-        (credit ? CanCredit && (gold?Gold:Tickets)<price : (gold?Gold:Tickets)>=price);
+        // Tickets are never bought: credit covers gold prices only.
+        (credit ? gold && CanCredit && Gold<price : (gold?Gold:Tickets)>=price);
 
     bool Spend(int price,bool credit=false,bool gold=false)
     {

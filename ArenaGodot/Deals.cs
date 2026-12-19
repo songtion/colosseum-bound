@@ -53,7 +53,7 @@ public sealed partial class Run
     // The terms of the pact about to be signed.
     int NextRound => Math.Min(Round+1,Debts.Length-1);
     // Usury is retired: savings interest was removed. Its ID stays for old saves.
-    bool DealValid(int id) => id!=Usury && (id!=BloodCard || BloodTarget().Id>=0);
+    bool DealValid(int id) => id!=Usury && id!=TicketLoan && (id!=BloodCard || BloodTarget().Id>=0);
     // The red note of this renewal, or -1. It does not change when the desk is visited again.
     public int DealOffer => Offers.FirstOrDefault(o=>o.Red)?.Arg ?? -1;
     int DealDraw()
