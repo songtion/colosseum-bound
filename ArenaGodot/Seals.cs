@@ -38,7 +38,7 @@ public partial class Game
             (Run.Oath.FirstBlood,"퍼스트킬 내기","내 선수가 따내면 돈, 남이 따내면 빚"),
             (Run.Oath.Unbeaten,"무패 서약","세 경기 무사망이면 다음 빚 −15%, 죽으면 빚 +10%"),
             (Run.Oath.LongShot,"역배 서약","생존 배당 ×1.5 · 전투력 5위 이하만 지목"),
-            (Run.Oath.BeastNight,"맹수의 밤","매 경기 맹수 난입 · 사냥 보상 ×3"),
+            (Run.Oath.BeastNight,"맹수의 밤","매 경기 맹수 난입 · 맹수를 잡으면 60G"),
             (Run.Oath.Bloodbath,"피바다 조항","모든 카드 ×1.5 · 생존자 한 명 감소"),
             (Run.Oath.Rebond,"되빚","경기마다 남은 빚 +12%"),
             (Run.Oath.Leash,"목줄","첫 경기 배당 ×3 · 전투력 4~6위만 지목")

@@ -49,7 +49,7 @@ public sealed partial class Run
         if(key=="쓰러짐")
         {
             Cheer("처치");
-            if(f!=null && f.Alive && Bets.Contains(f))
+            if(f!=null && f.Alive && Bets.Contains(f) && BeastRate>0)
                 Pay(f,"맹수 사냥",BeastBounty*BeastRate,0,terms:$"{m.Name} 사냥 {BeastBounty*BeastRate}G");
         }
         else if(key=="맞음")Cheer("정타");

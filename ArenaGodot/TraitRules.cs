@@ -256,13 +256,9 @@ public sealed partial class Run
                     if(Sworn(Oath.FirstBlood)) Owe(FirstBetDebt[Round],"퍼스트킬 내기");
                 }
                 break;
-            case "현상금":
-                int bounty=a==pick?40:10;
-                Pay(pick,"현상금",bounty,0,opponent:b,terms:$"현상금 벽보 {bounty}G");
-                break;
         }
     }
-    public const int FirstBloodGold=15, TitleGold=10, CrownGold=60;
+    public const int FirstBloodGold=15, TitleGold=10;
 
     // The pick died. The stake and the whole pot are gone. Only a few papers save a share.
     public const int SalvageCap=60;
@@ -377,7 +373,6 @@ public sealed partial class Run
         if(js>=0 && earned>0 && w.LinkLen>=4)
             Pay(pick,"대박 정산",(int)Math.Min(int.MaxValue,(long)earned*CardLevels[js]),1<<js,
                 terms:$"카드 수익 {earned}G ×{CardLevels[js]+1}");
-        if(pick.Crown) Pay(pick,"왕관",CrownGold,0,terms:$"왕관을 쓰고 생존 {CrownGold}G");
     }
 
     // The board after the match: titles, the record cards, then the whole pot at once.

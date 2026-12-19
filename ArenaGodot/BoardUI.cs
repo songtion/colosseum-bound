@@ -51,7 +51,7 @@ public partial class Game
                 Call("사슬 결투!  "+f.Name+" 대 "+g.Name+", 10초간 서로만 봅니다.",White,2.6f,3);
                 break;
             case "현상금":
-                Pop(g,"현상금 지급",Yellow,21,1f,40);
+                Pop(g,"현상금 처치",Yellow,21,1f,40);
                 break;
             case "왕관":
                 Pop(f,"왕관 승계",Yellow,22,1.1f,60);

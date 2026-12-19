@@ -202,7 +202,10 @@ public sealed partial class Battle
                 Mark(f, 720, 7);
                 break;
             case 18: f.Crown = true; break;
-            case 19: f.Bounty = true; break;
+            case 19:
+                f.Bounty = true;
+                Mark(f, 600, 3);
+                break;
             case 20:
             {
                 var by = NearestOther(f);

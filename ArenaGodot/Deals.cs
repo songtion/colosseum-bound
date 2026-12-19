@@ -29,7 +29,8 @@ public sealed partial class Run
     };
     public static readonly int[] FirstBetGain={30,50,90,160}, FirstBetDebt={10,15,25,45}, TicketDebt={40,70,120,200};
     // The pick's kills of beasts pay this many times over.
-    public int BeastRate => (Cards.Contains(Mayhem)?2:1)*(Has(Perk.Tamer)?2:1)*(Sworn(Oath.BeastNight)?3:1);
+    // Felling the animal pays only through a card, a clause or an oath that says so.
+    public int BeastRate => (Cards.Contains(Mayhem)?1:0)+(Has(Perk.Tamer)?1:0)+(Sworn(Oath.BeastNight)?2:0);
     // By contract.
     public static readonly int[] CashGain={40,60,100,180}, CashDebt={60,90,150,270},
         BloodDebt={35,55,90,150}, HitGain={40,60,100,180}, HitDebt={25,40,65,120}, UsuryDebt={15,25,40,70},
@@ -93,7 +94,7 @@ public sealed partial class Run
         FirstBet=>$"다음 계약 동안 내 선수가 퍼스트킬을 따낼 때마다 {FirstBetGain[NextRound]}G",
         Unbeaten=>"다음 계약 세 경기를 모두 치르고 한 번도 안 죽으면 그다음 계약 빚 −15%",
         LongShot=>"다음 계약 동안 생존 배당 ×1.5",
-        BeastNight=>"다음 계약 동안 매 경기 맹수 난입, 맹수 사냥 보상 ×3",
+        BeastNight=>"다음 계약 동안 매 경기 맹수 난입, 내 선수가 맹수를 잡으면 60G",
         Bloodbath=>"다음 계약 동안 모든 카드 ×1.5",
         Rebond=>"다음 계약 빚 −20%",
         TicketLoan=>"서명할 때 티켓 6장",
