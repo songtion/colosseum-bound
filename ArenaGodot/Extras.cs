@@ -247,10 +247,12 @@ public partial class Game
 
     bool TabClick()
     {
-        if(!PanelTab.HasPoint(mouse))return false;
+        if(phase==Phase.Shop || !PanelTab.HasPoint(mouse))return false;
         panelTab^=1;autoTab=false;sound.Play("select");
         return true;
     }
+    // The machine has no wager to show, so the chain table stays up there.
+    bool ChainTab=>panelTab==1 || phase==Phase.Shop;
     void DrawPanelTab()=>Button(PanelTab,panelTab==0?"연계판":"판돈",Bronze,14);
     // The chain multipliers and the luck that the nightly notes raise, and the
     // lender's terms in force for this pact.

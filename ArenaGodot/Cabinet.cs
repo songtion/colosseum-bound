@@ -266,7 +266,7 @@ public partial class Game
     {
         var frame=new Rect2(31,672,344,194);
         if(autoTab && phase==Phase.Betting){panelTab=0;autoTab=false;}
-        if(panelTab==1){DrawBuildTable();return;}
+        if(ChainTab){DrawBuildTable();return;}
         bool lit=stakePulse>0 && phase==Phase.Fight;
         Box(frame,Ink,new Color("69482e"),false);
         var pick=run.Pick;
@@ -337,8 +337,8 @@ public partial class Game
         Box(new(16,628,374,260),Dark,Bronze);
         Box(new(400,628,780,260),Dark,Bronze);
         Box(new(1190,628,394,260),Dark,Bronze);
-        Text(panelTab==1?"행동 · 연계":"판   돈",panelTab==1?160:205,650,panelTab==1?21:23,Brass);
-        DrawPanelTab();
+        Text(ChainTab?"행동 · 연계":"판   돈",ChainTab?160:205,650,ChainTab?21:23,Brass);
+        if(phase!=Phase.Shop)DrawPanelTab();
         if(!HasReceiptAt(789))Text("카   드",789,650,23,Brass);
         if(!HasReceiptAt(1112))Text(run.Cards.Count+" / "+Run.MaxCards,1112,651,17,Soft);
         Text("내  주머니",1387,650,21,Brass);
