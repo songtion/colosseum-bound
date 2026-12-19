@@ -257,7 +257,7 @@ public sealed partial class Run
     // of the notes. Gold goes on the wager, to the lender and on consumables
     // (sponsor items and black-market goods). Tickets are earned by paying
     // early and when the pick survives.
-    public const int StartTickets=2, EarlyTickets=2, SurviveTickets=2, TicketGold=10;
+    public const int StartTickets=2, EarlyTickets=3, SurviveTickets=2, TicketGold=10;
     public int Tickets { get; private set; } = StartTickets;
     // Tickets gained and why, for the screen.
     public Action<int,string> OnTickets;

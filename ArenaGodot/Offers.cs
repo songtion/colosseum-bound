@@ -61,7 +61,8 @@ public sealed partial class Run
     // Notes already taken at this renewal, by their place on the desk.
     public int OfferTaken { get; private set; }
     // Paid with a day or more to spare: two notes instead of one.
-    public int NotePicks => Remaining>=1 ? 2 : 1;
+    // One note a renewal. Paying early is rewarded in tickets, not in a second note.
+    public int NotePicks => 1;
     public int NotesLeft => !CanRenew || OfferDay==Round+1 ? 0 : NotePicks-BitCount(OfferTaken);
     static int BitCount(int v) { int n=0; for(;v!=0;v&=v-1) n++; return n; }
     // The lender slides his notes across once a pact, when it is paid
