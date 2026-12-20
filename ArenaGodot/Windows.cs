@@ -139,13 +139,12 @@ public partial class Game
             Put($"({r}위)",sx+200,sy,18,RankColor(r),-1,70);
         }
         Stat(0,"공격력",f.Attack.ToString(),g=>g.Attack);
-        Stat(1,"공격 속도",f.Speed.ToString("0.00"),g=>g.Speed);
-        Stat(2,"치명타",$"{f.Crit*100:F0}%",g=>g.Crit);
-        Stat(3,"사거리",$"{f.Reach:F1}",g=>g.Reach);
-        Stat(4,"방어",f.Defense+"%",g=>g.Defense);
-        Stat(5,"회피",$"{f.Dodge*100:F0}%",g=>g.Dodge);
-        Stat(6,"패링",$"{f.Parry*100:F0}%",g=>g.Parry);
-        Stat(7,"이동 속도",f.MoveSpeed.ToString("0.00"),g=>g.MoveSpeed);
+        Stat(1,"방어력",f.Defense+"%",g=>g.Defense);
+        Stat(2,"체력",f.MaxHp.ToString(),g=>g.MaxHp);
+        Stat(4,"힘",f.Strength.ToString(),g=>g.Strength);
+        Stat(5,"민첩",f.Agility.ToString(),g=>g.Agility);
+        Stat(6,"지능",f.Intellect.ToString(),g=>g.Intellect);
+        Put($"힘 체력{f.MaxHp}·패링{f.Parry*100:F0}%   민첩 공속{f.Speed:0.00}·회피{f.Dodge*100:F0}%·이속{f.MoveSpeed:0.0}   지능 치명{f.Crit*100:F0}%·사거리{f.Reach:F1}",24,316,14,Soft,-1,640);
         pen.DrawLine(At(22,334),At(w-22,334),Bronze,2);
         void Ability(int i,string label,string name,string detail,Color tint)
         {
@@ -157,9 +156,9 @@ public partial class Game
             Put(detail,294,sy,17,White,-1,372);
         }
         if(f.HasArt)
-            Ability(0,"무기",f.ArtName+"  "+f.ArtCooldown.ToString("0.#")+"초",f.ArtDesc,ArtTint);
+            Ability(0,"공격",f.ArtName+"  "+f.ArtCooldown.ToString("0.#")+"초",f.ArtDesc,ArtTint);
         else
-            Ability(0,"무기",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
+            Ability(0,"공격",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
         Ability(1,"스킬",f.Skill+"  "+f.Cooldown.ToString("0.#")+"초",f.SkillDesc,Brass);
         Ability(2,"패시브",f.EquippedPassive+(f.PassiveSpent?" · 소진":" · 1회"),f.EquippedTrigger,PassiveTint);
         Ability(3,"성격",f.Personality,f.PersonalityDesc,Cyan);

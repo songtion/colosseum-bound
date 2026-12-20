@@ -92,6 +92,10 @@ public sealed partial class Fighter
     public float Dodge { get; private set; }
     public float Parry { get; private set; }
     public float Crit { get; private set; }
+    // Display-only WC3-style attributes; combat still uses the stats they summarise.
+    public int Strength => (int)MathF.Round(MaxHp / 10f + Parry * 40);
+    public int Agility => (int)MathF.Round(Speed * 10 + Dodge * 60 + MoveSpeed * 2);
+    public int Intellect => (int)MathF.Round(Crit * 80 + Reach * 4);
     // Fortune on the backed fighter for one match: half a point of dodge, parry and critical chance each.
     public int Luck { get; private set; }
     internal void Favor(int points)
