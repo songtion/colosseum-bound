@@ -410,7 +410,7 @@ public sealed partial class Battle
     // Survival measured against the day's average power (simulated 12-18),
     // paid back at about 1.2 times the stake on average whatever the tier.
     public const float BookReturn = 1.2f;
-    // Extra return for long shots: the share added at a survival chance of zero, fading out at 30%.
+    // Extra return for long shots, 0 turns it off.
     public static float LongBoost = 1;
     int Price(float lead)
     {
@@ -423,8 +423,11 @@ public sealed partial class Battle
             _ => -1.216f + .062f * lead
         };
         float p = 1 / (1 + MathF.Exp(-z));
-        float ret = BookReturn * (1 + LongBoost * MathF.Max(0, (.3f - p) / .3f));
-        return Math.Clamp((int)MathF.Round(4 * ret / p), 5, 160);
+        // Below an even chance the return grows with the square of the shortfall, so the
+        // weaker the pick the faster the price climbs (x1 at 50%, x1.32 at 30%, x2.28 at 10%).
+        float gap = MathF.Max(0, (.5f - p) / .5f);
+        float ret = BookReturn * (1 + 2 * LongBoost * gap * gap);
+        return Math.Clamp((int)MathF.Round(4 * ret / p), 5, 400);
     }
     int[] DayTiers(Fighter[] previous)
     {
