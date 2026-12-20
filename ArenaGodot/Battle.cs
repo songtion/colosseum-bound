@@ -410,9 +410,9 @@ public sealed partial class Battle
     // Survival measured against the day's average power (simulated 12-18),
     // paid back at about 1.2 times the stake on average whatever the tier.
     public const float BookReturn = 1.2f;
-    // Extra return for long shots, 0 turns it off. The survival part of a price stops at x12.
-    public const int SurvivalCap = 48;
-    public static float LongBoost = .5f;
+    // Extra return for long shots, 0 turns it off. The survival part of a price stops at x6.
+    public const int SurvivalCap = 24;
+    public static float LongBoost = 0;
     int Price(float lead)
     {
         // Fitted per number of survivors (four, three and one re-simulated 12-19).
