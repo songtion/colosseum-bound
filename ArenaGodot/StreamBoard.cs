@@ -6,7 +6,7 @@ using V=Godot.Vector2;
 public partial class Game
 {
     // A fixed row per fighter keeps the broadcast legible as the lead changes.
-    bool streamerMode=true;
+    bool streamerMode;
     int fanKind=-1,fanPage;
     static readonly Rect2 StreamButton=new(1046,12,240,53);
     static readonly Rect2 AudienceBoard=new(12,158,204,333);

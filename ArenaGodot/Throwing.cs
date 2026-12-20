@@ -13,7 +13,8 @@ public partial class Game
     float charge,toss,releasePower;
     int tossedItem=-1;
     V sightLine;
-    const float ChargeSeconds=1.25f, Gravity=31;
+    const float ChargeSeconds=.9f, Gravity=31;
+    const float MinReach=3, FullReach=29;
     readonly List<Shot> shots=new();
 
     // After first contact each good behaves its own way: blades stick, jars
@@ -154,8 +155,8 @@ public partial class Game
     void ReadyThrow(int item)
     {
         CancelAim();
-        ResetGaze();
         aim=item;sightLine=new(800,330);
+        ResetGaze();
         hand.SetMissing(run.Fingers);
         hand.ShowItem(aim,0,0,0,cam.Fov);
         sound.Play("select");
@@ -187,7 +188,8 @@ public partial class Game
         }
     }
 
-    Shot PlanThrow()
+    Shot PlanThrow()=>PlanThrow(out _);
+    Shot PlanThrow(out float needed)
     {
         // Continue the ray through the visible hand to the front row. The first
         // world-space frame projects back onto the exact centre of the held item.
@@ -196,20 +198,22 @@ public partial class Game
         float expand=(eye.Z-Battle.ArenaBounds.Y-1.02f)/Math.Max(.01f,-arm.Z);
         W start=eye+arm*expand;
         W ray=cam.ProjectRayNormal(sightLine);
-        W ground=eye+ray*((eye.Y-.31f)/Math.Max(.01f,-ray.Y));
+        // The aiming ring is drawn on the stone (Y=0). The projectile's centre
+        // sits .31 m above it; intersecting that higher plane cuts long shots short.
+        W ground=eye+ray*(eye.Y/Math.Max(.01f,-ray.Y));
         var dir=new NV(ground.X-start.X,Math.Min(-.16f,ground.Z-start.Z));
         // The cursor marks the spot. Holding the button builds the reach needed
         // to get there: a weak throw falls short along the same line, a full
         // one reaches any point of the stone.
-        float reach=MaxReach(charge);
-        float range=Math.Min(dir.Length(),reach);
-        NV stop=new NV(start.X,start.Z)+NV.Normalize(dir)*range;
+        float distance=dir.Length();
+        needed=Math.Max(0,(distance-MinReach)/(FullReach-MinReach));
+        float reach=Mathf.Lerp(MinReach,FullReach,charge);
+        NV stop=new NV(start.X,start.Z)+dir*Math.Min(1,reach/distance);
         float up=2.2f+charge*6;
         float duration=(up+MathF.Sqrt(up*up+2*Gravity*Math.Max(.1f,start.Y-.31f)))/Gravity;
         return new Shot{Item=aim,Pos=stop,From=start,Duration=duration,
             Scale=hand.GripTransform.Basis.Scale.X*expand};
     }
-    static float MaxReach(float power)=>3+power*26;
     // After a drink the aim drifts in slow, lazy loops.
     float Tipsy=>run.Drinks<=0?0:Math.Min(1,run.Drinks*.6f+.2f);
     V DrunkSway=>Tipsy<=0?V.Zero:new V(MathF.Sin(now*1.6f)+.45f*MathF.Sin(now*3.7f+1),.6f*MathF.Sin(now*2.2f+.5f)+.3f*MathF.Cos(now*4.1f))*26*Tipsy;
@@ -416,7 +420,7 @@ public partial class Game
     }
     void DrawPower()
     {
-        var b=PlanThrow();
+        var b=PlanThrow(out float needed);
         bool off=!b.OnStone && !HalfSight;
         var hue=off?Red:Yellow;
         Text(charging?"놓아서 투척":"좌클릭 유지",591,585,16,White,0,96);
@@ -424,6 +428,14 @@ public partial class Game
         pen.DrawRect(new(645,576,276*charge,18),hue);
         for(int i=1;i<10;i++)pen.DrawLine(new(645+i*27.6f,576),new(645+i*27.6f,594),Ink,2);
         Text($"{(int)(charge*100)}%",968,585,21,hue);
-        Text(off && charging?"장외":HalfSight?"손가락이 없어 끝이 안 보인다":"우클릭 취소",1095,585,17,off&&charging?Red:Soft,0,240);
+        if(!HalfSight && needed is >0 and <=1)
+        {
+            float x=645+276*needed;
+            pen.DrawLine(new(x,571),new(x,599),Ink,5);
+            pen.DrawLine(new(x,571),new(x,599),White,2);
+        }
+        string hint=HalfSight?"손가락이 없어 끝이 안 보인다":!charging?"우클릭 취소":
+            off?"장외":charge>=needed?"조준점 도달":"더 멀리 던지려면 유지";
+        Text(hint,1105,585,17,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,200);
     }
 }

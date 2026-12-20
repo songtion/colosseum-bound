@@ -18,7 +18,11 @@ public partial class Game
                 viewerGoal=52;
                 step=0;clock=0;break;
             case 0 when clock>4.5f:
+                Verify(!streamerMode && viewerBets.Count==0,"stream mode defaults off without demo bets");
+                SnapshotView("stream-default-off");
                 run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());
+                Press(StreamButton.GetCenter());
+                Verify(streamerMode,"enable from default");
                 Press(StreamButton.GetCenter());
                 Verify(!streamerMode,"stream toggle off");
                 Press(StreamButton.GetCenter());

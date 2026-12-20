@@ -275,7 +275,8 @@ public partial class Game : Node2D
 			TickEntry(dt);
 			TickViewers(dt);
 			MoveGaze(dt);
-			UpdateHand(dt);
+			// Charging follows the hold duration even when the simulation caps a slow frame.
+			UpdateHand((float)delta);
 		}
 		float motion=dt;
 		if(!help && !paused)

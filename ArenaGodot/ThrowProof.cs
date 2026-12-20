@@ -1,10 +1,46 @@
 using Godot;
 using System.Linq;
+using NV=System.Numerics.Vector2;
 
 // --proof=<folder> --checkpoint-probe=throw-input. All pickups and releases
 // enter through the same input router as mouse clicks and hotkeys in play.
 public partial class Game
 {
+    // Aim at ground coordinates, not the raised centre of a projectile.
+    void CheckThrowReach()
+    {
+        var oldSight=sightLine;
+        float oldPower=charge,maxError=0;
+        var far=new NV(0,-7);
+        float lastMiss=float.PositiveInfinity;
+        foreach(float power in new[]{0f,.25f,.5f,.75f,1f})
+        {
+            charge=power;
+            hand.ShowItem(aim,charge,0,0,cam.Fov);
+            sightLine=Screen(far);
+            var shot=PlanThrow(out float needed);
+            float miss=NV.Distance(shot.Pos,far);
+            Verify(miss<=lastMiss+.001f && (power>=needed)==(miss<.001f),"charge follows the range marker");
+            if(power<.5f)Verify(miss>1,"short hold still falls short");
+            lastMiss=miss;
+            GD.Print($"RANGE {power:P0} target={far} landing={shot.Pos} error={miss:0.000}m");
+        }
+        // Sweep the near and far edges, including both wide ends and the centre.
+        for(int i=0;i<=72;i++)
+        {
+            float angle=i*Mathf.Tau/72;
+            var target=i==72?NV.Zero:Battle.ArenaBounds*new NV(Mathf.Cos(angle),Mathf.Sin(angle))*.995f;
+            sightLine=Screen(target);
+            var shot=PlanThrow(out float needed);
+            maxError=Mathf.Max(maxError,NV.Distance(shot.Pos,target));
+            Verify(OnPitch(sightLine) && shot.OnStone && needed<=1 && maxError<.001f,"full charge reaches all of the stone");
+            Verify(shot.Place(shot.Duration).DistanceTo(Pos(target,.31f))<.001f,"first contact over the aimed spot");
+        }
+        GD.Print($"ARENA RANGE OK | 73 targets | max error {maxError:0.00000}m");
+        sightLine=oldSight;charge=oldPower;
+        hand.ShowItem(aim,charge,0,0,cam.Fov);
+    }
+
     void CheckThrowInput()
     {
         const int crown=18,fan=25,bouquet=26;
@@ -45,6 +81,7 @@ public partial class Game
 
         var target=new Vector2(704,320);
         var outside=new Vector2(473,724);
+        var corner=new NV(-10,-4);
         switch(step)
         {
             case -1:
@@ -65,6 +102,7 @@ public partial class Game
             case 1 when match.Time>.4f:
                 SlotClick(0);
                 Verify(aim==crown && hand.Visible && !charging && shots.Count==0,"click picks up the crown");
+                CheckThrowReach();
                 Left(target,true);
                 Verify(charging,"start charging over the arena");
                 step++;break;
@@ -95,20 +133,26 @@ public partial class Game
                     "empty slot survives reload");
                 Press(Key.Key1);SlotClick(0);
                 Verify(aim<0 && run.Inventory[fan]==1 && shots.Count==1,"empty first slot cannot consume the fan");
+                messageTime=0;
                 Press(Key.Key2);
                 Verify(aim==fan && hand.Visible && !charging,"second hotkey still equips fan");
-                Left(target,true);
-                step++;break;
-            case 4 when charge>.35f:
+                Left(Screen(corner),true);
+                step++;clock=0;break;
+            case 4 when charge>=1f:
+                Verify(clock>=.89f && clock<.95f,"full power after 0.9 seconds");
+                step=40;break;
+            case 40 when clock>.97f:
                 SnapshotView("02-second-hotkey");
-                Left(target,false);
+                Left(Screen(corner),false);
+                var longShot=shots.Single(s=>s.Item==fan);
+                Verify(longShot.OnStone && NV.Distance(longShot.Pos,corner)<.001f,"long throw follows cursor after resume");
                 Verify(shots.Count(s=>s.Item==fan)==1 && run.Inventory[fan]==0 && run.ItemSlot(2)==bouquet,
                     "fan released and third slot stable");
                 // Equip immediately, before the previous hand animation finishes.
                 Press(Key.Key3);
                 Verify(aim==bouquet && hand.Visible,"third hotkey interrupts follow-through");
                 Left(target,true);
-                step++;break;
+                step=5;break;
             case 5 when charge>.20f:
                 Left(target,false);
                 Verify(shots.Count(s=>s.Item==fan)==1 && shots.Count(s=>s.Item==bouquet)==1 &&
@@ -122,6 +166,11 @@ public partial class Game
             case 6 when clock>.15f:
                 Verify(shots.Any(s=>s.Item==bouquet && s.Time>0),"restored projectile advances");
                 SnapshotView("03-resumed");
+                step++;break;
+            case 7 when shots.Any(s=>s.Item==fan && s.Time>=s.Duration):
+                var landed=shots.Single(s=>s.Item==fan);
+                Verify(landed.OnStone && NV.Distance(landed.Here,corner)<.15f,"fan touches down at the far side after save and resume");
+                SnapshotView("04-landing");
                 Verify(Forget(),"remove isolated throw input save");
                 GD.Print("THROW INPUT OK");
                 step++;GetTree().Quit();break;

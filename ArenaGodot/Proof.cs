@@ -230,12 +230,13 @@ public partial class Game
     {
         if(step==-1)
         {
-            title=false;run=ProofRun(1821);
+            title=false;run=ProofRun(2);
             BindRun();
-            // One card each for hits, kills and parries, all of different tags.
-            run.Cards.AddRange(new[]{2,3,4});
-            run.CardLevels.AddRange(new[]{1,1,1});
-            run.Bet(match.Fighters.Single(f=>f.Kind==6));
+            // Every third hit, kills, parries, and the hits after the first kill.
+            run.Cards.AddRange(new[]{0,3,4,9});
+            run.CardLevels.AddRange(new[]{1,1,1,1});
+            run.Bet(match.Fighters.Single(f=>f.Kind==0));
+            run.Inventory[0]=1;
             mouse=Vector2.Zero;
             speed=1;Primary();step=0;return;
         }
@@ -271,20 +272,23 @@ public partial class Game
             Verify(r.Gold>Run.Traits[3].Gain && run.Gold==0 && run.Pot>0,"one receipt for hit and kill");
             SnapshotView("37-finisher");step++;
         }
-        if(step==5 && match.Time>6.12f)
+        if(step==5 && match.Time>15.2f)
         {
             Verify(ImpactRate==1 && spotlight==null,"clear after combo");
-            run.Inventory[0]=1;Supply(0);mouse=new Vector2(698,283);StartCharge();
+            Supply(0);mouse=Screen(new(-10,-4));StartCharge();
             step++;
         }
-        if(step==6 && match.Time>6.82f)
+        if(step==6 && match.Time>15.92f)
         {
             Verify(charging && charge>.5f && ImpactRate==1 && spotlight==null &&
                 run.Gold==0 && run.Pot>0 && r?.Action=="정타","paid hit keeps throw in real time");
+            ReleaseThrow();
+            Verify(shots.Count==1 && System.Numerics.Vector2.Distance(shots[0].Pos,new(-10,-4))<.001f,
+                "paid hit during charge does not shorten the throw");
             GD.Print("REWARD CAMERA, PARRY, HIT, STACK AND THROW OK");
             Forget();GetTree().Quit();
         }
-        Verify(clock<12,"reward camera step "+step);
+        Verify(clock<24,"reward camera step "+step);
     }
     // The notes come before the signature. The second one never touches the rack.
     void ProofNotes()
