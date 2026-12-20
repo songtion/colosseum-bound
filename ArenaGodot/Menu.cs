@@ -169,10 +169,10 @@ public partial class Game
                 float x=148+238*i;
                 pen.DrawColoredPolygon(new V[]{new(x,139),new(x+7,146),new(x,153),new(x-7,146)},Brass);
             }
-            Text("검투장",139,239,88,White,-1);
-            pen.DrawSetTransform(new(530,240),-.072f);
+            Text("콜로세움",139,239,88,White,-1);
+            pen.DrawSetTransform(new(640,240),-.072f);
             Box(new(-112,-57,224,114),new Color("460b09"),new Color("b0291c"));
-            Text("8번석",0,-3,67,new("fc4b2f"));
+            Text("바운드",0,-3,67,new("fc4b2f"));
             pen.DrawSetTransform(V.Zero);
             Text("살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
             for(int i=0;i<4;i++)

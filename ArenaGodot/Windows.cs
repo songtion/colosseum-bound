@@ -176,7 +176,7 @@ public partial class Game
     {
         pen.DrawRect(new(0,0,1600,900),new Color(0,0,0,.71f));
         Box(new(299,106,1002,679),Dark,Brass);
-        Text("검투장 8번석",800,165,36,Yellow);
+        Text("콜로세움 바운드",800,165,36,Yellow);
         string[] rows={
             "검투사 위에 마우스를 올려 기술을 확인해. 지목한 선수가 죽이거나 죽을 때 화면이 다가가며 느려져.",
             "전투력은 스킬과 성격을 빼고 계산해. 약할수록 배당이 높아.",

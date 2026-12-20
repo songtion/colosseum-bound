@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="검투장 8번석"
+config/name="콜로세움 바운드"
 run/main_scene="res://Game.tscn"
 config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
 run/max_fps=100

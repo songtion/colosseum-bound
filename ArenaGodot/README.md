@@ -1,4 +1,4 @@
-# 검투장 8번석
+# 콜로세움 바운드
 
 [Windows x64 실행 파일](../Play/EighthSeat.exe) · [Godot .NET 프로젝트](project.godot) · [규칙 테스트](../ArenaChecks/README.md)
 
