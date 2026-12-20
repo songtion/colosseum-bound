@@ -207,7 +207,9 @@ public sealed partial class Run
     public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f,0,0,40,2.6f,2.6f,40,3.3f,40,3.5f,40};
     public static bool Hostile(int item) => item>=0 && item<ItemMode.Length && ItemMode[item]!=0;
     // Gold prices rise with the contract, in proportion to its debt.
-    public int StagePrice(int basePrice) => (int)Math.Max(1,((long)basePrice*Debts[Math.Clamp(Round,0,Debts.Length-1)]+Debts[0]/2)/Debts[0]);
+    // Prices climb with the pact, but far slower than the debt: x1, x1.3, x1.6, x2.
+    public static readonly float[] PriceStep={1,1.3f,1.6f,2};
+    public int StagePrice(int basePrice) => Math.Max(1,(int)Math.Round(basePrice*PriceStep[Math.Clamp(Round,0,PriceStep.Length-1)]));
     public int ItemCost(int i) { int p=StagePrice(ItemPrice[i]); return Has(Perk.Regular) ? (p*7+9)/10 : p; }
     // Goods carried into a match: one of each kind, one per slot. Two slots
     // to begin with; renewal notes add up to two more. One hotkey per slot.
