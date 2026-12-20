@@ -110,7 +110,7 @@ public sealed partial class Run
         int principal=Debts[s.Round];
         // A whole-price advance rounded up at 150% is always 3n or 3n+2.
         // Saves from before tickets hold gold credit of up to 51.
-        int maxCredit=Math.Max(CreditCost(RareTickets),CreditCost(Math.Max(ItemPrice.Max(),Goods.Max(g=>g.Price)),gold:true));
+        int maxCredit=Math.Max(CreditCost(RareTickets),CreditCost((int)Math.Ceiling(Math.Max(ItemPrice.Max(),Goods.Max(g=>g.Price))*PriceStep.Max()),gold:true));
         Require(s.DealDebt is >=0 and <=int.MaxValue/2 && s.OfferDay>=0 && s.OfferDay<=s.Round+1 && s.Clause>=-1 && s.Clause<Deals.Length &&
             s.Redials is 0 or 1 && s.PocketBonus is >=0 and <=MaxPocketBonus &&
             s.Fortune is >=0 and <=MaxLuck && (s.Fortune%FortuneStep==0 || s.Fortune==MaxLuck));
