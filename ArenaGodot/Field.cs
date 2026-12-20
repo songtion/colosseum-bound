@@ -279,7 +279,11 @@ public partial class Game
                     else if(g.Shield || g.Kind==5)victim.Body.React("guard");
                 }
                 sound.Play("hit",.85f+random.NextSingle()*.36f);
-                if(nearby || amount>=20)Pop(g,"-"+amount,White,18,.46f);
+                if(nearby || amount>=20)
+                {
+                    int edge=key=="정타" && f!=g && match.MatchupsOn ? f.Edge(g) : 0;
+                    Pop(g,"-"+amount+(edge>0?"▲":edge<0?"▽":""),edge>0?RankGood:edge<0?Soft:White,18,.46f);
+                }
                 break;
             case "띄움":
                 var lofted=actors[g.Kind];

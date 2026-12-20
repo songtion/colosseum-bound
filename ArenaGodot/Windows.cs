@@ -132,7 +132,7 @@ public partial class Game
         pen.DrawLine(At(22,192),At(w-22,192),Bronze,2);
         void Stat(int i,string key,string value,Func<Fighter,float> rank)
         {
-            float sx=i<4?24:w/2+14,sy=220+(i%4)*32;
+            float sx=i<4?24:w/2+14,sy=214+(i%4)*28;
             int r=RankOf(f,rank);
             Put(key,sx,sy,18,Soft,-1,100);
             Put(value,sx+186,sy,20,White,1,80);
@@ -144,7 +144,12 @@ public partial class Game
         Stat(4,"힘",f.Strength.ToString(),g=>g.Strength);
         Stat(5,"민첩",f.Agility.ToString(),g=>g.Agility);
         Stat(6,"지능",f.Intellect.ToString(),g=>g.Intellect);
-        Put($"힘 체력{f.MaxHp}·패링{f.Parry*100:F0}%   민첩 공속{f.Speed:0.00}·회피{f.Dodge*100:F0}%·이속{f.MoveSpeed:0.0}   지능 치명{f.Crit*100:F0}%·사거리{f.Reach:F1}",24,316,14,Soft,-1,640);
+        Put($"힘 체력{f.MaxHp}·패링{f.Parry*100:F0}%   민첩 공속{f.Speed:0.00}·회피{f.Dodge*100:F0}%·이속{f.MoveSpeed:0.0}   지능 치명{f.Crit*100:F0}%·사거리{f.Reach:F1}",24,294,14,Soft,-1,640);
+        // Class matchup against today's field: 힘 > 민첩 > 지능 > 힘.
+        string Foes(int edge)=>string.Join("·",match.Fighters.Where(g=>g!=f && f.Edge(g)==edge).Select(g=>g.Job));
+        Put(Fighter.Groups[f.Group]+" "+f.TypeLabel,24,318,15,Brass,-1,130);
+        Put("▲ "+Foes(1),160,318,15,RankGood,-1,250);
+        Put("▽ "+Foes(-1),424,318,15,RankBad,-1,240);
         pen.DrawLine(At(22,334),At(w-22,334),Bronze,2);
         void Ability(int i,string label,string name,string detail,Color tint)
         {
@@ -191,6 +196,7 @@ public partial class Game
         string[] rows={
             "검투사 위에 마우스를 올려 기술을 확인해. 지목한 선수가 죽이거나 죽을 때 화면이 다가가며 느려져.",
             "전투력은 스킬과 성격을 빼고 계산해. 약할수록 배당이 높아.",
+            "상성: 힘(강타·중갑) > 민첩(관통·경갑) > 지능(마법·천옷) > 힘. 유리하면 피해 ×1.2, 불리하면 ×0.85.",
             $"한 선수에게 베팅. 기본 판돈은 최소 {Run.MinStake}G 또는 잔액 {Run.FloorOfPurse}% 중 큰 금액부터. 올인 허가증을 받으면 잔액 전부 베팅 가능.",
             "생존 보상은 (판돈 + 카드 수당 × 최종 연계 + 판 위 보너스) × 배당. 판돈 비례 보상은 베팅이 확정된 금액 기준.",
             "첫 상점에서 먼저 산 시작 카드의 동작을 이으면 다음 경기 한 번, 판돈의 40%가 판 위에 추가돼.",

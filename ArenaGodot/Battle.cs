@@ -96,6 +96,15 @@ public sealed partial class Fighter
     public int Strength => (int)MathF.Round(MaxHp / 10f + Parry * 40);
     public int Agility => (int)MathF.Round(Speed * 10 + Dodge * 60 + MoveSpeed * 2);
     public int Intellect => (int)MathF.Round(Crit * 80 + Reach * 4);
+    // WC3-style attack/armour types: 힘 > 민첩 > 지능 > 힘. Kind is the class index.
+    public static readonly string[] Groups = { "힘", "민첩", "지능" };
+    public static readonly string[] AttackTypes = { "강타", "관통", "마법" };
+    public static readonly string[] ArmorTypes = { "중갑", "경갑", "천옷" };
+    public int Group => Kind switch { 1 or 5 or 6 => 0, 2 or 3 or 4 => 1, _ => 2 };
+    public string TypeLabel => AttackTypes[Group] + "/" + ArmorTypes[Group];
+    // 1 when this fighter's attacks beat the other's armour, -1 when they are resisted.
+    public int Edge(Fighter g) => (g.Group - Group + 3) % 3 == 1 ? 1 : (Group - g.Group + 3) % 3 == 1 ? -1 : 0;
+    public float Matchup(Fighter g) => Edge(g) switch { 1 => 1.2f, -1 => .85f, _ => 1f };
     // Fortune on the backed fighter for one match: half a point of dodge, parry and critical chance each.
     public int Luck { get; private set; }
     internal void Favor(int points)
@@ -202,6 +211,8 @@ public sealed partial class Battle
         // First day of the easier arena: four or three walk out, a lone
         // survivor only now and then, an incident about every third day.
         public int EasyDay { get; init; }
+        // First day of class matchups (×1.2 / ×0.85). Absent in older saves.
+        public int MatchupDay { get; init; }
         public int OrderVersion { get; init; }
         public DayPlan[] Plans { get; init; }
     }
@@ -306,11 +317,11 @@ public sealed partial class Battle
     // Only pickups can alter a seeded simulation between ticks. Replaying them
     // also reconstructs the AI, all random streams and returning fighters.
     public State Capture() => new(_seed, Day, _ticks, _pending, _pickups.ToArray())
-        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay,
+        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay, MatchupDay=_matchupDay,
             OrderVersion=1, Plans=_plans.Count==0 ? null : _plans.ToArray() };
     // Survivors used to come back with 30% of their health restored. Days
     // already played in an older save replay that way; later days heal fully.
-    int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1;
+    int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1, _matchupDay = 1;
 
     // Reconstruct old results with the exact rules that earned them. Migrate at
     // a recorded tick so a second save/reload follows the same path.
@@ -359,7 +370,8 @@ public sealed partial class Battle
         {
             _compactDay=state.CompactDay==0 ? state.Day : state.CompactDay,
             _compactTick=state.CompactDay==0 ? state.Ticks : state.CompactTick,
-            _healDay=state.HealDay is >= 1 ? state.HealDay : state.Day + 1
+            _healDay=state.HealDay is >= 1 ? state.HealDay : state.Day + 1,
+            _matchupDay=state.MatchupDay is >= 1 ? state.MatchupDay : state.Day + 1
         };
         battle.ReadPlans(state);
         battle._legacyRules=battle._compactDay>1 || battle._compactTick>0;
@@ -429,6 +441,9 @@ public sealed partial class Battle
     // Extra return for long shots, 0 turns it off. The survival part of a price stops at x6.
     public const int SurvivalCap = 24;
     public static float LongBoost = 0;
+    // Off only in balance runs, to compare against the untyped rules.
+    public static bool Matchups = true;
+    public bool MatchupsOn => Matchups && Day >= _matchupDay;
     int Price(float lead)
     {
         // Fitted per number of survivors (four, three and one re-simulated 12-19).
@@ -1014,6 +1029,8 @@ public sealed partial class Battle
     {
         if (Done || !g.Alive || (g.Kind == 1 && g.UltTimer > 0)) return 0;
         if (!status && !relic && f.Relic==RelicStart+7 && f.RelicUntil==0 && (f.SkillAttack || f.ArtResolving || f.ArtFlow>0 || f.UltCasting)) ArmEcho(f,g,raw);
+        // Class matchup. Relic and sponsor damage is untyped.
+        if (MatchupsOn && !relic && f != g) raw = (int)MathF.Round(raw * f.Matchup(g));
         if (!execute && g.Active(2)) raw = (int)MathF.Round(raw * .55f);
         if (g.Hex > 0) raw = (int)MathF.Round(raw * 1.3f);
         if (g.Goad > 0) raw = (int)MathF.Round(raw * 1.3f);

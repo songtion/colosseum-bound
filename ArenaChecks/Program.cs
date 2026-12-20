@@ -2,6 +2,22 @@
 // Tests use production sources. Alternate debt amounts live only in this process.
 using System.Text.Json;
 
+// Class matchups: 힘 > 민첩 > 지능 > 힘, ×1.2 for the winner of the pair, ×0.85 the other way.
+{
+    var field = new Battle(1).Fighters;
+    foreach (var f in field) foreach (var g in field)
+    {
+        float m = f.Matchup(g), back = g.Matchup(f);
+        int step = (g.Group - f.Group + 3) % 3;
+        if (step == 0 ? m != 1 || back != 1 : step == 1 ? m != 1.2f || back != .85f : m != .85f || back != 1.2f)
+            throw new InvalidOperationException($"matchup {f.Job}->{g.Job} {m}");
+    }
+    if (string.Join(",", field.OrderBy(f => f.Kind).Select(f => f.Group)) != "2,0,1,1,1,0,0,2")
+        throw new InvalidOperationException("matchup groups");
+}
+// The fixtures below replay seeded fights recorded before matchups existed.
+Battle.Matchups = false;
+
 if (args.FirstOrDefault() == "payouts") { PayoutChecks.RunAll(); return; }
 if (args.FirstOrDefault() == "notes") { Extra.TestNotes(); return; }
 if (args.FirstOrDefault() == "noteall") { NoteChecks.RunAll(); DealContractChecks.RunAll(); TriggerNoteChecks.RunAll(); Extra.TestNotes(); return; }
