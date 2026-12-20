@@ -264,7 +264,10 @@ public partial class Game
             case 1: // 발도
                 if (land) { AddScar(e.End - side * 1.1f, side, 1, 2.2f); Jolt(.07f); }
                 if (t >= -.03f && t < .16f)
-                    BladeSolid(live + Sky * 1.1f - d * .2f, live + Sky * 1.18f + d * 1.9f, side, .08f, Steel);
+                    {
+                    BladeSolid(live + Sky * 1.1f - d * .3f, live + Sky * 1.18f + d * 2.7f, side, .16f, Steel);
+                    Crescent(dst + d * (.2f + 1.2f * ClampFx(t / .16f)), d, side, 1.1f, AshFlash);
+                }
                 break;
             case 2: // 파쇄격
                 if (land) { AddScar(floor, d, 0, 1.7f); Jolt(.18f); }
@@ -300,7 +303,7 @@ public partial class Game
                     if (tt < -.06f || tt > .14f) continue;
                     float ext = ClampFx((tt + .06f) / .07f), len = Min(3.6f, src.DistanceTo(dst) + .4f);
                     W off = side * (j == 0 ? -.14f : .14f);
-                    Spike(src + d * .5f + off, src + d * (.5f + len * ext) + off, .1f, Steel, 4);
+                    Spike(src + d * .5f + off, src + d * (.5f + len * ext) + off, .17f, Steel, 4);
                 }
                 if (land) Jolt(.06f);
                 break;
@@ -315,7 +318,10 @@ public partial class Game
                 if (land) Jolt(.07f);
                 break;
             case 6: // 심장 꿰기
-                if (t >= 0 && t < .32f) Spike(dst - d * .25f, dst + d * (1.5f * ClampFx(t / .05f)), .1f * ClampFx(fade * 2.5f), Gore, 4);
+                if (t >= 0 && t < .32f) {
+                    Spike(dst - d * .4f, dst + d * (2.2f * ClampFx(t / .05f)), .18f * ClampFx(fade * 2.5f), Gore, 4);
+                    Debris(floor, t / .32f, 5, 1.2f, seed, Gore, .07f);
+                }
                 if (land) Jolt(.08f);
                 break;
             case 7: // 피의 원반
@@ -378,17 +384,17 @@ public partial class Game
             {
                 if (t < -.1f || u >= 1) break;
                 float a = -1.5f + 3.4f * ClampFx((t + .1f) / .3f), s = ClampFx(fade * 4);
-                W arm = side * Cos(a) + d * Sin(a), pivot = dst + Sky * .45f, end = pivot + arm * 1.5f * s, hook = arm.Cross(Sky);
-                Rod(pivot - arm * .5f * s, end, .04f, Coal, 4);
-                BladeSolid(end, end + (hook * .95f - Sky * .3f + arm * .1f) * s, Sky, .17f, Witch);
+                W arm = side * Cos(a) + d * Sin(a), pivot = dst + Sky * .45f, end = pivot + arm * 2.1f * s, hook = arm.Cross(Sky);
+                Rod(pivot - arm * .7f * s, end, .055f, Coal, 4);
+                BladeSolid(end, end + (hook * 1.5f - Sky * .45f + arm * .15f) * s, Sky, .26f, Witch);
                 if (land) Jolt(.08f);
                 break;
             }
             case 14: // 낙인
             {
                 float y = t < 0 ? 2.4f * (1 - prep * prep) + .06f : .06f + .5f * ClampFx((t - .12f) / .2f), s = ClampFx(fade * 4);
-                Frustum(floor + Sky * y, Sky * .1f, .62f * s, .62f * s, Gore, 6);
-                Rod(floor + Sky * (y + .1f), floor + Sky * (y + 1.7f) - d * .5f, .045f * s, Coal, 4);
+                Frustum(floor + Sky * y, Sky * .14f, .95f * s, .95f * s, Gore, 6);
+                Rod(floor + Sky * (y + .1f), floor + Sky * (y + 2.2f) - d * .6f, .07f * s, Coal, 4);
                 if (land) { AddScar(floor, d, 2, .75f); Jolt(.1f); }
                 break;
             }
@@ -408,8 +414,13 @@ public partial class Game
                 W to = e.End - live; to.Y = 0;
                 if (t < 0 || t > .3f || to.LengthSquared() < .01f) break;
                 to = to.Normalized();
-                BladeSolid(live + Sky * 1.15f + to * .35f, live + Sky * 1.15f + to * (.35f + 1.1f * ClampFx(t / .05f)), Sky, .07f, Steel);
-                if (land) Jolt(.07f);
+                for (int i = -1; i <= 1; i++)
+                {
+                    W fan = (to + to.Cross(Sky) * (i * .35f)).Normalized();
+                    BladeSolid(live + Sky * (1.15f + i * .12f) + fan * .35f, live + Sky * (1.15f + i * .12f) + fan * (.35f + 1.7f * ClampFx(t / .05f)), Sky, .13f, i == 0 ? Steel : GloomFlash);
+                }
+                Debris(e.Start, t / .3f, 7, 1.3f, seed, Coal, .1f);
+                if (land) { AddScar(e.Start, d, 2, .7f); Jolt(.09f); }
                 break;
             }
             case 17: // 도약 강타
@@ -433,14 +444,25 @@ public partial class Game
                     }
                 break;
             case 20: case 26: // 돌진, 용의 발차기
-                if (land) Jolt(.15f);
-                Debris(floor, t < 0 ? 0 : u, 6, 1.5f, seed, StoneMid, .1f);
+                if (land) { AddScar(e.Start, d, 1, System.Math.Max(.5f, e.Start.DistanceTo(live))); Jolt(.17f); }
+                if (t < 0 && prep > .5f)
+                {
+                    W nose = live + Sky * (id == 20 ? 1f : 1.3f) + d * 1.5f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        W fin = (Sky * Cos(i * PI / 2 + .8f) + side * Sin(i * PI / 2 + .8f)) * .55f;
+                        BladeSolid(nose - d * 1.5f + fin, nose, fin, .16f, id == 20 ? Steel : Lava);
+                    }
+                }
+                if (t >= 0 && t < .2f) Crescent(dst + d * (.3f + 1.5f * t / .2f), d, id == 20 ? side : Sky, 1f, id == 20 ? Steel : Lava);
+                Debris(floor, t < 0 ? 0 : u, 9, 2f, seed, StoneMid, .13f);
+                Upheave(floor, t, u, 5, .5f, .55f, seed, StoneMid);
                 break;
             case 22: // 띄워 베기
             {
                 if (land) { AddScar(e.End - d * .9f, d, 1, 1.8f); Jolt(.1f); }
                 float v = ClampFx(t / .22f);
-                if (t >= 0 && v < 1) Crescent(dst + Sky * (-.7f + 2.4f * v), Sky, side, .7f, Steel);
+                if (t >= 0 && v < 1) Crescent(dst + Sky * (-.7f + 2.8f * v), Sky, side, 1.1f, Steel);
                 Debris(floor, t < 0 ? 0 : u, 5, 1f, seed, StoneMid, .08f);
                 break;
             }
@@ -455,7 +477,7 @@ public partial class Game
                     for (int s = -1; s <= 1; s += 2)
                     {
                         W cut = (side * s + Sky * .55f).Normalized();
-                        BladeSolid(dst - cut * 1.1f, dst + cut * 1.1f, d, .08f, s < 0 ? Steel : MoonFlash);
+                        BladeSolid(dst - cut * 1.5f, dst + cut * 1.5f, d, .16f, s < 0 ? Steel : MoonFlash);
                     }
                 break;
             case 24: // 전투의 함성
@@ -470,9 +492,11 @@ public partial class Game
                 if (t >= -.06f && t < .26f)
                 {
                     W c = live + Sky * 1.1f + d * (.7f + .55f * ClampFx((t + .06f) / .08f));
-                    Slab(c, side * .42f, Sky * .55f, d * .05f, Steel);
-                    Slab(c, side * .08f, Sky * .55f, d * .07f, Gilt);
-                    Spike(c, c + d * .32f, .16f, Gilt, 6);
+                    Slab(c, side * .62f, Sky * .8f, d * .06f, Steel);
+                    Slab(c, side * .1f, Sky * .8f, d * .09f, Gilt);
+                    Slab(c, side * .62f, Sky * .1f, d * .09f, Gilt);
+                    Spike(c, c + d * .5f, .22f, Gilt, 6);
+                    Debris(floor, ClampFx(t / .26f), 6, 1.4f, seed, StoneMid, .1f);
                 }
                 if (land) Jolt(.16f);
                 break;
@@ -483,7 +507,7 @@ public partial class Game
                     if (go <= 0 || u >= 1) continue;
                     W from = e.Start + Sky * 1.7f, to = e.Start + TurnFx(d, (i - 2) * .3f) * 4.4f + Sky * .05f;
                     W tip = from.Lerp(to, go), back = (from - to).Normalized();
-                    BladeSolid(tip + back * .7f * ClampFx(fade * 3), tip, side, .07f, Steel);
+                    BladeSolid(tip + back * 1.1f * ClampFx(fade * 3), tip, side, .12f, Steel);
                 }
                 break;
             case 28: // 쌍날 투척
@@ -725,7 +749,7 @@ public partial class Game
                 int beat = (int)(clock / .15f);
                 if (FracFx(clock / .15f) > .6f) break;
                 W cut = (fwd.Cross(Sky) * (beat % 2 == 0 ? 1 : -1) + Sky * (.4f + .5f * Sin(beat * 2.1f))).Normalized();
-                BladeSolid(tp - cut * 1f, tp + cut * 1f, fwd, .07f, beat % 2 == 0 ? Steel : AshFlash);
+                BladeSolid(tp - cut * 1.5f, tp + cut * 1.5f, fwd, .15f, beat % 2 == 0 ? Steel : AshFlash);
                 break;
             }
             case 30: // 연속 찌르기
@@ -734,8 +758,8 @@ public partial class Game
                 if (fwd.LengthSquared() < .01f) break;
                 fwd = fwd.Normalized();
                 W tip = chest + fwd * (1.1f + 1.7f * Abs(Sin(clock * 21)));
-                Rod(chest - fwd * .7f, tip - fwd * .35f, .035f, Wood, 4);
-                Spike(tip - fwd * .4f, tip, .08f, Steel, 4);
+                Rod(chest - fwd * .7f, tip - fwd * .5f, .05f, Wood, 4);
+                Spike(tip - fwd * .6f, tip, .14f, Steel, 4);
                 break;
             }
             case 41: // 혜성 광선
