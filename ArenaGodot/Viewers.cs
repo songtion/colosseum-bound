@@ -16,6 +16,9 @@ public partial class Game
     List<string> viewerPool;
     float viewerClock;
     int viewerGoal;
+    bool viewerScored;
+    // Each viewer's record across the session: picks that survived, picks made.
+    readonly Dictionary<string,(int Hit,int Bet)> viewerRecord=new();
     static readonly Color ViewerGrey=new("a8a39b");
     static readonly string[] IdHead={"모래","철검","피바람","금화","야수","새벽","돌주먹","빚쟁이","관중석","콜로","검은방패","황소","붉은깃","늑대","전차","투구","흑표","사자굴","잿빛","도박꾼"};
     static readonly string[] IdTail={"러버","왕","팬","덕후","장인","귀신","냥","맨","대장","단골","요정","킹","충","형","누나","각"};
@@ -33,6 +36,7 @@ public partial class Game
             viewerPool=ids.ToList();
         }
         viewerBets.Clear();
+        viewerScored=false;
         viewerGoal=viewerRng.Next(34,61);
         viewerClock=.8f;
     }
@@ -40,6 +44,15 @@ public partial class Game
     void TickViewers(float dt)
     {
         foreach(var b in viewerBets)b.Age+=dt;
+        if(phase==Phase.Result && !viewerScored)
+        {
+            viewerScored=true;
+            foreach(var b in viewerBets)
+            {
+                viewerRecord.TryGetValue(b.Id,out var r);
+                viewerRecord[b.Id]=(r.Hit+(b.Pick.Alive?1:0),r.Bet+1);
+            }
+        }
         if(phase!=Phase.Betting || viewerBets.Count>=viewerGoal)return;
         if((viewerClock-=dt)>0)return;
         viewerClock=.08f+.22f*viewerRng.NextSingle();
@@ -79,12 +92,17 @@ public partial class Game
         var panel=new Rect2(1362,74,230,468);
         Box(panel,Dark,Brass,false);
         Text("정답 시청자",1477,96,19,Yellow);
-        Text($"{right.Count} / {viewerBets.Count}명",1477,118,14,Soft);
+        Text($"{right.Count} / {viewerBets.Count}명  ·  누적 적중률",1477,118,14,Soft);
         pen.DrawLine(new(1374,132),new(1580,132),Bronze,1);
         const int rows=19;
         int shown=Math.Min(right.Count,rows*2-(right.Count>rows*2?1:0));
         for(int i=0;i<shown;i++)
-            Text(right[i],1373+(i/rows)*110,148+(i%rows)*20.5f,13,White,-1,104);
+        {
+            float cx=1373+(i/rows)*110,cy=148+(i%rows)*20.5f;
+            viewerRecord.TryGetValue(right[i],out var r);
+            Text(right[i],cx,cy,13,White,-1,72);
+            if(r.Bet>0)Text(100*r.Hit/r.Bet+"%",cx+104,cy,12,Yellow,1,34);
+        }
         if(shown<right.Count)Text($"외 {right.Count-shown}명",1483,148+(rows-1)*20.5f,13,Soft,-1,104);
         if(right.Count==0)Text("아무도 못 맞힘",1477,160,15,Soft);
     }
