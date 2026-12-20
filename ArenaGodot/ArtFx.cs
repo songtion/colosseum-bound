@@ -283,6 +283,7 @@ public partial class Game
                 6 or 7 or 14 => BloodFlash,
                 10 or 13 => Witch,
                 12 => Briar,
+                >= 16 => ArtGlint[id-16],
                 _ => SteelFlash
             };
             FxStar(hand,.045f+.093f*prep,glint,prep);
@@ -452,6 +453,9 @@ public partial class Game
                     }
                 }
                 else if(u<.52f) FxBurst(hand+Sky,u/.52f,8,.89f,StarIce);
+                break;
+            default:
+                NewArtFx(e,id,t,u,prep,live,d,side,hand,dst,floor);
                 break;
         }
     }

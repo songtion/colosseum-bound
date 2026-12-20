@@ -73,7 +73,7 @@ public partial class Game
         float time = key switch
         {
             "공격" => .16f,
-            "스킬" when amount==2 => .58f,
+            "스킬" when amount==2 => f.ArtShow,
             "스킬" => f.Kind switch { 3 => 1.27f, 4 => .52f, 7 => .52f, _ => .38f },
             "역전기" => f.Kind switch { 1 or 6 => 3, 4 => .82f, 7 => .86f, _ => .65f },
             "상태이상" => .54f, "지속 피해" => f.DamageElement==1 ? .62f : .28f, "패시브" => .61f,
@@ -94,7 +94,7 @@ public partial class Game
             ContactArt=contact, DamageElement=f.DamageElement, ChainFrom=lastArc[f.Kind]??a,
             Seed=key is "정타" or "지속 피해" or "처치" or "돌발" ? ++spatterIndex*2.39996f : 0
         });
-        if(contact==8)lastArc[f.Kind]=b;
+        if(contact==8 || (contact is 29 or 34 && lastArc[f.Kind]==null))lastArc[f.Kind]=b;
         // No blood on the lens: it spreads only over the arena floor.
     }
 
@@ -105,7 +105,7 @@ public partial class Game
         TickLensBlood(dt);
         trails.ClearSurfaces();
         drawingTrails = false;
-        if(phase==Phase.Fight) DrawActiveConditions();
+        if(phase==Phase.Fight){ DrawActiveConditions(); DrawArtZones(); DrawArtFlows(); }
         if(arena.Visible)DrawEnchants(dt);
         if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);}
         for(int i=combatFx.Count-1;i>=0;i--)
@@ -250,6 +250,7 @@ public partial class Game
             case "정타":
                 W hit=dst-d*.28f+Towards*.25f;
                 if(e.ContactArt is 8 or 15) SpellContactFx(e,dst,t);
+                else if(e.ContactArt>=16) NewContactFx(e,dst,d,t);
                 BloodSpurt(e,dst,d,t);
                 FxBurst(hit,t/.25f,7,.91f,HotFlash);
                 if(t<.12f) FxStar(hit,Math.Clamp(.08f+e.Count*.002f,.1f,.2f)*(1-t*3),HotFlash,1-t*8);

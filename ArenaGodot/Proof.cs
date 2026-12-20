@@ -561,11 +561,52 @@ public partial class Game
                 step++;break;
         }
     }
+    // --checkpoint-probe=arts<id>: one fighter carries the art and is photographed
+    // late in the windup and at set moments after release. Nobody else has an art.
+    bool artWas;
+    float artAt=-1;
+    int artShot;
+    void CheckArts()
+    {
+        int id=int.Parse(checkMode[4..]);
+        if(step==-1)
+        {
+            title=false;run=ProofRun(1821+id);
+            BindRun();
+            foreach(var g in match.Fighters)g.ForceArt(g.Kind==Fighter.ArtUser(id)?id:-1);
+            run.Bet(match.Fighters[0]);
+            mouse=Vector2.Zero;
+            speed=1;Primary();step=0;
+            return;
+        }
+        var f=match.Fighters.First(g=>g.Kind==Fighter.ArtUser(id));
+        void Shot(string tag)
+        {
+            // Crop around the caster and the target, enlarged for reading.
+            artShot++;
+            RenderingServer.ForceDraw(false);
+            using var image=GetViewport().GetTexture().GetImage();
+            Vector2 scale=new Vector2(image.GetWidth(),image.GetHeight())/new Vector2(1600,900);
+            Vector2 mid=(actors[f.Kind].Base+actors[f.Target.Kind].Base)*.5f*scale-new Vector2(0,70);
+            var box=new Rect2I((int)mid.X-300,(int)mid.Y-200,600,400).Intersection(new Rect2I(0,0,image.GetWidth(),image.GetHeight()));
+            if(box.Size.X<40 || box.Size.Y<40)return;
+            using var cut=image.GetRegion(box);
+            cut.SavePng(System.IO.Path.Combine(proof,id+"-"+tag+".png"));
+        }
+        if(f.ArtCasting && f.Windup<.07f && artShot==0)Shot("a");
+        if(artWas && !f.ArtCasting && artShot==1 && f.Alive && f.Stun<=0){ artAt=match.Time;artShot=2; }
+        artWas=f.ArtCasting;
+        float since=artAt<0?-1:match.Time-artAt;
+        float[] when={.06f,.22f,.5f,.85f,1.4f};
+        if(artShot>=2 && artShot<7 && since>=when[artShot-2])Shot(((char)('b'+artShot-2)).ToString());
+        if(match.Done || clock>30 || artShot==7 || !f.Alive){ Forget();GetTree().Quit(); }
+    }
     void UpdateCheck()
     {
         if(!IsCheck)return;
         clock+=.016667f;
         if(checkMode=="rewards"){CheckRewardCamera();return;}
+        if(checkMode.StartsWith("arts")){CheckArts();return;}
         if(checkMode=="extras"){CheckExtras();return;}
         if(checkMode=="expansion"){CheckExpansion();return;}
         if(checkMode=="seals"){CheckSeals();return;}

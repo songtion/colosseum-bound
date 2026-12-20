@@ -14,12 +14,12 @@ public partial class Game
         public ShaderMaterial Glow;
         public V Base, Top;
         public float Hit, Swing, Death, Evade;
-        public float Facing, DodgeLength, Charge, Block, Counter;
+        public float Facing, DodgeLength, Charge, Block, Counter, Loft, LoftSpan;
         public NV DodgeDir;
         public void Show(bool show) { Body.Visible=Foot.Visible=show; }
         public void Reset(Fighter f)
         {
-            Hit=Swing=Death=Evade=Charge=Block=Counter=0;
+            Hit=Swing=Death=Evade=Charge=Block=Counter=Loft=0;
             Facing=-Math.Sign(f.Pos.X)*.52f;
             Body.Build(f);
             Body.Scale=Vector3.One*TierSize[f.Tier];
@@ -92,6 +92,14 @@ public partial class Game
             at/=Math.Max(1,(at/Battle.ArenaBounds).Length());
             float hop=0;
             if(f.Alive && phase==Phase.Betting)Entering(f,ref at,ref hop,ref move,ref a.Facing);
+            // Launched into the air by an uppercut.
+            float loft=0;
+            if(a.Loft>0)
+            {
+                a.Loft-=dt;
+                loft=f.Alive?MathF.Sin(MathF.PI*Math.Clamp(1-a.Loft/a.LoftSpan,0,1)):0;
+                hop+=1.7f*loft;
+            }
             float fall=f.Fallen?a.Death:0;
             if(f.Fallen)
             {
@@ -108,6 +116,7 @@ public partial class Game
             a.Body.Pose(poseClock,dt,a.Facing,move,charge,Math.Max(0,a.Swing)/.30f,
                 Math.Max(0,a.Hit)/.17f,evade,a.Death,f==lookTarget,f.UltCasting || f.UltTimer>0);
             if(f.Fallen)a.Body.RotateObjectLocal(Vector3.Right,fall*2.2f);
+            if(loft>0)a.Body.RotateObjectLocal(Vector3.Right,-1.25f*loft);
             a.Base=cam.UnprojectPosition(world);
             float height=(f.Kind is 2 or 6 or 7?2.14f:1.99f)*a.Body.Scale.Y;
             a.Top=cam.UnprojectPosition(world+Vector3.Up*height);
@@ -195,7 +204,7 @@ public partial class Game
             a.Charge=f.Windup;
             if(key=="역전기" || (key=="스킬" && amount!=1))
             {
-                if(key=="스킬" && amount==2)a.Body.React(f.ArtMotion,f.Side);
+                if(key=="스킬" && amount==2)a.Body.React(f.ArtMotion,f.Side,f.ArtFlowSpan);
                 else if(f.Kind==5 && a.Block>0)a.Counter=.115f;
                 else if(a.Evade<=0)
                     a.Body.React(f.Kind switch {0 or 2=>"thrust",1=>key=="역전기"?"guard":"heavy",
@@ -247,13 +256,18 @@ public partial class Game
                 a.Swing=.30f;
                 var victim=actors[g.Kind];
                 victim.Hit=.17f;
-                if(g.Alive && victim.Block<=0 && g.Windup<=0 && victim.Evade<=0)
+                if(g.Alive && victim.Block<=0 && g.Windup<=0 && victim.Evade<=0 && g.ArtFlow<=0)
                 {
                     if(g.Stun>.12f || amount>=g.MaxHp*.13f)victim.Body.React("stagger");
                     else if(g.Shield || g.Kind==5)victim.Body.React("guard");
                 }
                 sound.Play("hit",.85f+random.NextSingle()*.36f);
                 if(nearby || amount>=20)Pop(g,"-"+amount,White,18,.46f);
+                break;
+            case "띄움":
+                var lofted=actors[g.Kind];
+                lofted.Loft=lofted.LoftSpan=amount/1000f;
+                lofted.Body.React("stagger");
                 break;
             case "낙사":
                 sound.Play("metal",.62f);

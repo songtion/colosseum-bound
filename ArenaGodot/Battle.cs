@@ -462,6 +462,7 @@ public sealed partial class Battle
         Fighters.Clear();
         Alive = 8;
         _pending = _ticks = _strikeId = 0;
+        Zones.Clear();
         ResetRecords();
         if (Day != 1) _rng.Shuffle(_order);
         var tiers = Day >= _tierDay ? DayTiers(previous) : null;
@@ -582,10 +583,13 @@ public sealed partial class Battle
         TickHazard();
         TickBeast();
         TickDrops();
+        TickZones();
+        if (Done) return;
         foreach (var f in Fighters)
         {
             if (!f.Alive) continue;
             f.TickArt(Tick);
+            if (f.ArtFlow > 0 && (f.Stun > 0 || _onBeast[f.Kind])) f.ArtFlow = 0;
             f.SwingCd -= Tick * f.Tempo;
             f.SkillCd -= Tick * (f.Active(4) ? 2 : 1);
             f.Stun -= Tick;
@@ -668,6 +672,7 @@ public sealed partial class Battle
 
     private void Move(Fighter f)
     {
+        if (f.ArtFlow > 0) { FlowMove(f); return; }
         var delta = f.Target.Pos - f.Pos;
         var dir = Unit(delta);
         float distance = delta.Length();
@@ -690,9 +695,13 @@ public sealed partial class Battle
         }
         if (f.Ailments[2] > 0) velocity *= .6f;
         velocity *= f.GoodsMove;
+        if (f.Cage > 0) velocity = default;
         f.Velocity = Vector2.Lerp(f.Velocity, f.Stun > 0 ? Vector2.Zero : velocity, .24f);
         if (f.Windup is > 0 and < .17f && f.SkillAttack && f.Kind is 1 or 5 && f.Stun <= 0 && f.Root <= 0)
             f.Velocity = dir * Math.Clamp((distance - 2f) / f.Windup, 0, 22);
+        // Leaps and charges cover the ground in the last moments of the windup.
+        if (f.ArtCasting && f.Windup > 0 && f.Windup < f.ArtRush && f.Stun <= 0 && f.Root <= 0 && f.Cage <= 0)
+            f.Velocity = dir * Math.Clamp((distance - f.ArtStop) / f.Windup, 0, 26);
         f.Pos += (f.Velocity + f.Push) * Tick;
         f.Push *= PushDecay;
         Bound(f);
@@ -728,6 +737,7 @@ public sealed partial class Battle
 
     private void Act(Fighter f)
     {
+        if (f.ArtFlow > 0) { FlowArt(f); return; }
         if ((_legacyRules || f.HasFinisher) && !f.UltUsed && TryUltimate(f)) return;
         if (f.Windup > 0)
         {
@@ -873,7 +883,7 @@ public sealed partial class Battle
         crit = f.Active(1) || _rng.NextSingle() < f.Crit;
         float pressure = 1f + .13f * Math.Max(0, Time - 23);
         float damage = f.Attack * (1 - .01f * g.Defense) * scale * (crit ? 1.5f : 1)
-            * (.87f + .26f * _rng.NextSingle()) * pressure;
+            * (.87f + .26f * _rng.NextSingle()) * pressure * (f.Fury > 0 ? 1.3f : 1);
         return (int)MathF.Round(damage);
     }
 
@@ -991,6 +1001,7 @@ public sealed partial class Battle
     private void StartUltimate(Fighter f, Fighter g, float windup)
     {
         f.ArtCasting = false;
+        f.ArtFlow = 0;
         f.UltUsed = true;
         f.Target = g;
         f.Stun = 0;

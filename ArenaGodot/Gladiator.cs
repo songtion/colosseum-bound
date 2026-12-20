@@ -441,13 +441,26 @@ public partial class Gladiator : Node3D
 
     string clip="";
     float age,length,sign=1,gait;
-    public void React(string key,float direction=1f)
+    // Art clips are split at `strike`: the part before it follows the fighter's
+    // windup, so a leap lands exactly when the simulation resolves the hit.
+    float strike,turns;
+    bool released;
+    public bool Channelling=>clip is "whirl" or "flurry" or "jabs" or "kneel" && age<length;
+    public void React(string key,float direction=1f,float hold=0)
     {
         if(clip=="roll" || (key=="stagger" && clip=="backstep")) return;
         length=key switch {
             "roll"=>.50f, "backstep"=>.36f, "parry"=>.28f, "guard"=>.38f,
             "stagger"=>.35f, "heavy"=>.66f, "thrust"=>.45f, "cast"=>.58f,
-            "riposte"=>.38f, "spin"=>.62f, _=>0 };
+            "riposte"=>.38f, "spin"=>.62f,
+            "leap"=>.95f, "flip"=>.85f, "dash"=>.7f, "bash"=>.62f, "blink"=>.62f, "roar"=>.9f,
+            "launch"=>.8f, "kick"=>.8f, "throw"=>.7f, "stomp"=>.85f, "skycall"=>.95f, "backflip"=>.85f,
+            "whirl"=>hold/.85f, "flurry" or "jabs"=>hold/.8f, "kneel"=>hold/.75f, _=>0 };
+        strike=key switch {
+            "leap" or "flip"=>.62f, "dash"=>.7f, "bash" or "kick" or "skycall"=>.6f, "blink" or "roar" or "launch"=>.5f,
+            "throw" or "stomp"=>.55f, "backflip"=>.4f, "whirl"=>.15f, "flurry" or "jabs"=>.2f, "kneel"=>.25f, _=>0 };
+        released=false;
+        turns=Max(1,Round(hold*3));
         sign=direction<0?-1:1;
         clip=length>0?key:"";
         age=0;
@@ -496,6 +509,11 @@ public partial class Gladiator : Node3D
         float hit,float evade,float death,bool hover,bool ultimate)
     {
         age+=dt;
+        if(strike>0 && !released)
+        {
+            if(windup>0) age=strike*length*(1-windup);
+            else { released=true; age=strike*length; }
+        }
         if(age>=length || death>0) clip="";
         float t=clip.Length==0?0:age/length;
         float Pulse(float peak,float hold)=>Ease(0,peak,t)*(1-Ease(hold,1,t));
@@ -511,25 +529,77 @@ public partial class Gladiator : Node3D
         float cast=clip=="cast"?Pulse(.3f,.73f):0;
         float cut=clip is "heavy" or "cast"?Ease(.39f,.61f,t)*(1-Ease(.68f,1,t)):0;
         float thrust=clip is "thrust" or "riposte"?Ease(.14f,.47f,t)*(1-Ease(.62f,1,t)):0;
+        float Span(float a,float b,float c,float d)=>Ease(a,b,t)*(1-Ease(c,d,t));
+        float Arc(float from,float span)=>Sin(PI*Math.Clamp((t-from)/span,0,1));
+        float hop=0,crouch=0,vanish=0,kick=0,knee=0,roar=0,sky=0,lunge=0,alt=0,rise=0,coil=0;
+        switch(clip)
+        {
+            case "leap":
+                coil=Span(0,.14f,.16f,.3f); hop=1.9f*Arc(.18f,.46f);
+                raise=Span(.2f,.42f,.55f,.64f); cut=Span(.55f,.64f,.82f,1);
+                crouch=.2f*coil+.24f*Span(.6f,.66f,.8f,1);
+                break;
+            case "flip":
+                coil=Span(0,.12f,.14f,.24f); somersault=Ease(.2f,.62f,t); hop=.9f*Arc(.18f,.46f);
+                curl=.6f*Span(.2f,.3f,.5f,.62f);
+                raise=Span(.3f,.5f,.56f,.64f); cut=Span(.56f,.64f,.82f,1);
+                crouch=.22f*Span(.6f,.66f,.8f,1);
+                break;
+            case "backflip":
+                thrust=Span(.2f,.4f,.44f,.58f); somersault=-Ease(.4f,.92f,t); hop=.85f*Arc(.38f,.56f);
+                curl=.55f*Span(.44f,.54f,.78f,.92f);
+                break;
+            case "dash": thrust=Span(.1f,.3f,.82f,1); lunge=Span(.1f,.3f,.7f,.88f); break;
+            case "bash": guard=Span(.08f,.3f,.8f,1); lunge=Span(.1f,.3f,.62f,.8f); break;
+            case "blink":
+                coil=Span(0,.25f,.45f,.5f); vanish=Span(.3f,.5f,.5f,.64f);
+                thrust=Span(.5f,.62f,.8f,1);
+                break;
+            case "whirl":
+                spin=Span(.04f,.15f,.92f,1);
+                spinAngle=sign*Tau*turns*Math.Clamp((t-.12f)/.86f,0,1);
+                break;
+            case "flurry": case "jabs":
+                float beat=t>.2f?Sin(PI*(clip=="jabs"?4:5)*(t-.2f)/.8f):0;
+                coil=Span(0,.12f,.15f,.2f); alt=beat;
+                if(clip=="jabs") thrust=Abs(beat); else cut=Abs(beat);
+                break;
+            case "roar": roar=Span(.15f,.45f,.75f,1); crouch=.14f*Span(0,.15f,.2f,.42f); break;
+            case "launch":
+                coil=Span(0,.3f,.4f,.5f); crouch=.26f*Span(0,.3f,.42f,.52f);
+                rise=Span(.42f,.54f,.8f,1); hop=.42f*Arc(.46f,.4f);
+                break;
+            case "kick": hop=.62f*Arc(.25f,.5f); kick=Span(.35f,.58f,.7f,.9f); break;
+            case "throw":
+                raise=Span(.1f,.4f,.47f,.58f); cut=Span(.47f,.58f,.8f,1); hop=.16f*Arc(.4f,.3f);
+                break;
+            case "stomp":
+                knee=Span(.1f,.4f,.5f,.56f); sky=.5f*Span(.1f,.4f,.5f,.6f);
+                crouch=.24f*Span(.5f,.57f,.8f,1);
+                break;
+            case "kneel": crouch=.36f*Span(.05f,.25f,.92f,1); thrust=Span(.1f,.25f,.92f,1); break;
+            case "skycall": sky=Span(.1f,.4f,.58f,.7f); cut=Span(.58f,.7f,.85f,1); break;
+        }
         float quick=clip==""?Ease(1,.78f,swing)*Ease(0,.68f,swing):0;
         float swingStrike=Max(cut,quick);
         float attack=Max(thrust,swingStrike);
-        float set=clip=="" && windup>0 ? .21f+.79f*Ease(1,.15f,windup):0;
+        float set=clip=="" && windup>0 ? .21f+.79f*Ease(1,.15f,windup):coil;
         float defend=Max(parry,guard);
         float flinch=Max(hit*.6f,stagger)*(1-curl);
         float fall=Ease(.08f,.91f,death);
         float sidestep=clip==""?evade:0;
-        float leap=.28f*backstep+.17f*spin+.1f*sidestep;
+        float leap=.28f*backstep+.17f*spin+.1f*sidestep+hop;
         float sneak=kind==3?.35f:kind==0?.327f:kind==4?.184f:kind==6?.108f:.00f;
         float breath=Sin(clock*3+kind*2.7f);
         gait+=dt*(6+move*5);
         float stride=move*(1-curl)*(1-attack)*(1-defend)*(1-fall);
         float sway=Sin(gait)*stride;
         float h=.939f-.22f*sneak+.012f*breath-.065f*move+.046f*Abs(sway)
-            -.09f*attack-.083f*defend-.046f*set-.065f*stagger;
+            -.09f*attack-.083f*defend-.046f*set-.065f*stagger-crouch;
         V pelvis=new(.038f*sway-.085f*sign*sidestep,h,.269f*attack-.098f*set-.131f*flinch-.094f*backstep);
-        float twist=.125f+.136f*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin;
-        float lean=.064f+sneak+.132f*stride+.27f*attack+.092f*defend-.222f*backstep-.51f*flinch-.34f*raise;
+        float twist=.125f+.136f*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin+.45f*alt-.5f*rise;
+        float lean=.064f+sneak+.132f*stride+.27f*attack+.092f*defend-.222f*backstep-.51f*flinch-.34f*raise
+            +.38f*lunge-.42f*roar-.62f*kick-.2f*sky-.3f*rise+.5f*crouch;
         lean=Mathf.Lerp(lean,1.36f,curl);
         float tilt=-.042f*sway+.19f*sidestep+.125f*sign*parry+.22f*stagger;
         Basis core=Roll(tilt)*Pitch(lean)*Yaw(twist);
@@ -537,7 +607,7 @@ public partial class Gladiator : Node3D
         V crown=pelvis+core*new V(0,.786f,.045f+.028f*sneak);
         Set(Chest,pelvis,core);
         Set(Hips,pelvis,waist);
-        Set(Head,crown,Yaw(twist*.23f)*Pitch(.021f+lean*.33f+.97f*curl-.09f*raise-.12f*flinch)*Roll(tilt*.45f));
+        Set(Head,crown,Yaw(twist*.23f)*Pitch(.021f+lean*.33f+.97f*curl-.09f*raise-.12f*flinch-.45f*roar-.3f*sky)*Roll(tilt*.45f));
         float flap=.03f+.047f*breath+.35f*stride+.53f*spin+.18f*attack;
         Basis cloak=Yaw(twist+spin*.6f)*Pitch(flap);
         Set(Cape,pelvis+core*new V(0,.581f,-.174f),
@@ -553,6 +623,8 @@ public partial class Gladiator : Node3D
             V foot=new(side*(.237f*bulk+.1f*sneak+.055f*defend),.11f+up,
                 side*(.182f*(1-stride)-.102f*set-.083f*defend)+stretch);
             foot.Z+=side<0?.241f*attack:.129f*attack;
+            foot+=side<0?new V(.1f,.66f,.9f)*kick+new V(0,.56f,.2f)*knee:new V(0,.3f,-.34f)*kick;
+            foot.Z+=side*-.3f*lunge;
             foot+=new V(.09f*side*fall,.171f*backstep*(side<0?1:.2f),-.198f*spin*side);
             foot=foot.Lerp(pelvis+new V(side*.208f,-.301f,.034f),curl);
             Set(Boot+i,foot,Yaw(side*(.248f+.44f*fall))*Pitch(.08f*up+.37f*curl));
@@ -587,6 +659,16 @@ public partial class Gladiator : Node3D
         right=right.Lerp(new(-.531f,.702f,.384f),cast);
         blade=blade.Lerp(new V(-.25f,1,.184f),cast);
         left=left.Lerp(new(.158f,.493f,.722f),cast);
+        right=right.Lerp(new(-.74f,.52f,.02f),roar);
+        blade=blade.Lerp(new V(-.62f,.76f,.2f),roar);
+        left=left.Lerp(new(.74f,.52f,.02f),roar);
+        right=right.Lerp(new(-.26f,1.02f,.14f),sky);
+        blade=blade.Lerp(new V(-.1f,1,.1f),sky);
+        left=left.Lerp(new(.3f,1,.14f),sky);
+        right=right.Lerp(new(-.1f,1.02f,.42f),rise);
+        blade=blade.Lerp(new V(.05f,.92f,.4f),rise);
+        right=right.Lerp(new(-.52f,.3f,-.22f),kick);
+        left=left.Lerp(new(.52f,.32f,-.2f),kick);
         right=right.Lerp(new V(-.65f,.346f,.474f),spin);
         blade=blade.Lerp(new V(-1,.051f,.27f),spin);
         left=left.Lerp(new V(.739f,.426f,.362f),spin);
@@ -624,6 +706,7 @@ public partial class Gladiator : Node3D
         // Whole-body movement about the tucked centre of mass. The clip does
         // not apply horizontal travel: the simulation owns the ground position.
         Basis rot=Yaw(spinAngle)*Pitch(Tau*somersault-1.52f*fall)*Roll(.26f*fall);
+        if(vanish>0) rot=rot.Scaled(V.One*Max(.03f,1-vanish));
         V pivot=pelvis+new V(0,.123f,.267f)*curl;
         V centre=pivot;
         centre.Y=Mathf.Lerp(centre.Y,.608f,curl)+leap;

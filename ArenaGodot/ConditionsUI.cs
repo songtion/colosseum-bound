@@ -7,7 +7,11 @@ public partial class Game
     static readonly Color ArtTint=new("a0cafa"),PassiveTint=new("ebafef");
     static readonly string[] AilmentCues={"venom","rend","frost","scorch","shock","venom"};
     static readonly string[] ArtCues={"edge","edge","metal","keys","edge","edge","rend","rend",
-        "shock","frost","scorch","awakening","skill","venom","awakening","frost"};
+        "shock","frost","scorch","awakening","skill","venom","awakening","frost",
+        "skill","metal","edge","metal","metal","edge","edge","skill",
+        "awakening","metal","hit","edge","edge","shock","edge","metal",
+        "frost","awakening","shock","scorch","frost","frost","scorch","shock",
+        "scorch","awakening","rend","rend","venom","skill","shock","scorch"};
     float feedTime;
     string feedText="";
     Color feedTint;

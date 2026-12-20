@@ -228,7 +228,7 @@ static void TestReversals()
 static void TestConditions()
 {
     const int samples = 160;
-    int[] elements = new int[6], passives = new int[8], arts = new int[16];
+    int[] elements = new int[6], passives = new int[8], arts = new int[Fighter.ArtCount];
     int[] combos = new int[4], basics = new int[8];
     int ticks = 0, lingering = 0, procsPaid = 0, finishersPaid = 0, genericPaid = 0;
     for (int seed = 0; seed < samples; ++seed)
