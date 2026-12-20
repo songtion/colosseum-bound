@@ -30,7 +30,7 @@ public partial class Game
                 var foe=match.Fighters[1];
                 match.OnEvent(pick,foe,"회피",0);
                 match.OnEvent(pick,foe,"정타",1);
-                Verify(run.Pot==14 && recent?.Key==Run.StarterAward && !run.StarterReady(firstStock),"first link paid and prompt removed");
+                Verify(run.Pot==6+run.StarterBonusAmount && recent?.Key==Run.StarterAward && !run.StarterReady(firstStock),"first link paid and prompt removed");
                 break;
             case 4 when clock>.96f:
                 Capture("05-paid");

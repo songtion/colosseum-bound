@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 // One arena incident per match from the second day. It is drawn from the seed
@@ -24,7 +25,14 @@ public sealed partial class Battle
     {
         Incident = null;
         Monster = null;
+        Monsters.Clear();
         Array.Clear(_onBeast);
+        Array.Clear(_duel);
+        if(Royal!=0)
+        {
+            if(Royal==3)Incident=BeastWave(0);
+            return;
+        }
         if (Day < 2) return;
         // In the easier arena only about every third day has an incident.
         if (Day >= _easyDay && new Random(unchecked(_seed * 7 + Day * 0x6c8e9cf5) ^ 0x4d2c1a3).Next(3) != 0) return;
@@ -34,8 +42,15 @@ public sealed partial class Battle
     // Forced by a bottle or a clause before the gate opens.
     void Stir(HazardKind kind)
     {
-        if (Day < 2 && kind == 0) return;
+        if (Royal!=0 || Day < 2 && kind == 0) return;
         Incident = Draw(kind);
+    }
+
+    Hazard BeastWave(int i)
+    {
+        float bearing=new Random(unchecked(_seed*13+Day*0x3b9aca07)).NextSingle()*MathF.Tau + i*MathF.Tau/3;
+        var rim=new Vector2(MathF.Cos(bearing),MathF.Sin(bearing))*ArenaBounds;
+        return new(HazardKind.Beast,(4+i*5)*60,rim,-rim,0,0,(BeastKind)i);
     }
 
     Hazard Draw(HazardKind forced)
@@ -75,6 +90,7 @@ public sealed partial class Battle
         {
             case HazardKind.Beast:
                 ReleaseBeast(h);
+                if(Royal==3 && h.Tick<840)Incident=BeastWave(h.Tick==240?1:2);
                 break;
             case HazardKind.Spikes:
                 foreach (var f in Fighters)
@@ -175,13 +191,16 @@ public sealed partial class Battle
 {
     public static string BeastName(BeastKind k) => k switch { BeastKind.Boar => "멧돼지", BeastKind.Tiger => "호랑이", _ => "거대 괴물" };
     public Beast Monster { get; private set; }
+    public List<Beast> Monsters { get; }=new();
+    readonly Beast[] _duel=new Beast[8];
     // (beast, fighter, amount, "등장" | "맞음" | "내려치기" | "쓰러짐")
     public Action<Beast, Fighter, int, string> OnBeast;
     readonly bool[] _onBeast = new bool[8];
-    public bool FightsBeast(Fighter f) => Monster is { Alive: true } && _onBeast[f.Kind];
-    internal Vector2 BeastDisplayPos()
+    public bool FightsBeast(Fighter f) => _onBeast[f.Kind] && _duel[f.Kind] is {Alive:true};
+    internal Vector2 OpposingBeastPos(Fighter f)=>BeastDisplayPos(_duel[f.Kind]);
+    internal Vector2 BeastDisplayPos(Beast m=null)
     {
-        var m = Monster;
+        m??=Monster;
         if (m == null || _ticks == 0 || Vector2.DistanceSquared(m.PreviousPos, m.Pos) > 1) return m?.Pos ?? Vector2.Zero;
         return Vector2.Lerp(m.PreviousPos, m.Pos, (float)Math.Clamp(_pending, 0, 1));
     }
@@ -196,15 +215,21 @@ public sealed partial class Battle
         m.PreviousPos = m.Pos;
         m.Dir = Unit(-m.Pos);
         Monster = m;
+        if(Royal!=3)Monsters.Clear();
+        Monsters.Add(m);
         OnBeast?.Invoke(m, null, 0, "등장");
     }
 
     // Before the fighters move: who is busy with the animal this tick.
     void TickBeast()
     {
-        var m = Monster;
         Array.Clear(_onBeast);
-        if (m == null || _legacyRules) return;
+        if (Monster == null || _legacyRules) return;
+        Array.Clear(_duel);
+        foreach(var m in Monsters)TickAnimal(m);
+    }
+    void TickAnimal(Beast m)
+    {
         m.PreviousPos = m.Pos;
         if (!m.Alive) return;
         m.Cd -= Tick; m.Retarget -= Tick; m.SinceBlow += Tick;
@@ -305,14 +330,19 @@ public sealed partial class Battle
         {
             if (!g.Alive || g.Windup > 0 || g.UltCasting || g.ArtCasting || (g.Kind == 1 && g.UltTimer > 0)) continue;
             float reach = m.Radius + Math.Max(2.8f, g.Reach + .6f);
-            _onBeast[g.Kind] = g == m.Target || Vector2.DistanceSquared(g.Pos, m.Pos) < reach * reach;
+            float d=Vector2.DistanceSquared(g.Pos,m.Pos);
+            if(g!=m.Target && d>=reach*reach)continue;
+            var current=_duel[g.Kind];
+            if(current!=null && Vector2.DistanceSquared(g.Pos,current.Pos)<=d)continue;
+            _onBeast[g.Kind]=true;
+            _duel[g.Kind]=m;
         }
     }
 
     // A fighter busy with the animal closes in and cuts at it.
     void FightBeast(Fighter f)
     {
-        var m = Monster;
+        var m = _duel[f.Kind];
         var delta = m.Pos - f.Pos;
         float dist = delta.Length();
         var dir = Unit(delta);
@@ -328,7 +358,7 @@ public sealed partial class Battle
 
     void StrikeBeast(Fighter f)
     {
-        var m = Monster;
+        var m = _duel[f.Kind];
         if (m is not { Alive: true } || f.SwingCd > 0) return;
         if (Vector2.Distance(f.Pos, m.Pos) > m.Radius + f.Reach) return;
         bool crit = _rng.NextSingle() < f.Crit;
@@ -340,7 +370,7 @@ public sealed partial class Battle
         if (m.Alive) return;
         m.Died = _ticks;
         m.Target = null;
-        Array.Clear(_onBeast);
+        for(int k=0;k<_duel.Length;k++)if(_duel[k]==m)_onBeast[k]=false;
         BeastSlayer = f?.Kind ?? -1;
         OnBeast?.Invoke(m, f, 0, "쓰러짐");
     }

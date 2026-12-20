@@ -111,7 +111,7 @@ public partial class Game
     {
         if(run.Stake==before)
         {
-            Say(!up?$"최소 판돈은 {run.StakeFloor}G야. 5G와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
+            Say(!up?$"최소 판돈은 {run.StakeFloor}G야. {Run.MinStake}G와 가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽이지.":run.StakeLimit>=run.Gold?"잔액을 전부 걸었어."
                 :run.TableBound?$"이 계약 판 한도는 빚의 {Run.TableShares[run.StakeCap]}%, {run.TableCap}G야."
                 :run.BaseBound?$"기본 한도는 빚의 {Run.BaseShare}%, {run.BaseLimit}G야. 돈이 불어나면 가진 돈의 {Run.StakeShares[run.StakeCap]}%까지 열려."
                 :$"지금 한도는 가진 돈의 {Run.StakeShares[run.StakeCap]}%, {run.StakeLimit}G야.");
@@ -134,7 +134,7 @@ public partial class Game
     }
     // Old saves may hold more kinds than slots; never hide what was bought.
     int HotSlots=>run.PouchSlots;
-    static Rect2 CardBtn(int i)=>new(420+i*151,672,137,201);
+    Rect2 CardBtn(int i)=>run.CardCap>5?new(418+i*126,672,118,201):new(420+i*151,672,137,201);
     void Text(string s,float x,float y,int size,Color c,int anchor=0,float max=1000)
     {
         if(string.IsNullOrEmpty(s)) return;
@@ -229,6 +229,8 @@ public partial class Game
         else
         {
             if(aim>=0)DrawPower();
+            else if(quickGift && !paused)
+                Text($"{Run.Items[run.FirstGift]} 준비  ·  경기장에서 좌클릭을 꾹 눌렀다 놓기",846,585,19,Yellow,0,659);
             else if(recent!=null && comboTime>0)
             {
                 var combo=recent.ActionName!=null?rewards[recent.Who.Kind]:null;
@@ -266,7 +268,7 @@ public partial class Game
     string StakeLine()
     {
         var pick=run.Pick;
-        if(pick==null)return $"최종 {match.Goal}인에 들면 (판돈 + 수당 × 최종 연계) × 배당";
+        if(pick==null)return $"최종 {match.Goal}인에 들면 (판돈 + 수당 × 최종 연계 + 보너스) × 배당";
         if(phase==Phase.Result)
         {
             if(!pick.Alive)
@@ -298,16 +300,18 @@ public partial class Game
         if(phase==Phase.Shop)
         {
             Row(0,"빈손이면",$"급전 {run.RushGold}G · 빚 +{run.RushCost}G",Yellow);
-            Row(1,"생존 보상","(판돈 + 수당 × 연계) × 배당",Cyan);
+            Row(1,"생존 보상","(판돈 + 팟) × 배당",Cyan);
             Row(2,"탈락","판돈 몰수",Red);
             return;
         }
         if(phase==Phase.Betting)
         {
-            Row(0,"판돈 범위",$"{run.StakeFloor}~{run.StakeLimit}G",White);
+            Row(0,run.Has(Run.Perk.AllInPermit)?"올인 허가증":"판돈 범위",$"{run.StakeFloor}~{run.StakeLimit}G",White);
             if(run.Insured) Row(1,"보험료",$"−{run.InsuranceFee}G · 탈락 시 +{run.InsuranceRefund}G",Cyan);
             else if(run.TiedBand) Row(1,"공동 순위","표시된 좌석만 가능",Green);
-            else if(run.RestrictedPick) Row(1,"계약 조건",run.Leashed?"4~6위만 지목":"5위 이하만 지목",Red);
+            else if(run.RestrictedPick) Row(1,"계약 조건",run.Leashed?"4~6위만 베팅":"5~8위만 베팅",Red);
+            else if(run.SignedTo(pick)) Row(1,"전속 계약",$"카드 수당 +{50*(run.SignedWins+1)}%",Cyan);
+            else if(run.KeepsakeGold>0) Row(1,"유품 상자",$"팟 +{run.KeepsakeGold}G 이월",Cyan);
             else Row(1,"계산 기준",match.Day==1?"생존 배당만":"카드·기록 제외",Soft);
             if(pick==null || !run.CanStartStake)
             {
@@ -388,10 +392,10 @@ public partial class Game
         Text(phase==Phase.Result?"베팅 결과":ChainTab?"행동 · 연계":"판   돈",ChainTab?160:205,650,ChainTab?21:23,Brass);
         if(phase is Phase.Betting or Phase.Fight)DrawPanelTab();
         if(!HasReceiptAt(789))Text("카   드",789,650,23,Brass);
-        if(!HasReceiptAt(1112))Text(run.Cards.Count+" / "+Run.MaxCards,1112,651,17,Soft);
-        if(phase!=Phase.Fight)Text("내  주머니",1387,650,21,Brass);
+        if(!HasReceiptAt(1112))Text(run.Cards.Count+" / "+run.CardCap,1112,651,17,Soft);
+        if(phase!=Phase.Fight && run.CanThrow)Text("내  주머니",1387,650,21,Brass);
         DrawStakePanel();
-        for(int i=0;i<Run.MaxCards;i++)
+        for(int i=0;i<run.CardCap;i++)
         {
             var r=CardBtn(i);
             if(i>=run.Cards.Count)

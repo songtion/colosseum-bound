@@ -266,7 +266,7 @@ static class Econ
         blood.OnPayment = payments.Add;
         blood.Pick.Hits = 3;
         Check(blood.Stake == Math.Min(40, blood.BaseLimit), "second contract minimum limit");
-        Emit(blood, 0, 1, "처치"); Expect("처치", 10 * 2, 1);
+        Emit(blood, 0, 1, "처치"); Expect("처치", 10 * 3, 1);
         Emit(blood, 0, 1, "정타"); Expect("정타", 2, 2);
 
         // Timed windows: dodge then hit, parry then counter, passive then four seconds.
@@ -569,7 +569,7 @@ static class Econ
             PlayToShop(win);
             if (day % 3 == 1)
             {
-                win = Run.Restore(win.Capture() with { Gold = 5000 });
+                win = Run.Restore(win.Capture() with { Gold = win.Due + 5000 });
                 int before = win.Gold, owed = win.Due;
                 Check(owed == win.Principal && win.Repay() && win.Due == 0, "early payoff");
                 Check(win.Gold == before - owed, "debt deducted twice");
@@ -648,7 +648,7 @@ static class Econ
         Bad(state with { Deadline = 5 }, "deadline beyond the pact");
         Bad(state with { Due = -1 }, "negative debt");
         Bad(state with { Inventory = new[] { 0, 0 } }, "inventory size");
-        Bad(state with { Round = 4 }, "round");
+        Bad(state with { Round = Run.Debts.Length }, "round");
         Console.WriteLine($"Contract OK | {restores} JSON restores, {compared} matching payments, {rejected} invalid saves rejected");
     }
 
@@ -746,7 +746,7 @@ static class Econ
             {
                 int round = r.Round;
                 var players = r.Match.Fighters.OrderByDescending(f => f.Power).ToArray();
-                Check(r.Match.Day <= 15, "simulation exceeded the maximum number of matches");
+                Check(r.Match.Day <= rounds*(Run.Term+1), "simulation exceeded the maximum number of matches");
                 // Expected card income from visible stats only.
                 double Score(Fighter f)
                 {

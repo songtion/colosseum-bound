@@ -17,8 +17,84 @@ public partial class SponsorHand
         Dagger(Venom,0x2f6b2a,true), Dagger(Frost,0x5f88a8,false), Dagger(Spark,0x8a7a2a,false),
         Tonic(), Tankard(), SmokeOrb(), Gauntlet(),
         BearTrap(), Jar(Acid,0x3e6a2c), Amphora(), Flashbang(), Doll(), Net(), SandBag(),
-        Banner(), Crown(), Poster(), Grapple(), Die(), CageKey(), Lever(), Whistle(), Fan(), Bouquet()
+        Banner(), Crown(), Poster(), Grapple(), Die(), CageKey(), Lever(), Whistle(), Fan(), Bouquet(),
+        Heirloom(0),Heirloom(1),Heirloom(2),Heirloom(3),Heirloom(4),Heirloom(5),Heirloom(6),Heirloom(7)
     };
+
+    // Small funerary objects. The brass and red wax identify a temporary item
+    // even when it is lying between other gifts on the stone.
+    static ArrayMesh Heirloom(int kind)
+    {
+        var p=new Part();
+        void Ring(float x,float y,float r,float width,uint metal)
+        {
+            V Point(int i)=>P(x+Cos(i*PI/7)*r,y+Sin(i*PI/7)*r,0);
+            for(int i=0;i<14;i++)Bar(p,Point(i),Point(i+1),width,width,metal,6);
+        }
+        switch(kind)
+        {
+            case 0:
+                for(int i=0;i<6;i++)
+                {
+                    float x=-150+60*i,z=i%2==0?40:-20;
+                    Bar(p,P(x*.48f,220,z),P(x,-210+i%3*54,z),47,32,i%2==0?0x432d59u:0x251d39u,5);
+                    Bar(p,P(x,-210+i%3*54,z),P(x+44,-320+i%3*54,z),33,2,0x603c73,5);
+                }
+                Bar(p,P(-128,160,62),P(120,160,62),29,29,Brass);
+                break;
+            case 1:
+                Ring(0,0,181,28,Bronze);
+                p.Box(P(0,0,36),P(86,570,63),Brass);
+                p.Box(P(0,30,36),P(466,82,64),Brass);
+                Bar(p,P(-27,156,78),P(21,115,78),8,8,Black);
+                Bar(p,P(21,115,78),P(-32,72,78),8,8,Black);
+                break;
+            case 2: case 5:
+                Bar(p,P(0,-288,0),P(0,0,0),39,34,Leather);
+                for(int i=0;i<4;i++)Bar(p,P(0,-252+i*50,0),P(0,-241+i*50,0),44,44,Bronze);
+                if(kind==2)
+                {
+                    Bar(p,P(0,-66,0),P(0,63,0),46,132,Steel,4);
+                    Bar(p,P(0,63,0),P(0,336,0),132,3,Edge,4);
+                }
+                else
+                {
+                    Bar(p,P(-215,-26,0),P(215,-26,0),28,33,Brass);
+                    p.Box(P(0,74,0),P(143,188,56),Steel);
+                    for(int i=0;i<3;i++)Bar(p,P(-46+46*i,145,0),P(-30+46*i,i==1?281:210,0),30,2,Edge,4);
+                }
+                break;
+            case 3:
+                Ring(0,110,121,34,Steel);
+                p.Box(P(0,-64,0),P(356,276,156),Bronze);
+                p.Box(P(0,-66,82),P(294,213,21),Brass);
+                Ball(p,P(0,-33,101),41,41,22,Black);
+                Bar(p,P(0,-34,98),P(0,-127,98),12,29,Black,6);
+                break;
+            case 4:
+                Ring(-84,71,150,28,Brass);Ring(91,-71,150,30,Edge);
+                break;
+            case 6:
+                for(int i=0;i<3;i++)
+                {
+                    var a=P(-86+i*83,110,0);
+                    Bar(p,a,a+P(-40,166-i*25,0),45,30,Red);
+                    Bar(p,a+P(-40,166-i*25,0),a+P(-50,177-i*25,0),32,32,Brass);
+                }
+                Ball(p,P(-73,43,0),144,163,130,Blood);Ball(p,P(80,56,0),128,135,133,0xab1722);
+                Bar(p,P(0,30,0),P(52,-261,0),201,27,Red,9);
+                for(int i=0;i<4;i++)Bar(p,P(-30+i*32,145,145),P(16,-126,113),13,3,0x01ed4d23,5);
+                break;
+            case 7:
+                Ball(p,P(0,0,0),244,218,211,Bone);
+                Ball(p,P(0,0,167),141,149,76,Sky);
+                Ball(p,P(0,0,222),46,122,28,Oil);
+                Ball(p,P(40,78,229),32,32,24,Glow);
+                Ring(0,0,246,21,Brass);break;
+        }
+        Ball(p,P(0,kind==6?-160:kind==7?-205:-32,kind==7?85:kind==3?0:92),47,49,25,0x01cd3422);
+        return p.Bake();
+    }
 
     // A short blade with a guard and a glowing coat. Venom drips, frost spikes, sparks zigzag.
     static ArrayMesh Dagger(uint coat,uint dull,bool drip)

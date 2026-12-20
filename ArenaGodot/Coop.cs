@@ -18,9 +18,10 @@ public partial class Coop : Node
         public int[] Orders=Array.Empty<int>();
         public float X, Z, Yaw;
         public bool Hall, Ready, Out;
+        public int Round,RoyalOptions;
     }
     // What this player shows the others. Phase -2 is the title, -1 the lobby.
-    public record struct Self(int Phase,int Gold,int Due,int Day,int Pick,float X,float Z,float Yaw,bool Hall,bool Ready,bool Out);
+    public record struct Self(int Phase,int Gold,int Due,int Day,int Pick,float X,float Z,float Yaw,bool Hall,bool Ready,bool Out,int Round=0,int RoyalOptions=0);
 
     public readonly Dictionary<int,Mate> Mates=new();
     // Positive: that player owes me. Negative: I owe them.
@@ -30,7 +31,9 @@ public partial class Coop : Node
     public bool Host { get; private set; }
     public bool Started { get; private set; }
     public Func<Self> Snapshot;
-    public Action OnGo, OnClosed;
+    public Action OnClosed;
+    public Action<int,int,int> OnGo,OnEdict;
+    RoomCalendar calendar;
     public Func<int,int,bool> OnLent;
     public Action<int> OnBegin;
     public record struct Wager(int Id,string Name,int Kind);
@@ -76,6 +79,7 @@ public partial class Coop : Node
             Mates.Remove((int)id);
             gateEntries.Remove((int)id);
             ballot?.Leave((int)id);
+            sideBallot?.Leave((int)id);
         };
         Multiplayer.ConnectedToServer+=()=>Status="방에 들어왔다. 방장이 시작하기를 기다린다.";
         Multiplayer.ConnectionFailed+=()=>{Close();Status="들어가지 못했다. 주소를 확인하거나, 이미 시작한 방인지 물어보자.";};
@@ -113,6 +117,7 @@ public partial class Coop : Node
         Multiplayer.MultiplayerPeer=null;
         Mates.Clear();Owed.Clear();
         gateEntries.Clear();ballot=null;ballotDay=-1;
+        ResetSideHost();
         Host=Started=goSent=false;
         clockDay=fightDay=myLockDay=-1;
     }
@@ -120,7 +125,9 @@ public partial class Coop : Node
     {
         if(!Host || !Online || Started) return;
         if(Multiplayer.MultiplayerPeer is ENetMultiplayerPeer p) p.RefuseNewConnections=true;
-        Rpc(MethodName.Begin,new Random().Next());
+        // The two test ballots both need at least two returning fighters.
+        bool testing=OS.GetCmdlineUserArgs().Contains("--coop-sides");
+        Rpc(MethodName.Begin,testing?1:new Random().Next());
     }
     public void Send(int to,int amount)
     {
@@ -146,14 +153,14 @@ public partial class Coop : Node
     // Do not race the unreliable presence snapshots with any of these decisions.
     public void DeclareGate(int day,Run.Gate rules)
     {
-        if(Host)RegisterGate(Me,day,rules.Goal,(int)rules.Incident);
-        else RpcId(1,MethodName.GateEntry,day,rules.Goal,(int)rules.Incident);
+        if(Host)RegisterGate(Me,day,rules.Goal,(int)rules.Incident,rules.Royal);
+        else RpcId(1,MethodName.GateEntry,day,rules.Goal,(int)rules.Incident,rules.Royal);
     }
-    void RegisterGate(int peer,int day,int goal,int incident)
+    void RegisterGate(int peer,int day,int goal,int incident,int royal)
     {
-        if(!Host || !Started || day<=ballotDay || goal is <1 or >4 || incident is <0 or >2)return;
+        if(!Host || !Started || day<=ballotDay || goal is <1 or >4 || incident is <0 or >2 || royal is <0 or >6)return;
         if(peer!=Me && !Mates.ContainsKey(peer))return;
-        gateEntries[peer]=(day,new Run.Gate(goal,(Run.EventPlan)incident));
+        gateEntries[peer]=(day,new Run.Gate(goal,(Run.EventPlan)incident,royal));
     }
     public void Volunteer(int day,int id,int price)
     {
@@ -183,7 +190,7 @@ public partial class Coop : Node
                !active.All(peer=>gateEntries.TryGetValue(peer,out var entry) && entry.Day==first.Day))return;
             ballotDay=first.Day;
             ballot=new BottleBallot(ballotDay,active.ToDictionary(peer=>peer,peer=>gateEntries[peer].Rules));
-            Rpc(MethodName.GateRules,ballotDay,ballot.Rules.Goal,(int)ballot.Rules.Incident);
+            Rpc(MethodName.GateRules,ballotDay,ballot.Rules.Goal,(int)ballot.Rules.Incident,ballot.Rules.Royal);
         }
         foreach(var (peer,m) in Mates)if(m.Out)ballot.Leave(peer);
         if(me.Out)ballot.Leave(Me);
@@ -204,9 +211,10 @@ public partial class Coop : Node
         if(shareClock<=0)
         {
             shareClock=.1f;
-            Rpc(MethodName.Share,PlayerName,me.Phase,me.Gold,me.Due,me.Day,me.Pick,me.X,me.Z,me.Yaw,me.Hall,me.Ready,me.Out);
+            Rpc(MethodName.Share,PlayerName,me.Phase,me.Gold,me.Due,me.Day,me.Pick,me.X,me.Z,me.Yaw,me.Hall,me.Ready,me.Out,me.Round,me.RoyalOptions);
         }
         if(!Host || !Started) return;
+        if(sideBallot!=null){UpdateSideHost(me);return;}
         UpdateBallot(me);
         if(clockDay>=0)
         {
@@ -217,7 +225,7 @@ public partial class Coop : Node
         int day=Math.Max(me.Out?-1:myLockDay,Mates.Values.Where(m=>!m.Out).Select(m=>m.LockDay).DefaultIfEmpty(-1).Max());
         if(day>fightDay && day==ballotDay && ballot==null && (me.Out || myLockDay==day) && Mates.Values.All(m=>m.Out || m.LockDay==day))
         {
-            fightDay=day;
+            fightDay=day;goSent=false;
             var orders=new List<int>();
             var bets=new List<Wager>();
             if(!me.Out){orders.AddRange(myLock);bets.Add(new(Me,PlayerName,myPick));}
@@ -232,24 +240,37 @@ public partial class Coop : Node
             Rpc(MethodName.Fight,day,orders.ToArray(),bets.Select(b=>b.Id).ToArray(),
                 bets.Select(b=>b.Name).ToArray(),bets.Select(b=>b.Kind).ToArray());
         }
-        // The host calls the gate once everyone still playing is standing at it.
-        bool all=me.Out || me.Ready;
-        int playing=me.Out?0:1;
+        UpdateCellar(me);
+    }
+
+    void UpdateCellar(Self me)
+    {
+        if(goSent || fightDay<1 || !me.Out && (!me.Hall || me.Day!=fightDay))return;
+        // A ready flag travels in the same snapshot as that player's latest
+        // renewal and eligibility. A stale snapshot from yesterday cannot vote.
+        int common=me.Out?int.MaxValue:me.Round;
+        int options=me.Out?RoomCalendar.All:me.RoyalOptions;
+        bool ready=me.Out || me.Ready;
         foreach(var m in Mates.Values)
         {
-            if(m.Out) continue;
-            playing++;
-            all&=m.Ready;
+            if(m.Out)continue;
+            if(!m.Hall || m.Day!=fightDay)return;
+            common=Math.Min(common,m.Round);
+            options&=m.RoyalOptions;
+            ready&=m.Ready;
         }
-        if(!all || playing==0){goSent=false;return;}
-        if(goSent) return;
+        if(common==int.MaxValue)return;
+        if(calendar.Update(fightDay,common,options))
+            Rpc(MethodName.Edict,fightDay,calendar.Round,calendar.Rule);
+        if(!ready)return;
         goSent=true;
         clockDay=-1;
-        Rpc(MethodName.Go);
+        // Repeat the final authoritative decision with the gate command.
+        Rpc(MethodName.Go,fightDay,calendar.Round,calendar.Rule);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer,TransferMode=MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    void Share(string name,int phase,int gold,int due,int day,int pick,float x,float z,float yaw,bool hall,bool ready,bool gone)
+    void Share(string name,int phase,int gold,int due,int day,int pick,float x,float z,float yaw,bool hall,bool ready,bool gone,int round,int options)
     {
         int from=Multiplayer.GetRemoteSenderId();
         if(!Mates.TryGetValue(from,out var m)) Mates[from]=m=new Mate();
@@ -257,13 +278,16 @@ public partial class Coop : Node
         // A pre-game lobby update can arrive after the reliable start packet.
         if(Started && phase==-1)return;
         m.Phase=phase;m.Gold=gold;m.Due=due;m.Day=day;m.Pick=pick;
-        m.X=Math.Clamp(x,-6,6);m.Z=Math.Clamp(z,-6,6);m.Yaw=yaw;
+        m.X=Math.Clamp(x,-6,16);m.Z=Math.Clamp(z,-6,8);m.Yaw=yaw;
         m.Hall=hall;m.Ready=ready;m.Out=gone;
+        m.Round=Math.Clamp(round,0,Run.Debts.Length-1);
+        m.RoyalOptions=(options&RoomCalendar.All)|(1<<3);
     }
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
     void Begin(int fightSeed)
     {
         Started=true;
+        calendar=new RoomCalendar(fightSeed);
         foreach(int id in Multiplayer.GetPeers())
         {
             if(!Mates.TryGetValue(id,out var m))Mates[id]=m=new Mate();
@@ -272,9 +296,9 @@ public partial class Coop : Node
         OnBegin?.Invoke(fightSeed);
     }
     [Rpc(MultiplayerApi.RpcMode.AnyPeer,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
-    void GateEntry(int day,int goal,int incident)=>RegisterGate(Multiplayer.GetRemoteSenderId(),day,goal,incident);
+    void GateEntry(int day,int goal,int incident,int royal)=>RegisterGate(Multiplayer.GetRemoteSenderId(),day,goal,incident,royal);
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
-    void GateRules(int day,int goal,int incident)=>OnGate?.Invoke(day,new Run.Gate(goal,(Run.EventPlan)incident));
+    void GateRules(int day,int goal,int incident,int royal)=>OnGate?.Invoke(day,new Run.Gate(goal,(Run.EventPlan)incident,royal));
     [Rpc(MultiplayerApi.RpcMode.AnyPeer,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
     void BottleOffer(int day,int id,int price)=>RecordOffer(Multiplayer.GetRemoteSenderId(),day,id,price);
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -309,14 +333,16 @@ public partial class Coop : Node
     void Order(int day,int kind,int item)=>RelayOrder(day,kind,item,Multiplayer.GetRemoteSenderId());
     void RelayOrder(int day,int kind,int item,int sender)
     {
-        if(!Host || day!=clockDay || kind is <0 or >=8 || item<0 || item>=Run.Items.Length && item is not (Battle.GiftOrder or Battle.GoadOrder or Battle.MarkBig or Battle.MarkShort)) return;
+        if(!Host || day!=clockDay || kind is <0 or >=8 || item<0 || item>=Battle.ItemKinds && item is not (Battle.GiftOrder or Battle.GoadOrder or Battle.MarkBig or Battle.MarkShort)) return;
         // A few ticks ahead of the clock, so no one has already played past it.
         Rpc(MethodName.Do,day,(int)clock+8,kind,item,sender);
     }
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
     void Do(int day,int tick,int kind,int item,int sender) => OnDo?.Invoke(day,tick,kind,item,sender);
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
-    void Go() => OnGo?.Invoke();
+    void Edict(int day,int round,int rule)=>OnEdict?.Invoke(day,round,rule);
+    [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
+    void Go(int day,int round,int rule)=>OnGo?.Invoke(day,round,rule);
     [Rpc(MultiplayerApi.RpcMode.AnyPeer,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
     void Lend(int amount)
     {

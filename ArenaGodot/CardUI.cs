@@ -67,9 +67,9 @@ public partial class Game
         if(run.Selection>=0 || goodAim>=0)return;
         string guide=null;
         if(run.StarterOffer(0) || run.StarterOffer(1))
-            guide="시작 두 칸 중 먼저 산 한 장만  ·  다음 경기 첫 연계에 팟 +8G";
+            guide="시작 두 칸 중 먼저 산 한 장만  ·  다음 경기 첫 연계에 판돈의 40% 추가";
         else if(run.FirstPurchase is {Card:var id} && run.StarterReady(id))
-            guide=$"{Run.Traits[id].Name}  ·  {StarterAction(id)}  ·  다음 경기 1회 +8G";
+            guide=$"{Run.Traits[id].Name}  ·  {StarterAction(id)}  ·  다음 경기 1회 판돈의 40% 추가";
         else if(run.PartnerOf(run.SuggestedCard) is >=0 and var partner)
             guide=$"연계 추천   {Run.Traits[partner].Name} + {Run.Traits[run.SuggestedCard].Name}  ·  한 경기에서 둘 다 발동";
         if(guide!=null)Text(guide,790,585,20,Yellow,0,716);
@@ -177,7 +177,7 @@ public partial class Game
             Text(c.Explain,x+163,y+(example?111:86),18,White,-1,356);
             Text(StarterAction(id),x+163,y+(example?139:116),18,Yellow,-1,356);
             pen.DrawLine(new(x+15,r.End.Y-68),new(x+521,r.End.Y-68),Bronze);
-            Text((example?"다음":"이번")+" 경기 1회만  ·  팟 +8G에 생존 배당만 적용",x+270,r.End.Y-46,18,Cyan,0,505);
+            Text((example?"다음 경기 1회 · 판돈의 40%":$"이번 경기 1회 · 판돈의 40% (+{run.StarterBonusAmount}G)")+" · 생존 배당 적용",x+270,r.End.Y-46,18,Cyan,0,505);
             string note=id==3?"마지막 처치로 경기가 끝나면 추가금 없음":
                 offer?"시작 두 칸 중 먼저 산 한 장에만 적용":"일반 카드 수당은 계속 지급";
             Text(note,x+270,r.End.Y-20,16,Soft,0,505);
@@ -222,8 +222,8 @@ public partial class Game
     }
 
     const float PulseDuration=.56f, ReceiptDuration=.94f, LiftTime=.13f;
-    readonly float[] receiptTime=new float[Run.MaxCards];
-    readonly int[] receiptGold=new int[Run.MaxCards];
+    readonly float[] receiptTime=new float[Run.MaxRack];
+    readonly int[] receiptGold=new int[Run.MaxRack];
     void ResetCards()
     {
         Array.Clear(cardPulse);
@@ -286,7 +286,9 @@ public partial class Game
         if(pulse>0 && flare is >0 and <.12f)Slab(r.Grow(12),new Color(White,.8f*(1-flare/.12f)));
         if(hot || pickable)Slab(r.Grow(4),trim);
         Box(r,pulse>0?new("4a170e"):hot?new("322016"):new("160e0c"),trim,false);
-        DrawEtching(id,new Rect2(pos+new V(9,9),new V(119,119)),pulse>0?Yellow:Bronze);
+        float plate=Math.Min(119,r.Size.X-16);
+        DrawEtching(id,new Rect2(new V(x-plate/2,y+68-plate/2),new V(plate,plate)),pulse>0?Yellow:Bronze);
+        if(run.BloodBound(id))Text("혈인",x,y+15,14,Red);
         for(int side=-1;side<=1;side+=2)
         {
             pen.DrawLine(new(x+side*36,y+141),new(x+side*52,y+141),trim,1);
@@ -313,7 +315,7 @@ public partial class Game
             Text(state,x,y+185,15,tint,0,121);
         }
         else if(run.StarterReady(id))
-            Text(StarterAction(id,true)+" +8G",x,y+185,15,Cyan,0,121);
+            Text(StarterAction(id,true)+" +40%",x,y+185,15,Cyan,0,121);
         if(pulse<=0)return;
         pen.DrawSetTransform(V.Zero);
         if(flare<=0)return;

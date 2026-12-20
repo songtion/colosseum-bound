@@ -23,7 +23,8 @@ public partial class Game
         recapTab=BoardTab;sponsorPage=0;
         sponsorRows=null;
         Array.Clear(smokeUntil);
-        match.OnDelivery=LogDelivery;
+        match.OnDelivery-=LogDelivery;
+        match.OnDelivery+=LogDelivery;
     }
     MatchRecap SaveRecap()=>phase is Phase.Fight or Phase.Result
         ? new(journal.ToArray(),strongest,smokeUntil) : null;
@@ -50,7 +51,7 @@ public partial class Game
     void LogDebt(string why,int gold)
     {
         if(phase is Phase.Betting or Phase.Fight or Phase.Result)
-            Append(new(match.CurrentTick,Moment.Debt,why,$"남은 빚 {run.Due}G",run.Pot,gold));
+            Append(new(match.CurrentTick,Moment.Debt,why,$"빚 {gold:+#;-#;0}G · 남은 빚 {run.Due}G",run.Pot,gold));
         DebtFx(why,gold);
     }
     void LogPayment(Run.Payment p)
@@ -79,7 +80,7 @@ public partial class Game
         if(p.Revalued>0)title+=" ↑";
         string source=p.Key switch
         {
-            "판 곱"=>names.Count>0?string.Join("·",names):"훈장 정산",
+            "판 곱"=>run.PotMultiplierNames!=""?run.PotMultiplierNames:"판 곱",
             "유언장" when run.Has(Run.Perk.Condolence)=>p.Mask==0?"조의금 규약":"유언장·조의금 규약",
             _=>p.Key
         };
@@ -108,7 +109,7 @@ public partial class Game
             string title=other.Fallen?$"{other.Name} 낙사":$"{actor.Name} → {other.Name} 처치";
             Append(new(tick,Moment.Exit,title,$"생존 {match.Alive}명",run.Pot));
         }
-        if(action is not ("정타" or "지속 피해" or "돌발"))return;
+        if(action is not ("정타" or "지속 피해" or "돌발" or "유품 타격"))return;
         if(other==pick && !pick.Alive)
             finalBlow=$"{actor.Name} → {pick.Name}    {action} {amount}    ·    체력 0";
         if(action=="정타" && actor==pick && amount>(strongest?.Amount??0))
@@ -118,20 +119,29 @@ public partial class Game
         if(other==pick && pick.Alive && pick.Hp*4<=pick.MaxHp && run.ItemKindsHeld>0)
         {
             journal.RemoveAll(r=>r.Kind==Moment.Risk);
-            string held=string.Join(" · ",Run.Items.Where((_,i)=>run.Inventory[i]>0));
+            string held=string.Join(" · ",Enumerable.Range(0,run.Inventory.Length).Where(i=>run.Inventory[i]>0).Select(run.ItemLabel));
             Append(new(tick,Moment.Risk,$"{pick.Name} 체력 {pick.Hp}/{pick.MaxHp}   ·   손에 남은 {held}",
                 "체력이 25% 이하일 때 손에 후원품이 남아 있었어.",run.Pot));
         }
     }
 
-    void LogThrow(int item)=>Append(new(match.CurrentTick,Moment.Throw,$"{MySeat}   ·   {Run.Items[item]} 투척",
-        "투척 시점",run.Pot,Item:item,Mine:true));
-    void LogMiss(int item,string note)=>Append(new(match.CurrentTick,Moment.Miss,$"{MySeat}   ·   {Run.Items[item]} 빗나감",
-        note,run.Pot,Item:item,Mine:true));
+    // Match settlement consumes the contract. Keep its name on the receipt,
+    // including when the throw came from a teammate.
+    string ItemReceipt(int item)=>match.RelicOwner(item) is string name
+        ? name+"의 "+Run.Items[item] : run.ItemLabel(item);
+    void LogThrow(int item)=>Append(new(match.CurrentTick,Moment.Throw,$"{MySeat}   ·   {run.ItemLabel(item)} 투척",
+        "투척 시점",run.Pot,Item:item,Mine:true,Source:ItemReceipt(item)));
+    void LogMiss(int item,string note)
+    {
+        run.MissDelivery(item);
+        Append(new(match.CurrentTick,Moment.Miss,$"{MySeat}   ·   {ItemReceipt(item)} 빗나감",
+            note,run.Pot,Item:item,Mine:true,Source:ItemReceipt(item)));
+    }
 
     // Only changes between the two callbacks come directly from this delivery.
     // Any later card procs are separate rows in simulation order.
     Entry landing;
+    string claspEffect;
     int hpBefore,attackBefore;
     float stunBefore,poisonBefore;
     System.Numerics.Vector2 pushBefore;
@@ -141,8 +151,10 @@ public partial class Game
         if(begin)
         {
             string name=sender==0?MySeat:lockedBets.FirstOrDefault(b=>b.Id==sender).Name ?? "협동 선수";
-            landing=new(match.CurrentTick,Moment.Delivery,$"{name} → {f.Name}",Run.Items[item],run.Pot,
-                Item:item,Mine:!match.IsRemoteThrow,Sender:sender);
+            string receipt=Run.ItemMode[item]==0 && !match.IsRemoteThrow && !run.Bets.Contains(f)?" 가로챔":"";
+            landing=new(match.CurrentTick,Moment.Delivery,$"{name} → {f.Name}{receipt}",Run.Items[item],run.Pot,
+                Item:item,Mine:!match.IsRemoteThrow,Sender:sender,Source:ItemReceipt(item));
+            claspEffect=null;
             hpBefore=f.Hp;attackBefore=f.AttackUp;poisonBefore=f.Ailments[0];stunBefore=f.Stun;pushBefore=f.Push;
             Append(landing);
             return;
@@ -177,6 +189,14 @@ public partial class Game
             22=>"맹수 우리 개방",
             23=>$"체력 −{hpBefore-f.Hp}",
             24=>"무기 2개 · 주머니 2개",
+            27=>f.Relic==27?"안전한 땅 없음 · 다음 피격 회피":"적 뒤로 이동",
+            28=>"4초간 치명상 1회 방지",
+            29=>"관통 찌르기",
+            30=>claspEffect??"바닥 후원품 탐색",
+            31=>"다음 기본 공격 추가타",
+            32=>"다음 기본 공격 전방 검기",
+            33=>"4초간 공속 +40% · 방어 −20%",
+            34=>"다음 주문 절반 위력으로 복제",
             _=>Run.ItemInfo[item]
         };
         int index=journal.LastIndexOf(landing);
@@ -208,7 +228,7 @@ public partial class Game
                     if(count++==0)first=e;
                 }
         }
-        string who=landed?$"{row.Title}  ·  {Run.Items[row.Item]}":row.Title;
+        string who=landed?$"{row.Title}  ·  {row.Source??Run.Items[row.Item]}":row.Title;
         Text(Seconds(row.Tick),77,572,14,Soft,-1,73);
         Text(who+(count>1?$" 외 {count-1}명":""),153,572,17,landed?Cyan:White,-1,300);
         Text(row.Kind==Moment.Throw?"적용 대기":row.Note,77,598,15,row.Kind==Moment.Miss?Red:Soft,-1,209);

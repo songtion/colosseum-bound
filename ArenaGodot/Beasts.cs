@@ -16,11 +16,11 @@ public partial class Game
         public Node3D[] Legs=Array.Empty<Node3D>(), Arms=Array.Empty<Node3D>();
         public StandardMaterial3D Skin;
         public float Height;
+        public Beast Current;
+        public float Walk, Death, Flash, Yaw;
+        public NV Last;
     }
     readonly Dictionary<BeastKind,BeastRig> beastRigs=new();
-    Beast shownBeast;
-    float beastWalk, beastDeath, beastFlash, beastYaw;
-    NV beastLast;
     readonly List<(Vector3 At,string Text,Color Tint,float Age)> beastPops=new();
 
     static readonly float[] FaceShade={.62f,1.18f,.78f,1f,.7f,.86f};
@@ -153,20 +153,20 @@ public partial class Game
         switch(key)
         {
             case "등장":
-                beastDeath=0;beastFlash=0;beastPops.Clear();
+                if(match.Royal!=3 || match.Monsters.Count==1)beastPops.Clear();
                 sound.Play("gate",.9f);sound.Play("crowd",.9f);
                 Call($"{m.Name} 난입!  검투사들이 맞서 싸웁니다!",Red,2.4f,3);
                 break;
             case "맞음":
-                beastFlash=.12f;
+                if(beastRigs.TryGetValue(m.Kind,out var struck))struck.Flash=.12f;
                 actors[f.Kind].Swing=.30f;
                 {
-                    W from=Pos(f.Pos), to=Pos(match.BeastDisplayPos());
+                    W from=Pos(f.Pos), to=Pos(match.BeastDisplayPos(m));
                     combatFx.Add(new CastFx{Source=f,Target=f,Start=from,End=to,Axis=to==from?W.Right:(to-from).Normalized(),
                         Key="정타",Duration=.62f,Count=amount,Seed=++spatterIndex*2.39996f});
                 }
                 sound.Play("hit",.75f+random.NextSingle()*.15f);
-                beastPops.Add((Pos(match.BeastDisplayPos(),BeastTop(m)*.8f),"−"+amount,White,0));
+                beastPops.Add((Pos(match.BeastDisplayPos(m),BeastTop(m)*.8f),"−"+amount,White,0));
                 break;
             case "내려치기":
                 sound.Play("kill",.55f);
@@ -174,7 +174,7 @@ public partial class Game
             case "쓰러짐":
                 sound.Play("kill",.7f);sound.Play("crowd",1.1f);
                 Call($"{f.Name}, {With(m.Name,"을","를")} 쓰러뜨립니다!",Yellow,2.4f,3);
-                beastPops.Add((Pos(match.BeastDisplayPos(),BeastTop(m)),"쓰러뜨림",Yellow,0));
+                beastPops.Add((Pos(match.BeastDisplayPos(m),BeastTop(m)),"쓰러뜨림",Yellow,0));
                 break;
         }
     }
@@ -182,36 +182,46 @@ public partial class Game
 
     void UpdateBeast(float dt)
     {
-        var m=phase==Phase.Fight?match.Monster:null;
-        if(m!=shownBeast)
-        {
-            foreach(var r in beastRigs.Values)r.Root.Visible=false;
-            shownBeast=m;beastDeath=0;beastWalk=0;
-            if(m!=null){beastYaw=MathF.Atan2(m.Dir.X,m.Dir.Y);beastLast=m.Pos;}
-        }
+        foreach(var rig in beastRigs.Values)
+            if(phase!=Phase.Fight || !match.Monsters.Contains(rig.Current))
+            {
+                rig.Current=null;
+                rig.Root.Visible=false;
+            }
         for(int i=beastPops.Count-1;i>=0;i--)
         {
             var p=beastPops[i];p.Age+=dt;
             if(p.Age>.9f)beastPops.RemoveAt(i);else beastPops[i]=p;
         }
-        if(m==null)return;
+        if(phase==Phase.Fight)foreach(var m in match.Monsters)PoseBeast(m,dt);
+    }
+
+    void PoseBeast(Beast m,float dt)
+    {
         if(!beastRigs.TryGetValue(m.Kind,out var rig))beastRigs[m.Kind]=rig=BuildBeast(m.Kind);
-        if(!m.Alive)beastDeath+=dt;
-        rig.Root.Visible=beastDeath<1.6f;
+        if(rig.Current!=m)
+        {
+            rig.Current=m;
+            rig.Death=rig.Walk=rig.Flash=0;
+            rig.Yaw=MathF.Atan2(m.Dir.X,m.Dir.Y);
+            rig.Last=m.Pos;
+        }
+        if(!m.Alive)rig.Death+=dt;
+        rig.Root.Visible=rig.Death<1.6f;
         if(!rig.Root.Visible)return;
-        var at=match.BeastDisplayPos();
-        float moved=(at-beastLast).Length();beastLast=at;
+        var at=match.BeastDisplayPos(m);
+        float moved=(at-rig.Last).Length();rig.Last=at;
         float speed=dt>0?moved/dt:0;
-        beastWalk+=moved*(m.Kind==BeastKind.Giant?2.2f:4.5f);
+        rig.Walk+=moved*(m.Kind==BeastKind.Giant?2.2f:4.5f);
         float yaw=MathF.Atan2(m.Dir.X,m.Dir.Y);
-        beastYaw=Mathf.LerpAngle(beastYaw,yaw,dt==0?1:1-MathF.Exp(-14*dt));
+        rig.Yaw=Mathf.LerpAngle(rig.Yaw,yaw,dt==0?1:1-MathF.Exp(-14*dt));
         // Leaps up over the rim when it arrives.
         float age=(match.CurrentTick-m.Born)/60f;
         float y=0;
         if(age<.6f){float s=age/.6f;y=-2.2f*(1-s)*(1-s)+1.6f*MathF.Sin(MathF.PI*s);}
         float pitch=0,lean=0,roll=0;
         float stride=Math.Min(1,speed/2f);
-        float swing=MathF.Sin(beastWalk)*.7f*stride;
+        float swing=MathF.Sin(rig.Walk)*.7f*stride;
         for(int i=0;i<rig.Legs.Length;i++)rig.Legs[i].Rotation=new(i%2==0?swing:-swing,0,0);
         float blow=Math.Max(0,1-m.SinceBlow/.3f);
         switch(m.Kind)
@@ -219,12 +229,12 @@ public partial class Game
             case BeastKind.Boar:
                 if(m.Windup>0){pitch=-.12f;y+=.04f*MathF.Sin(now*40);}
                 if(m.Dash>0){pitch=.12f;for(int i=0;i<rig.Legs.Length;i++)rig.Legs[i].Rotation=new(MathF.Sin(now*30+i*1.6f)*.9f,0,0);}
-                y+=.05f*MathF.Abs(MathF.Sin(beastWalk));
+                y+=.05f*MathF.Abs(MathF.Sin(rig.Walk));
                 break;
             case BeastKind.Tiger:
                 if(m.Windup>0){y-=.18f;pitch=-.1f;}
                 lean=.5f*blow;pitch+=-.25f*blow;
-                y+=.06f*MathF.Abs(MathF.Sin(beastWalk));
+                y+=.06f*MathF.Abs(MathF.Sin(rig.Walk));
                 break;
             default:
                 float raise=m.Windup>0?Math.Min(1,(.75f-m.Windup)/.4f):0;
@@ -232,32 +242,35 @@ public partial class Game
                 rig.Arms[1].Rotation=new(arm,0,0);
                 rig.Arms[0].Rotation=new(-.6f*raise+.5f*blow+.3f*swing,0,0);
                 pitch=-.12f*raise+.15f*blow;
-                y+=.06f*MathF.Abs(MathF.Sin(beastWalk));
+                y+=.06f*MathF.Abs(MathF.Sin(rig.Walk));
                 break;
         }
         if(!m.Alive)
         {
-            float d=Math.Min(1,beastDeath/.7f);
+            float d=Math.Min(1,rig.Death/.7f);
             roll=1.45f*d*d;
-            y-=.25f*d+Math.Max(0,beastDeath-1)*1.2f;
+            y-=.25f*d+Math.Max(0,rig.Death-1)*1.2f;
         }
-        rig.Root.Position=Pos(at,.02f+y)+new Vector3(MathF.Sin(beastYaw),0,MathF.Cos(beastYaw))*lean;
-        rig.Root.Rotation=new(0,beastYaw,0);
+        rig.Root.Position=Pos(at,.02f+y)+new Vector3(MathF.Sin(rig.Yaw),0,MathF.Cos(rig.Yaw))*lean;
+        rig.Root.Rotation=new(0,rig.Yaw,0);
         rig.Body.Rotation=new(pitch,0,roll);
-        beastFlash-=dt;
-        rig.Skin.AlbedoColor=beastFlash>0?new Color(1,.45f,.4f):m.Windup>0&&MathF.Sin(now*30)>0?new Color(1,.75f,.6f):Colors.White;
+        rig.Flash-=dt;
+        rig.Skin.AlbedoColor=rig.Flash>0?new Color(1,.45f,.4f):m.Windup>0&&MathF.Sin(now*30)>0?new Color(1,.75f,.6f):Colors.White;
     }
 
     void DrawBeast()
     {
-        var m=shownBeast;
+        if(phase!=Phase.Fight){beastPops.Clear();return;}
         foreach(var p in beastPops)
         {
             var s=cam.UnprojectPosition(p.At)-new V(0,50*p.Age);
             Text(p.Text,s.X,s.Y,p.Text.Length>4?24:22,new Color(p.Tint,1-Math.Max(0,p.Age-.5f)*2.5f));
         }
-        if(m==null || !m.Alive || phase!=Phase.Fight)return;
-        var at=match.BeastDisplayPos();
+        foreach(var m in match.Monsters)if(m.Alive)DrawBeastBar(m);
+    }
+    void DrawBeastBar(Beast m)
+    {
+        var at=match.BeastDisplayPos(m);
         var top=cam.UnprojectPosition(Pos(at,BeastTop(m)+.25f));
         top.Y=Math.Max(top.Y,150);
         float w=m.Kind==BeastKind.Giant?150:110;

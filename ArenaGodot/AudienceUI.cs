@@ -17,14 +17,14 @@ public partial class Game
     int ViewerPages=>Math.Max(1,(ViewerCount+PageRows-1)/PageRows);
     void DrawViewerButton()
     {
-        if(phase!=Phase.Betting)return;
+        if(phase!=Phase.Betting || RoyalIntro || GatePending)return;
         Button(StreamButton,"스트리머 모드  "+(streamerMode?"ON":"OFF"),streamerMode?Cyan:Bronze,18);
         if(!GuestAudience)
             Button(ViewerButton,room!=null?"참여 주소":audienceLocked?"참여 마감":"시청자 초대",Bronze,18,!audienceLocked);
     }
     bool HandleViewerInput(InputEvent ev)
     {
-        if(title || pauseMenu || help || run==null || phase!=Phase.Betting)return false;
+        if(title || pauseMenu || help || run==null || phase!=Phase.Betting || RoyalIntro || GatePending)return false;
         if(!viewerPanel && ev is InputEventMouseButton {Pressed:true} b)
         {
             if(b.ButtonIndex==MouseButton.Left && StreamButton.HasPoint(b.Position))

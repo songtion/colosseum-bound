@@ -11,7 +11,7 @@ public partial class Game
         for(int i=0;i<2;i++)
         {
             if(!OpeningBtn(i).HasPoint(mouse)) continue;
-            run.ChooseOpeningGift(i==0?8:25);
+            openingPicked=run.ChooseOpeningGift(i==0?8:25);
             sound.Play("select");
             return true;
         }
@@ -32,7 +32,7 @@ public partial class Game
         }
         int which=OpeningBtn(0).HasPoint(mouse)?8:OpeningBtn(1).HasPoint(mouse)?25:run.FirstGift;
         Text(which==8?"주운 선수는 5초 내 첫 공격을 회피":"범위 안의 모두를 절벽 쪽으로 밀어낸다",1386,826,16,White,0,321);
-        Text("개전 후 1번 키로 들기  ·  미사용 시 소멸",1386,850,14,Soft,0,316);
+        Text("개전 후 경기장을 꾹 눌렀다 놓아 투척",1386,850,14,Soft,0,316);
     }
 
     string RemainingText(long balance, long debt) => run.VariableDebt ? "상환액 미확정" :

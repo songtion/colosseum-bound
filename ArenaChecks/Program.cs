@@ -3,6 +3,10 @@
 using System.Text.Json;
 
 if (args.FirstOrDefault() == "payouts") { PayoutChecks.RunAll(); return; }
+if (args.FirstOrDefault() == "notes") { Extra.TestNotes(); return; }
+if (args.FirstOrDefault() == "noteall") { NoteChecks.RunAll(); DealContractChecks.RunAll(); TriggerNoteChecks.RunAll(); Extra.TestNotes(); return; }
+if (args.FirstOrDefault() == "dealcontracts") { DealContractChecks.RunAll(); return; }
+if (args.FirstOrDefault() == "triggernotes") { TriggerNoteChecks.RunAll(); return; }
 if (args.FirstOrDefault() == "chains") { ChainSample.Compare(600); return; }
 if (args.FirstOrDefault() == "demo") { Econ.Demo(); return; }
 
@@ -488,10 +492,14 @@ int n = args.Length > 0 ? int.Parse(args[0]) : 64;
 // ARENA_ECONOMY_ONLY=1 skips the rule checks while tuning prices.
 if (Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY") == null)
 {
+    NoteChecks.RunAll();
+    DealContractChecks.RunAll();
+    TriggerNoteChecks.RunAll();
     WagerChecks.RunAll();
     PayoutChecks.RunAll();
     StarterChecks.RunAll();
     CoopChecks.RunAll();
+    SideChecks.RunAll();
     Console.WriteLine("Co-op OK | shared fight, synchronized orders, restored results and locked odds");
     TestCombat();
     TestReversals();

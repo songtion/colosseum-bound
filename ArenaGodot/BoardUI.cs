@@ -10,12 +10,57 @@ public partial class Game
 {
     static readonly Color[] TagHues={new("d9a441"),new("5fb4c9"),new("c8463c"),new("7d68b8"),new("74af61"),new("e07a3a"),new("cfc7b0")};
 
+    // Only this client owns its throws until delivery. In co-op a pulled
+    // gift will still go through the usual host-confirmed pickup path.
+    bool PullLooseGift(Fighter f)
+    {
+        if(match.IsRemoteThrow)return false;
+        int nearest=-1;
+        float best=36;
+        for(int i=0;i<shots.Count;i++)
+        {
+            var s=shots[i];
+            if(s.Time<s.Duration || s.Fell || !s.OnStone || Run.Hostile(s.Item) || Battle.IsRelic(s.Item))continue;
+            float d=NV.DistanceSquared(s.Here,f.Pos);
+            if(d<best){best=d;nearest=i;}
+        }
+        if(nearest<0)return false;
+        var gift=shots[nearest];
+        shots[nearest]=new Shot{Item=gift.Item,Model=gift.Model,Scale=1,From=Pos(gift.Here,.31f),Pos=f.Pos,Duration=.12f};
+        return true;
+    }
+
     // New arena events: announcer lines and marks over the fighters.
     void ExpansionFx(Fighter f,Fighter g,string key,int amount)
     {
         bool mine=run.Bets.Contains(f);
         switch(key)
         {
+            case "성표":
+                Pop(f,"성표 · 체력 1",Green,22,1.2f,37);
+                sound.Play("awakening",1.2f);
+                break;
+            case "잠금쇠":
+                if(amount>0 || PullLooseGift(f))
+                {
+                    claspEffect="바닥 후원품 끌어당김";
+                    Pop(f,"끌어당김",Cyan,19,.78f,42);
+                }
+                else if(!match.IsRemoteThrow)
+                {
+                    claspEffect="주변에 후원품 없음";
+                    Pop(f,claspEffect,Soft,17,.95f,42);
+                }
+                break;
+            case "유품 찌르기":case "유품 검기":
+                actors[f.Kind].Body.React(key=="유품 찌르기"?"thrust":"heavy");
+                sound.Play("metal",1.25f);
+                Pop(f,key,Brass,19,.78f,42);
+                break;
+            case "그림자 이동":case "주문 잔향":
+                sound.Play("skill",1.28f);
+                Pop(f,key,PassiveTint,19,.78f,42);
+                break;
             case "선취점":
                 Pop(f,"선취점",White,19,.7f,40);
                 break;

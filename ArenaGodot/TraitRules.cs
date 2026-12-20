@@ -54,6 +54,19 @@ public sealed partial class Run
         // The largest single card payment, and uses of the repeat seal.
         public int Best { get; set; }
         public int SealUses { get; set; }
+        // Per-seat, value-only fields so a checkpoint of an active fight is immutable.
+        public bool Stolen { get; set; }
+        public int StolenTenths { get; set; }
+        public bool MiracleUsed { get; set; }
+        public bool BeastHunted { get; set; }
+        public bool CounterArmed { get; set; }
+        public bool FirstGuardWon { get; set; }
+        public bool WasHit { get; set; }
+        public bool SawCliff { get; set; }
+        public int StatusMask { get; set; }
+        public bool Afflicted { get; set; }
+        public int Certificate { get; set; }
+        public int CertificateMask { get; set; }
     }
     readonly Wager[] wagers = new Wager[8];
     // What a card remembers across matches, by card ID: the whetstone's edge,
@@ -63,11 +76,12 @@ public sealed partial class Run
     // A duplicate is worth more than a second card: every level adds two shares.
     public static readonly int[] LevelPay={1,3,5,7,9,11};
     public static int LevelRate(int level) => LevelPay[Math.Clamp(level,1,MaxCardLevel)-1];
-    public int CardValue(int slot)
+    public int CardValue(int slot) => CardValueFor(slot,Pick);
+    int CardValueFor(int slot,Fighter fighter)
     {
         int id=Cards[slot];
         long gain=id==HeadPrice?HeadUnit(Stake):Traits[id].Gain+(id==Whetstone?Memo[id]:0);
-        if(id!=23 && Phase==Phase.Fight && Pick is {} p && wagers[p.Kind].FirstHit && Cards.Contains(23)) gain++;
+        if(id!=23 && Phase==Phase.Fight && fighter!=null && wagers[fighter.Kind].FirstHit && Cards.Contains(23)) gain++;
         return (int)Math.Min(int.MaxValue,gain*LevelRate(CardLevels[slot])*(id==TwinCard?2:1));
     }
     // Cards without a wage grow by half a step a level.
@@ -91,10 +105,25 @@ public sealed partial class Run
     }
     // Slots of the backed fighter's running chain.
     public int FiredMask => Phase==Phase.Fight && Pick is {} p ? wagers[p.Kind].Fired : 0;
-    public int ChainLength => Phase==Phase.Fight ? Bits(FiredMask) : Phase==Phase.Result ? payout?.Links??0 : 0;
+    public int ChainLength => Phase==Phase.Fight ? Math.Min(MaxLink,Bits(FiredMask)) : Phase==Phase.Result ? payout?.Links??0 : 0;
 
-    // The multipliers of a running match add up, with no ceiling.
+    // The ordinary additive bonuses stack first. A note marked × then scales
+    // the actual payment, including the part due to other cards.
     public bool Frenzied3 => Has(Perk.Fans);
+    double NoteMult(int slot,Fighter pick,List<string> why=null)
+    {
+        double rate=1;
+        void Apply(double factor,string name)
+        {
+            rate*=factor;
+            if(why!=null && !why.Contains(name))why.Add(name);
+        }
+        if(Has(Perk.LeftHand) && slot==0)Apply(2,"왼손잡이");
+        if(Has(Perk.BloodBond) && Fingers>0)Apply(1+.25*Fingers,"피의 담보");
+        if(SignedTo(pick))Apply(1+.5*Math.Max(1,SignedPicks),"전속 계약");
+        if(Sworn(Oath.Bloodbath))Apply(1.5,"피바다 조항");
+        return rate;
+    }
     double MatchMult(int slot,Fighter pick,string key,ref Wager w,ref int used,List<string> why)
     {
         double extra=0;
@@ -106,10 +135,6 @@ public sealed partial class Run
             if(by>=0) lit|=1<<by;
             if(why!=null && !why.Contains(name)) why.Add(name);
         }
-        if(Frenzy && Has(Perk.Fans)) Add(1,"열성 팬");
-        if(SignedTo(pick)) Add(.5,"전속 계약");
-        if(Sworn(Oath.Bloodbath)) Add(.5,"피바다");
-        if(Bloody && key is "처치" or "퍼스트킬" or "연속 처치" or "거인 사냥") Add(1,"피의 계약");
         if((s=Slot(CliffTrade))>=0 && Edge(pick)) Add(Boost(s),"벼랑 장사",s);
         if((s=Slot(Plank))>=0) Add(.5*Boost(s),"외나무다리",s);
         if((s=Slot(Stump))>=0 && Fingers>0) Add(.25*Fingers*Boost(s),"잘린 손가락",s);
@@ -121,9 +146,29 @@ public sealed partial class Run
         if((s=Slot(Cocktail))>=0 && w.Mix) Add(Boost(s),"칵테일",s);
         if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05,"맹독 배양",s);
         if(slot+1<Cards.Count && Cards[slot+1]==Ledger) Add(Boost(slot+1),"장부 조작",slot+1);
-        if(SealCard==Cards[slot] && w.SealUses<3) { Add(1,"재발동 인장"); w.SealUses++; }
+        double rate=(1+extra)*NoteMult(slot,pick,why);
+        void Multiply(double factor,string name)
+        {
+            rate*=factor;
+            if(!why.Contains(name))why.Add(name);
+        }
+        if(SealCard==Cards[slot] && w.SealUses<3){Multiply(2,"재발동 인장");w.SealUses++;}
+        if(key=="맹수 사냥")Multiply(2,"조련사 친분");
+        if(Frenzy && Has(Perk.Fans))Multiply(2,"열성 팬");
+        if(key=="정타")
+        {
+            if(Has(Perk.Whetstone) && pick.Hits>5)Multiply(1+.25*((pick.Hits-1)/5),"피 묻은 숫돌");
+            if(w.CounterArmed)Multiply(5,"반격의 법칙");
+        }
+        if(key is "처치" or "퍼스트킬" or "연속 처치" or "거인 사냥" or "맹수 사냥")
+        {
+            if(Bloody)Multiply(3,"피의 계약");
+            if(Has(Perk.KillChain) && pick.Kills>1)Multiply(pick.Kills,"연쇄 현상금");
+        }
+        if(Has(Perk.Pollution) && SlotTag(slot)=="독" && w.StatusMask!=0)
+            Multiply(1+.5*Bits(w.StatusMask),"오염된 장부");
         used|=lit;
-        return 1+extra;
+        return rate;
     }
 
     // Pays every card of the rack that the test accepts, as one payment.
@@ -132,57 +177,92 @@ public sealed partial class Run
         if(pick==null || !pick.Alive || Phase!=Phase.Fight) return;
         ref var w=ref wagers[pick.Kind];
         int mask=0, used=0;
+        bool thief=pick!=Pick;
         long total=0;
-        double headRate=0;
-        int headPlus=0;
+        Span<long> values=stackalloc long[MaxRack];
+        values.Clear();
         var parts=new List<string>();
         var why=new List<string>();
         for(int i=0;i<Cards.Count;i++)
         {
             int id=Cards[i];
             if(!matches(id)) continue;
-            long value=CardValue(i);
+            long value=CardValueFor(i,pick);
             if(value<=0) continue;
+            if(thief){total+=value;continue;}
             double m=MatchMult(i,pick,key,ref w,ref used,why);
-            if(id==HeadPrice)
-            {
-                headRate=LevelRate(CardLevels[i])*(id==TwinCard?2:1)*m;
-                headPlus=w.FirstHit && Cards.Contains(23)?1:0;
-            }
-            else total+=(long)Math.Round(value*m);
+            values[i]=Rounded(value*m);
+            total+=values[i];
             mask|=1<<i;
             parts.Add(Traits[id].Name+" "+value+"G"+(m>1?$" ×{m:0.##}":""));
         }
-        if(total<=0 && headRate==0) return;
+        if(total<=0)return;
+        if(thief)
+        {
+            // A thief earns only the base price of actions performed after
+            // taking a gift. No links, seals, growth counters or recursion.
+            long tenths=w.StolenTenths+total*3;
+            w.StolenTenths=(int)(tenths%10);
+            Pay(Pick,"장물아비",(int)Math.Min(int.MaxValue,tenths/10),0,opponent:pick,
+                terms:$"{pick.Name} · 기본 수당 {total}G ×30%",premult:true);
+            return;
+        }
         // Growth cards multiply the whole payment, past the match cap.
         double grow=1;
         int gs;
         if((gs=Slot(Snowball))>=0 && w.Fired!=0 && Memo[Snowball]>0) { grow*=1+Memo[Snowball]*Boost(gs); used|=1<<gs; why.Add("눈덩이"); }
         if((gs=Slot(Streak))>=0 && Memo[Streak]>0) { grow*=1+.5*Memo[Streak]*Boost(gs); used|=1<<gs; why.Add("연승 장부"); }
         if(grow>1) parts.Add($"성장 ×{grow:0.##}");
-        CreditCards(pick,key,mask|used,total,
+        CreditCards(pick,key,mask|used,total,values,
             string.Join(" + ",parts)+(why.Count>0?"  ("+string.Join("·",why)+")":""),
-            opponent,label,headRate,headPlus,grow,Frenzy);
+            opponent,label,grow,Frenzy);
     }
 
     void ActionEvent(Fighter a,Fighter b,string key,int value)
     {
         OnEvent?.Invoke(a,b,key,value);
         if(key=="역전기") key="패시브"; // Finishers also emit their own single skill event.
+        if(key=="처치" && Bets.Contains(a) && a.Alive)ExtendFrenzy();
         Cheer(key,value);
-        if(key is "회피" or "패링") wagers[b.Kind].Counter=0; // Opponent's strike failed.
-        if(key=="처치" && Bets.Contains(b)) Bereave(b,a);
+        if(key is "회피" or "패링" && b!=null) wagers[b.Kind].Counter=0; // Opponent's strike failed.
+        if(key is "정타" or "유품 타격" or "지속 피해" or "돌발" && b!=null)wagers[b.Kind].WasHit=true;
+        if(key=="처치" && Bets.Contains(b))
+        {
+            Side=Side with {Killer=a.Kind};
+            Bereave(b,a);
+        }
         var pick=Pick;
-        if(pick!=null && pick.Alive && Phase==Phase.Fight) Arena(pick,a,b,key,value);
         // Card money rides on the pick. Once it is dead nothing more is earned,
         // not even from the poison it left behind.
-        if(!Bets.Contains(a) || !a.Alive) return;
+        if(pick==null || !pick.Alive || Phase!=Phase.Fight)return;
+        Arena(pick,a,b,key,value);
+        bool mine=a==pick;
+        if(a.Alive && (mine || Has(Perk.Fence) && wagers[a.Kind].Stolen))
+            ScoreAction(a,b,key,value,mine);
+        // NoteKill emits 병사 after 처치 if an ailment is still active.
+        // Include both the lethal DOT and any wages paid for these last events.
+        if(Has(Perk.DeathCert) && b!=null && b!=pick && wagers[b.Kind].Afflicted &&
+            (key=="병사" || key=="처치" && !b.Ailments.Any(x=>x>0)))
+            SettleCertificate(pick,b);
+    }
+    void ScoreAction(Fighter a,Fighter b,string key,int value,bool mine)
+    {
         ref var w=ref wagers[a.Kind];
         int now=Match.CurrentTick;
+        bool guard=key is "회피" or "패링";
+        bool ghost=guard && Has(Perk.GhostHand) && mine;
+        if(mine && guard && Sworn(Oath.FirstGuard) && !w.FirstGuardWon && !w.WasHit && Match.Taken[a.Kind]==0)
+        {
+            w.FirstGuardWon=true;
+            ReleaseHeld(a,"맞기 전에");
+        }
+        if(mine && key=="패시브" && Has(Perk.Miracle))w.MiracleUsed=true;
+        if(mine && key=="정타" && (a.Hits==15 && Sworn(Oath.Fury) || a.Hits==20 && Has(Perk.FrenzyHits)))
+            ReleaseHeld(a,a.Hits==15?"광인의 연격":"끝없는 난도질");
         if(key is "공격" or "스킬")
         {
             // A second windup, a miss or a change of target forfeits the counter.
-            w.Counter=w.Counter==b.Kind+1 ? -w.Counter : 0;
+            w.Counter=b!=null && w.Counter==b.Kind+1 ? -w.Counter : 0;
         }
         bool dot=key=="지속 피해" && a.DamageElement is 0 or 3;
         if(dot) { w.DotTick=now; w.DotVictim=b.Kind+1; }
@@ -191,7 +271,13 @@ public sealed partial class Run
         bool mixed=false;
         if(key=="상태이상")
         {
-            if(Cards.Contains(Culture)) Memo[Culture]=Math.Min(20,Memo[Culture]+1);
+            if(mine && Cards.Contains(Culture)) Memo[Culture]=Math.Min(20,Memo[Culture]+1);
+            if(mine)
+            {
+                if((uint)value<Fighter.Elements.Length)w.StatusMask|=1<<value;
+                wagers[b.Kind].Afflicted=true;
+                if(Sworn(Oath.Plague) && Bits(w.StatusMask)==2)ReleaseHeld(a,"역병의 시대");
+            }
             mixed=b.Ailments.Count(x=>x>0)>=2;
         }
         int dodgeUntil=w.DodgeUntil, counter=w.Counter, passiveUntil=w.PassiveUntil, dotTick=w.DotTick, dotVictim=w.DotVictim;
@@ -205,7 +291,8 @@ public sealed partial class Run
             ContractKill=>key=="처치" && a!=b && b.Power==Match.Fighters.Max(f=>f.Power),
             LastBreath=>key is "정타" or "스킬" && now<passiveUntil,
             Encore=>key=="정타" && frenzy,
-            Whiff=>key is "회피" or "패링" && b.SkillAttack,
+            Whiff=>guard && b?.SkillAttack==true,
+            1 or 4 when ghost=>true,
             Keg=>key=="처치" && Memo[Keg]<5,
             Cocktail=>mixed,
             Deathbed=>key=="처치" && dotTick==now && dotVictim==b.Kind+1,
@@ -216,78 +303,109 @@ public sealed partial class Run
             // as an actual hit, consume a dodge or advance a hit streak.
             _=>!dot && Traits[id].When(a,key)
         },dot?"독촉장":null);
-        FollowStarter(a,b,key,ref w);
-        if(key=="처치" && Cards.Contains(Keg) && Memo[Keg]<5) Memo[Keg]++;
+        if(mine)
+        {
+            string starterKey=ghost?FirstPurchase?.Card switch {1=>"회피",4=>"패링",_=>key}:key;
+            FollowStarter(a,b,starterKey,ref w);
+        }
+        if(mine && key=="처치" && Cards.Contains(Keg) && Memo[Keg]<5) Memo[Keg]++;
         if(mixed) w.Mix=true;
         // Record windows even if no card listens to their opening event yet.
+        if(guard)
+        {
+            if(key=="회피" || ghost)w.DodgeUntil=now+120;
+            if((key=="패링" || ghost) && b!=null)w.Counter=b.Kind+1;
+            if(mine && Has(Perk.CounterLaw) && key=="패링")w.CounterArmed=true;
+        }
         switch(key)
         {
-            case "회피": w.DodgeUntil=now+120; break;
             case "패시브": w.PassiveUntil=now+240; break;
-            case "패링": w.Counter=b.Kind+1; break;
             case "정타":
+                w.CounterArmed=false;
                 w.DodgeUntil=0;
                 w.Counter=0;
                 break;
         }
     }
 
+    void SettleCertificate(Fighter pick,Fighter opponent)
+    {
+        ref var victim=ref wagers[opponent.Kind];
+        int award=victim.Certificate, mask=victim.CertificateMask;
+        victim.Certificate=victim.CertificateMask=0;
+        victim.Afflicted=false;
+        if(award==0 || mask==0)return;
+        // Replay only this opponent's status wages, already priced.
+        // It cannot add a link, advance a counter or copy itself.
+        ref var player=ref wagers[pick.Kind];
+        int slot=BitOperations.TrailingZeroCount((uint)mask);
+        BookPart(pick,slot,award,copy:true);
+        int raw=Reprices?PriceBook(pick):award;
+        CommitWages(pick,"사망 진단서",mask,raw,$"{opponent.Name} 상태이상 수당 한 번 더",opponent,null,false,
+            ChainFactor,player.LinkLen<2?null:Combos[player.LinkLen-2]);
+    }
     // What the pick earns from things that happen to others.
     void Arena(Fighter pick,Fighter a,Fighter b,string key,int value)
     {
+        if(key=="낙사")
+        {
+            wagers[pick.Kind].SawCliff=true;
+            if(Sworn(Oath.Cliff))ReleaseHeld(pick,"벼랑 끝 계약");
+            if(Has(Perk.CliffTax))Pay(pick,"절벽 통행세",ScaledGold(4),0,opponent:b,
+                terms:$"낙사 · 판돈 {Stake}G ×20%",premult:true);
+        }
         switch(key)
         {
             case "낙사" when a!=pick && b!=pick: Fire(pick,"구경값",b,id=>id==Gawk); break;
             case "병사" when b!=pick: Fire(pick,"조의금",b,id=>id==Wake); break;
             case "함정" when !Match.IsRemoteThrow && a!=pick && value<Items.Length && Hostile(value):
                 Fire(pick,"함정꾼",a,id=>id==Trapper); break;
-            case "퍼스트킬":
-                if(a==pick)
-                {
-                    // A first kill is worth nothing by itself: the clause or the drink pays for it.
-                    int gold=!Has(Perk.BloodBounty) && !Bloodwine ? 0 :
-                        (FirstBloodGold+(Has(Perk.BloodBounty)?15:0))*(Bloodwine?3:1);
-                    if(gold>0) Pay(pick,"퍼스트킬",gold,0,opponent:b,terms:$"첫 처치 {gold}G");
-                    if(Bloodwine) Ignite();
-                    if(Sworn(Oath.FirstBlood)) Pay(null,"퍼스트킬 내기",FirstBetGain[Round],0);
-                }
-                else
-                {
-                    if(Has(Perk.BloodBounty)) Pay(pick,"퍼스트킬",5,0,terms:"남의 첫 처치 5G");
-                    if(Sworn(Oath.FirstBlood)) Owe(FirstBetDebt[Round],"퍼스트킬 내기");
-                }
+            case "퍼스트킬" when a==pick && (Has(Perk.BloodBounty) || Bloodwine):
+                int basis=Bloodwine?(Has(Perk.BloodBounty)?75:45):10;
+                Pay(pick,"퍼스트킬",ScaledGold(basis),0,opponent:b,premult:true,
+                    terms:$"{(Bloodwine?"선혈주":"선혈 현상금")} · 판돈 {Stake}G ×{basis*5}%");
+                if(Bloodwine)Ignite();
                 break;
         }
     }
-    public const int FirstBloodGold=15, TitleGold=10;
 
     // The pick died. The stake and the whole pot are gone. Only a few papers save a share.
     public const int SalvageCap=60;
+    public int KeepsakeGold {get;private set;}
+    void ApplyKeepsake(Fighter pick)
+    {
+        int amount=KeepsakeGold;
+        KeepsakeGold=0;
+        if(amount>0)Pay(pick,"유품 상자",amount,0,terms:$"지난 경기 최대 카드 수당 {amount}G 이월",premult:true);
+    }
     void Bereave(Fighter pick,Fighter killer)
     {
         int will=Slot(Will), earned=Pot-wagers[pick.Kind].StarterGold;
-        int best=(int)Math.Min(earned,(long)wagers[pick.Kind].Best*ChainFactor);
+        int best=wagers[pick.Kind].Best;
         Forfeit=Pot;
         Pot=0;
         if(Forfeit>0) OnForfeit?.Invoke(Forfeit);
         int share=(will>=0?30+10*(CardLevels[will]-1):0)+(Has(Perk.Condolence)?25:0);
         share=Math.Min(SalvageCap,share);
-        if(share>0 && earned>0)
-            Pay(pick,"유언장",(int)Math.Min(int.MaxValue,(long)earned*share/100),will>=0?1<<will:0,opponent:killer,
+        int recovered=(int)((long)earned*share/100);
+        if(recovered>0)
+            Pay(pick,"유언장",recovered,will>=0?1<<will:0,opponent:killer,
                 terms:$"판 위의 돈 {earned}G × {share}%");
-        if(Has(Perk.Keepsake) && best>0) Pay(pick,"유품 상자",Math.Min(best,earned),0,opponent:killer,terms:$"가장 컸던 한 번 {Math.Min(best,earned)}G");
+        // A single card's wage travels to tomorrow, not the link multiplier
+        // or a second guaranteed refund. Never carry money already recovered.
+        if(Has(Perk.Keepsake))KeepsakeGold=Math.Min(best,Math.Max(0,earned-recovered));
         int obit=Slot(Obituary);
         if(obit>=0)
         {
-            int gold=CardValue(obit)*pick.Kills+(Match.FirstDeath==pick.Kind?30:0);
+            int bonus=Match.FirstDeath==pick.Kind?ScaledGold(30):0;
+            int gold=Rounded(((long)CardValue(obit)*pick.Kills+bonus)*NoteMult(obit,pick));
             if(gold>0) Pay(pick,"부고",gold,1<<obit,opponent:killer,
-                terms:$"처치 {pick.Kills}번 × {CardValue(obit)}G"+(Match.FirstDeath==pick.Kind?" + 첫 탈락 30G":""));
+                terms:$"처치 {pick.Kills}번 × {CardValue(obit)}G"+(bonus>0?$" + 첫 탈락 {bonus}G":""));
         }
         int policy=InsuranceRefund;
         if(policy>0) Pay(pick,"보험 증서",policy,0,opponent:killer,terms:$"보험료 {InsuranceFee}G 반환 + 보전 {TotalStake/4}G");
         Memo[Attendance]=0;
         PactDeaths++;
-        if(Sworn(Oath.Unbeaten)) Owe((Principal+9)/10,"무패 서약");
         if(Sworn(Oath.LongShot)) Owe((Principal+9)/10,"역배 서약");
         if(Leashed) Owe(TotalStake,"목줄");
     }
@@ -334,13 +452,15 @@ public sealed partial class Run
         int s;
         if((s=Slot(Plunge))>=0) extra+=.5*wagers[pick.Kind].Falls*Boost(s);
         if((s=Slot(Receipt))>=0) extra+=.04*(Match.Dealt[pick.Kind]/100)*Boost(s);
-        if(Has(Perk.MedalPay) && titles>=3) extra+=.5;
-        return 1+extra;
+        if(Has(Perk.Scribe))extra+=.15*titles;
+        if(Has(Perk.Gravity))extra+=.5*wagers[pick.Kind].Falls;
+        return (1+extra)*(Sworn(Oath.Glory) && titles>=3?3:1);
     }
 
     void SurvivalCards(Fighter pick)
     {
-        ref var w=ref wagers[pick.Kind];
+        Span<long> values=stackalloc long[MaxRack];
+        values.Clear();
         int mask=0;
         long total=0;
         var parts=new List<string>();
@@ -352,15 +472,16 @@ public sealed partial class Run
                 GroupSurvival=>(long)CardValue(i)*(Match.Alive-1),
                 Upset=>BaseOdds(pick)>=UpsetOdds ? CardValue(i) : 0,
                 Narrow=>Match.Brink[pick.Kind] ? CardValue(i) : 0,
-                Monopoly=>(Match.LastKill==pick.Kind ? CardValue(i) : 0)+(Match.Alive==1 ? 150L*LevelRate(CardLevels[i]) : 0),
+                Monopoly=>(Match.LastKill==pick.Kind ? CardValue(i) : 0)+(Match.Alive==1 ? (long)ScaledGold(150)*LevelRate(CardLevels[i]) : 0),
                 _=>Traits[id].When(pick,"생존") ? CardValue(i) : 0
             };
             if(gold<=0) continue;
+            gold=values[i]=Rounded(gold*NoteMult(i,pick));
             mask|=1<<i;
             total+=gold;
             parts.Add(Traits[id].Name+" "+gold+"G");
         }
-        if(total>0) CreditCards(pick,"생존 카드",mask,total,string.Join(" + ",parts));
+        if(total>0) CreditCards(pick,"생존 카드",mask,total,values,string.Join(" + ",parts));
     }
 
     // All paying cards, including record cards, have now joined the final chain.
@@ -388,13 +509,20 @@ public sealed partial class Run
         ref var w=ref wagers[pick.Kind];
         var titles=TitlesOf(pick);
         BoardTitles=titles.Count;
-        // Titles pay nothing by themselves: only the scribe clause and the medal card turn them into gold.
-        int each=Has(Perk.Scribe)?TitleGold*2:0;
-        if(titles.Count>0 && each>0)
-            Pay(pick,"칭호",each*titles.Count,0,terms:string.Join(" · ",titles.Select(t=>TitleNames[t]))+$"  {titles.Count}개 × {each}G",premult:true);
+        if(Sworn(Oath.Glory) && titles.Count==0)
+        {
+            // Only the stake will enter the survival payout. A waived table
+            // cannot trigger the jackpot or count as an additional lost stake.
+            payout.Raw=payout.Flat=payout.Starter=payout.Previous=payout.TableBonus=Pot=0;
+            payout.TableNames="황제의 총애 · 칭호 없음";
+            return;
+        }
         double board=BoardMult(pick);
+        if(Has(Perk.MedalPay) && titles.Count>=3)board*=3;
         int mask=0;
         long total=0;
+        Span<long> values=stackalloc long[MaxRack];
+        values.Clear();
         var parts=new List<string>();
         long Record(int id,int slot)
         {
@@ -403,7 +531,7 @@ public sealed partial class Run
             {
                 Throne=>titles.Contains(2)?v:0,
                 Butcher=>titles.Contains(1)?v:0,
-                Supporting=>v*pick.Assists+(titles.Contains(3)?30L*LevelRate(CardLevels[slot]):0),
+                Supporting=>v*pick.Assists+(titles.Contains(3)?(long)ScaledGold(30)*LevelRate(CardLevels[slot]):0),
                 FreeRide=>pick.Kills==0 && Match.Fighters.Where(g=>g.Alive).All(g=>g==pick || Match.Dealt[g.Kind]>=Match.Dealt[pick.Kind])?v:0,
                 Medals=>v*titles.Count,
                 _=>0
@@ -417,12 +545,12 @@ public sealed partial class Run
             if(id==Ghostwriter && i>0) gold=(long)(Record(Cards[i-1],i-1)*Boost(i));
             else if(id is Billboard or Attendance && board>1) { mask|=1<<i; continue; }
             if(gold<=0) continue;
-            gold=(long)Math.Round(gold*board);
+            gold=values[i]=Rounded(gold*board*NoteMult(i,pick));
             mask|=1<<i;
             total+=gold;
             parts.Add(Traits[id].Name+" "+gold+"G");
         }
-        if(total>0) CreditCards(pick,"기록",mask,total,
+        if(total>0) CreditCards(pick,"기록",mask,total,values,
             string.Join(" + ",parts)+(board>1?$"  (점수판 ×{board:0.##})":""));
         double pot=PotMult(pick,titles.Count);
         int eligible=Pot-w.StarterGold;
@@ -432,12 +560,24 @@ public sealed partial class Run
             if(bonus>0)
             {
                 int used=0;
-                foreach(int id in new[]{Plunge,Receipt}) if(Slot(id)>=0) used|=1<<Slot(id);
+                var names=new List<string>();
+                void AddCard(int id)
+                {
+                    if(Slot(id)<0)return;
+                    names.Add(Traits[id].Name);
+                    used|=1<<Slot(id);
+                }
+                if(w.Falls>0)AddCard(Plunge);
+                if(Match.Dealt[pick.Kind]>=100)AddCard(Receipt);
+                if(Has(Perk.Scribe) && titles.Count>0)names.Add("전속 기록원");
+                if(Has(Perk.Gravity) && w.Falls>0)names.Add("중력의 축복");
+                if(Sworn(Oath.Glory) && titles.Count>=3)names.Add("황제의 총애");
+                payout.TableNames=string.Join("·",names);
                 payout.Flat+=bonus;
                 payout.TableBonus=bonus;
                 Pot+=bonus;
                 OnPayment?.Invoke(new(pick,"판 곱",bonus,1,used,bonus)
-                    { Expression=$"판 곱   대상 금액 {eligible}G ×{pot:0.##}", Pending=true });
+                    { Expression=$"{payout.TableNames} · 대상 금액 {eligible}G ×{pot:0.##}", Pending=true });
             }
         }
     }
@@ -446,6 +586,7 @@ public sealed partial class Run
     void AfterMatch(Fighter pick)
     {
         if(pick==null) return;
+        payout.RedResult=NoteProgress;
         ref var w=ref wagers[pick.Kind];
         if(Cards.Contains(Whetstone)) Memo[Whetstone]=Math.Min(99,Memo[Whetstone]+pick.Hits/30);
         if(pick.Alive && Cards.Contains(Attendance)) Memo[Attendance]=Math.Min(4,Memo[Attendance]+1);
@@ -466,6 +607,7 @@ public sealed partial class Run
     {
         Memo[Cards[slot]]=0;
         if(SealCard==Cards[slot]) SealCard=-1;
+        UnbindCard(Cards[slot]);
         Cards.RemoveAt(slot);
         CardLevels.RemoveAt(slot);
         Brands.RemoveAt(slot);
@@ -478,12 +620,10 @@ public sealed partial class Run
         int cardDelta=0,int revalued=0)
     {
         bool survival=key=="생존";
-        bool extra=key is "유언장" or "보험 증서" or "살생부" or "대이변" or "대박 정산" or "부고" or "유품 상자" or "퍼스트킬 내기";
+        bool extra=key is "유언장" or "보험 증서" or "대이변" or "대박 정산" or "부고";
         long gold=basis;
         string expression;
-        if(key=="살생부") expression=$"살생부   {Favorite.Name} 탈락";
-        else if(key=="퍼스트킬 내기") expression="퍼스트킬 내기   내 선수의 첫 처치";
-        else if(survival)
+        if(survival)
         {
             gold=gold*quarters/4;
             expression=pot>0?$"생존   (판돈 {basis-pot}G + 판 위 {pot}G) {FormatOdds(quarters)}":$"생존   판돈 {basis}G {FormatOdds(quarters)}";
@@ -494,7 +634,7 @@ public sealed partial class Run
             if(cardDelta>0) gold=cardDelta;
             if(!premult)
             {
-                if(key=="처치" && Bloody) { gold*=2; expression+=" ×2 피의 계약"; }
+                if(key=="처치" && Bloody) { gold*=3; expression+=" ×3 피의 계약"; }
                 if(Frenzy && Has(Perk.Fans)) { gold*=2; expression+=" ×2 열성 팬"; frenzied=true; }
             }
         }
@@ -516,6 +656,7 @@ public sealed partial class Run
             else Actions+=credited;
             Gold+=credited;
         }
+        RememberCards(mask);
         OnPayment?.Invoke(new(who,key,basis,1,mask,credited)
         {
             Expression=expression, Opponent=opponent, Frenzy=frenzied, Pending=pending, Combo=combo>1?comboName:null, Factor=combo, Revalued=revalued,

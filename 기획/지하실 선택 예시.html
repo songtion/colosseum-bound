@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>검투장 8번석  /  지하실의 두 제안</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:#111011;--paper:#f5ead7;--bone:#d9cbbb;--muted:#b6a99b;
+  --gold:#f3c47c;--rim:#564435;--copper:#b88955;--risk:#f6a28d;
+  font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  color:var(--paper);background:var(--ink);font-variant-numeric:tabular-nums;
+}
+body{
+  margin:0;min-height:100vh;word-break:keep-all;overflow-wrap:break-word;
+  background:radial-gradient(ellipse at 16% -10%,#97623133,transparent 48%),
+             radial-gradient(ellipse at 94% 56%,#7e42251f,transparent 49%),
+             linear-gradient(130deg,#181616,#0f0e10 60%);
+}
+main{width:min(1248px,92%);margin:auto;padding:clamp(20px,4vh,52px) 0 30px}
+button{font:inherit;font-weight:700;color:inherit;cursor:pointer;border:1px solid var(--rim);background:#201d1c;border-radius:4px}
+button:hover{border-color:var(--copper);color:var(--gold)}
+button:focus-visible,[tabindex="-1"]:focus-visible{outline:3px solid #ffe1a3;outline-offset:4px}
+button:active{transform:translateY(1px)}
+h1,h2,h3,p,dl,dd{margin:0}
+h1,h2,h3{line-height:1.32;letter-spacing:-.04em;text-wrap:balance}
+h1{font-size:clamp(25px,3vw,39px);font-weight:900}
+h2,h3{font-size:clamp(22px,2vw,28px)}
+p{letter-spacing:-.018em}
+strong{color:var(--gold)}
+header,.scene,.foot,.actions,.numline,.cap{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{flex-wrap:wrap;gap:6px}
+header p{color:var(--muted);font-size:14px}
+.brand{color:var(--gold);white-space:nowrap}
+.slash{margin:0 .24em;color:var(--copper);font:italic 1.05em Georgia,serif}
+.lead{color:var(--bone);margin:7px 0 22px;font-size:16px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+nav button{padding:13px 10px;display:flex;align-items:center;justify-content:center;gap:12px;background:#1a1817;color:var(--bone)}
+nav b{border-right:1px solid var(--rim);padding-right:12px;color:var(--muted);font-size:14px;white-space:nowrap}
+nav button[aria-pressed=true]{color:var(--gold);border-color:var(--copper);background:linear-gradient(#3e3021,#281e18);box-shadow:inset 0 2px var(--gold)}
+nav button[aria-pressed=true] b{color:var(--gold)}
+.scene{margin:20px 0 16px;padding:0 3px}
+.scene h2{font-size:clamp(20px,1.85vw,25px)}
+.scene p{font-size:14px;color:var(--muted);margin-bottom:3px}
+.stats{display:flex;gap:0;flex-shrink:0}
+.stats div{border-left:1px solid var(--rim);padding:0 23px}
+.stats div:last-child{padding-right:0}
+dt{font-size:14px;color:var(--muted)}
+dd{color:var(--paper);font-weight:800;line-height:1.28;font-size:23px}
+.stats div:first-child dd{color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.05fr);gap:15px;align-items:stretch}
+.offer,.ledger{position:relative;display:flex;flex-direction:column;border-radius:6px;padding:22px;overflow:hidden;box-shadow:0 10px 26px #0004}
+.offer{border:1px solid var(--rim);background:radial-gradient(circle at 89% 9%,#895a3230,transparent 34%),linear-gradient(128deg,#292421,#1e1c1b 57%)}
+.offer.picked{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 26px #d4913c24}
+.cap{height:74px;margin:-6px 0 10px;color:var(--gold);gap:6px}
+.cap .id{display:block;font:italic 21px Georgia,serif;letter-spacing:.02em;color:var(--copper);margin-bottom:3px}
+.cap b{font-size:16px}
+.cap svg{width:102px;max-width:40%;height:78px;filter:drop-shadow(0 4px 7px #0009)}
+.offer h3{margin-bottom:12px}
+.cost{font-size:15px;font-weight:700;line-height:1.5;color:var(--gold);padding:9px 0;border-block:1px solid var(--rim);margin-bottom:12px}
+.copy{color:var(--bone)}
+.warn{color:var(--risk);font-size:15px;margin-top:9px}
+.pick{width:100%;padding:11px;margin-top:18px;border-color:#967148;color:var(--gold);background:#33271d}
+.pick[aria-pressed=true],.pick:hover{background:#f2c382;color:#20160d;border-color:#f2c382}
+.push{flex:1}
+.ledger{border:1px solid #826444;background:linear-gradient(150deg,#332a20,#231d19 74%);box-shadow:inset 0 3px #bd8b4c,0 10px 26px #0004}
+.numline{color:var(--gold);font-size:15px;font-weight:700;gap:9px}
+.numline::after{content:"";flex:1;height:1px;background:#705233}
+.ledger h3{margin:10px 0 14px}
+.wallet{padding:12px 0;border-block:1px solid #654f39;margin-bottom:15px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between}
+.wallet dd{font-size:28px;color:var(--gold)}
+.wallet small{font-size:17px;color:var(--muted)}
+.result-copy{color:#eee0ce;font-size:16px}
+.result-copy p+p{margin-top:8px}
+.forgone{font-size:14px;color:#dbc1a2;margin-top:16px;padding-top:12px;border-top:1px dashed #74583c}
+.foot{margin-top:18px;flex-wrap:wrap}
+.foot p{font-size:14px;color:var(--muted)}
+.actions{gap:9px}
+.actions button{padding:10px 17px;font-size:15px}
+.actions button[aria-pressed=true]{border-color:var(--gold);background:#3e2e1c;color:var(--gold)}
+#undo{background:transparent;border-color:transparent;color:var(--bone);text-decoration:underline;text-underline-offset:5px}
+#undo:hover{color:var(--gold)}
+.art-bank{position:absolute;width:0;height:0;overflow:hidden}
+@media(max-width:1090px){
+  main{width:94%}.grid{gap:11px}.offer,.ledger{padding:17px}.stats div{padding:0 15px}
+  .cap{height:66px}.cap svg{width:84px;height:64px}
+}
+@media(max-width:900px){
+  main{width:min(92%,755px)}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .ledger{grid-column:1/-1}.scene{flex-wrap:wrap;gap:12px}
+  .stats div:first-child{border:0;padding-left:0}
+  nav button{flex-direction:column;gap:1px;padding:10px 6px;font-size:15px}
+  nav b{padding-right:0;border:0;font-size:13px}
+  .ledger,.offer{scroll-margin:16px}.foot{gap:10px}
+}
+@media(max-width:580px){
+  main{padding-top:22px}.brand{font-size:.78em;display:block;margin-bottom:3px}.slash{display:none}
+  .lead{font-size:15px;margin:10px 0 16px}.grid{grid-template-columns:minmax(0,1fr)}
+  .scene{margin:15px 0}.scene h2{font-size:20px}
+  .stats{width:100%;justify-content:flex-start}.stats div{padding:0 12px}dt{font-size:13px}dd{font-size:20px}
+  .cap{height:58px;margin-bottom:4px}.cap .id{display:inline;margin-right:8px;font-size:17px}
+  .cap svg{width:74px;height:58px}.cost{margin-bottom:9px;padding:8px 0}
+  .offer h3{margin-bottom:9px}.pick{margin-top:13px}.foot{justify-content:center;margin-top:13px}
+  .foot p{text-align:center}.actions{width:100%;justify-content:center}.actions button{padding:10px}
+  .wallet dd{font-size:25px}nav button{font-size:14px}nav{gap:5px}
+}
+</style>
+</head>
+<body>
+<svg class="art-bank" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2=".8">
+      <stop stop-color="#583d28"/><stop offset=".34" stop-color="#f4cb83"/>
+      <stop offset=".58" stop-color="#a36c3a"/><stop offset="1" stop-color="#4c3321"/>
+    </linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#f7deaf"/><stop offset=".54" stop-color="#a79680"/><stop offset="1" stop-color="#5e5046"/>
+    </linearGradient>
+    <symbol id="cell" viewBox="0 0 110 84">
+      <path d="M23 74V36a32 30 0 0 1 64 0v38Z" fill="#151314" stroke="#95663e" stroke-width="9"/>
+      <path d="M23 73V36a32 30 0 0 1 64 0v37M14 74h82" stroke="#efc58c" stroke-width="2" fill="none"/>
+      <path d="M30 68v-5q4-13 21-16l-4-10 5-14 10 2 6 11-7 13q13 3 17 17Z" fill="#633b2d"/>
+      <path d="M49 34l18-2-3 5-16 1Z" fill="#e29956"/>
+      <path d="M34 16v55M48 9v62M62 9v62M76 16v55M22 53h65" stroke="url(#iron)" stroke-width="4"/>
+      <rect x="46" y="49" width="18" height="15" rx="2" fill="url(#brass)" stroke="#e6bc7e"/>
+      <path d="M55 53v7" stroke="#201612" stroke-width="3"/>
+    </symbol>
+    <symbol id="dice" viewBox="0 0 110 84">
+      <g transform="translate(6 25) rotate(-14 24 24)">
+        <path d="M2 12 15 2h35L38 12v35H2Z" fill="#dec299" stroke="#fbe1af" stroke-width="2"/>
+        <path d="M38 12 50 2v34L38 47Z" fill="#886449"/>
+        <path d="M2 12h36" stroke="#8e6848"/>
+        <g fill="#3a261f"><circle cx="10" cy="20" r="3.4"/><circle cx="29" cy="20" r="3.4"/><circle cx="19.5" cy="29" r="3.4"/><circle cx="10" cy="39" r="3.4"/><circle cx="29" cy="39" r="3.4"/></g>
+      </g>
+      <g transform="translate(56 4) rotate(21 21 23)">
+        <path d="M2 12 12 4h32l-9 8v32H2Z" fill="#a14330" stroke="#ffbf89" stroke-width="2"/>
+        <path d="M35 12 44 4v30l-9 10Z" fill="#5d2b25"/>
+        <circle cx="18.5" cy="28" r="6" fill="#f5d398"/>
+      </g>
+      <g fill="url(#brass)" stroke="#f4c67d" stroke-width="1.3"><ellipse cx="80" cy="72" rx="18" ry="5"/><ellipse cx="80" cy="68" rx="18" ry="5"/><ellipse cx="80" cy="64" rx="18" ry="5"/></g>
+    </symbol>
+    <symbol id="heart" viewBox="0 0 110 84">
+      <path d="M8 53 30 42h56l17 11-8 11H15Z" fill="#382822" stroke="#c99a72" stroke-width="2"/>
+      <path d="M13 58h85l-4 8H17Z" fill="url(#iron)"/>
+      <path d="M23 66v6m64-6v6M9 52h94" stroke="#d0b18a" stroke-width="3"/>
+      <g fill="#42322b" stroke="#ddc29b" stroke-width="2"><circle cx="24" cy="75" r="5"/><circle cx="86" cy="75" r="5"/></g>
+      <path d="M47 21 42 8l8-3 4 12 5-11 8 4-5 12 10-4 3 7-11 6" fill="#85372a" stroke="#eb8971" stroke-width="2"/>
+      <path d="M56 54C39 50 29 39 33 28c2-8 12-12 19-5 14-9 27 0 24 11-3 10-14 19-20 20Z" fill="#933b2b" stroke="#f1a078" stroke-width="2"/>
+      <path d="M52 23 50 36l7 7m-7-9-9-4m17 3 8-6M44 55v13m4-11v19" stroke="#dc7058" fill="none" stroke-width="2"/>
+    </symbol>
+    <symbol id="bell" viewBox="0 0 110 84">
+      <g transform="rotate(-12 55 40)">
+        <circle cx="55" cy="12" r="7" stroke="#dfb37a" stroke-width="4" fill="none"/>
+        <circle cx="55" cy="68" r="10" fill="url(#brass)" stroke="#f5ca85"/>
+        <path d="M17 62Q30 54 30 37C30 7 80 7 80 37Q80 54 93 62V68H17Z" fill="url(#brass)" stroke="#efc68a" stroke-width="2"/>
+        <path d="M17 62h76M28 53h54M31 33h48M37 24h36" fill="none" stroke="#56371e" stroke-width="2"/>
+        <path d="M55 35l7 8-7 8-7-8Z" fill="#67371d" stroke="#efc68a"/>
+      </g>
+      <path d="m8 27 10 7M5 44l11 1m68-24 8-8m0 20 11-4" stroke="#e7bd7c" stroke-width="2"/>
+    </symbol>
+    <symbol id="blade" viewBox="0 0 110 84">
+      <path d="M19 75V8h70v67M11 75h88" fill="none" stroke="#895939" stroke-width="9"/>
+      <path d="M19 74V8h70v66M11 73h88" fill="none" stroke="#f3c07e" stroke-width="2"/>
+      <path d="M25 16h58v16L25 55Z" fill="url(#iron)" stroke="#ebd5ac" stroke-width="2"/>
+      <path d="M25 48 82 26v6L25 55Z" fill="#f6e5c7"/>
+      <circle cx="35" cy="24" r="2.6" fill="#5f4838"/><circle cx="72" cy="24" r="2.6" fill="#5f4838"/>
+      <path d="M25 67h58M25 61h58" stroke="#b3895c" stroke-width="4"/>
+      <path d="M42 43v12m4-13v7m12-12v9" stroke="#9c3523" stroke-width="3"/>
+      <path d="M58 50q-7 9 0 9t0-9" fill="#d55b42"/>
+    </symbol>
+    <symbol id="release" viewBox="0 0 110 84">
+      <path d="M19 71V10h53v61Z" fill="#171516" stroke="#aa8a60" stroke-width="5"/>
+      <path d="M19 10 51 21v58L19 71Z" fill="#302823" stroke="#ddb477" stroke-width="3"/>
+      <path d="M30 14v59m10-55v58M20 40l30 9" stroke="#d4bc99" stroke-width="3"/>
+      <path d="M57 42h40L86 31m11 11L86 53" fill="none" stroke="#f9cc80" stroke-width="4"/>
+      <path d="M77 27l6-8m-2 45 7 6m-31-5 8-5" fill="none" stroke="#ce9158" stroke-width="2"/>
+    </symbol>
+  </defs>
+</svg>
+<main>
+  <header>
+    <h1><span class="brand">검투장 8번석</span>  <span class="slash">/</span>  지하실의 두 제안</h1>
+    <p>기획 예시 · 수치는 조정 중</p>
+  </header>
+  <p class="lead">하루에 두 곳에서 제안이 온다. 한 곳만 고르거나 둘 다 거절할 수 있다.</p>
+  <nav aria-label="독립된 세 가지 사례">
+    <button type="button" data-case="0" aria-pressed="true"><b>2차 계약</b>우즈의 귀환</button>
+    <button type="button" data-case="1" aria-pressed="false"><b>3차 계약</b>가르의 죽음</button>
+    <button type="button" data-case="2" aria-pressed="false"><b>4차 계약</b>마지막 경기</button>
+  </nav>
+  <section class="scene" aria-labelledby="situation">
+    <div><p id="sceneNumber"></p><h2 id="situation"></h2></div>
+    <dl class="stats" id="stats"></dl>
+  </section>
+  <div class="grid">
+    <article class="offer"></article>
+    <article class="offer"></article>
+    <aside class="ledger" id="ledger" tabindex="-1" aria-live="polite" aria-atomic="true" aria-label="선택 결과"></aside>
+  </div>
+  <div class="foot">
+    <div class="actions">
+      <button type="button" id="pass" aria-pressed="false">두 제안 모두 거절</button>
+      <button type="button" id="undo">예시 초기화</button>
+    </div>
+    <p>세 사례는 서로 독립적이다. 선택을 바꿔도 비용이 누적되지 않는다.</p>
+  </div>
+</main>
+<script>
+"use strict";
+const scenarios = [
+  {
+    gold:90, debt:220,
+    scene:"내가 지목한 우즈가 살아 돌아왔다.",
+    prompt:"우즈의 다음 활약을 믿을까, 탈락에 따로 돈을 걸어 둘까?",
+    pass:"우즈는 다음 경기에도 출전한다. 티켓 약속과 별도 베팅 없이 본 베팅만 진행한다.",
+    offers:[
+      {
+        place:"검투사 감옥", title:"우즈와 뒷거래", art:"cell", fee:0,
+        terms:"무료 · 우즈에게 다시 베팅",
+        desc:"다음 경기에도 우즈에게 걸고, 우즈가 <strong>2킬 이상 기록하고 생존</strong>하면 티켓 1장을 받는다.",
+        risk:"2킬을 해도 탈락하면 티켓은 없다.",
+        outcome:"우즈에게 한 번 더",
+        impact:["본 베팅에서 <strong>우즈</strong>를 고르면 약속이 유효하다. 다른 선수에게 걸면 티켓 보상만 사라진다.","우즈가 2킬 이상을 기록하고 살아남으면 생존 배당과 함께 <strong>티켓 1장</strong>을 받는다. 0~1킬로 생존하면 배당만 받는다."]
+      },
+      {
+        place:"옆방의 도박꾼", title:"우즈의 탈락에 걸기", art:"dice", fee:10,
+        terms:"10G 선납 · 적중 시 원금 포함 25G",
+        desc:"우즈가 다음 경기에서 <strong>탈락</strong>하면 돈을 받는다. 본 베팅은 별도라 누구에게나 걸 수 있다.",
+        risk:"우즈가 살아남으면 0G를 받는다.",
+        outcome:"우즈의 탈락에 10G",
+        impact:["우즈 탈락 시 <strong>25G 수령</strong>으로 지갑은 105G가 된다. 원금 10G를 빼면 15G 이득이다.","우즈 생존 시 <strong>0G 수령</strong>으로 지갑은 80G다. 두 금액 모두 본 베팅의 판돈과 결과는 제외했다."]
+      }
+    ]
+  },
+  {
+    gold:240, debt:750,
+    scene:"내가 지목한 광전사 가르가 죽었다.",
+    prompt:"가르의 힘을 누구에게 던질까? 황제에게 다음 경기의 규칙을 맡길 수도 있다.",
+    pass:"가르의 심장을 가져가지 않는다. 다음 경기는 정규 규칙으로 열리고 황제의 종은 남는다.",
+    offers:[
+      {
+        place:"시체 운반대", title:"가르의 심장", art:"heart", fee:20,
+        terms:"20G 지불 · 후원품 1칸 · 다음 한 경기용",
+        desc:"경기장에 던지면 <strong>먼저 주운 선수</strong>가 4초간 공격 속도 +40%, 방어력 −20% 효과를 받는다.",
+        risk:"상대도 주울 수 있다. 던지지 않아도 다음 경기 후 사라진다.",
+        outcome:"심장을 주머니에 넣었다",
+        impact:["다음 경기 동안 <strong>후원품 1칸</strong>을 쓴다. 누구든 먼저 주운 선수가 4초간 더 빠르게 공격하고 방어력이 약해진다.","내 선수의 연타를 노리거나, 적 앞에 던져 방어력이 떨어지는 틈을 노릴 수 있다."]
+      },
+      {
+        place:"황제의 종", title:"특별 경기 청원", art:"bell", fee:0,
+        terms:"무료 · 한 계약에 한 번",
+        desc:"종을 울리면 황제가 <strong>마지막 한 명</strong>과 <strong>무기고</strong> 중 하나를 고른다. 확률은 각각 50%다.",
+        risk:"결과를 보고 취소할 수 없다. 내 선수가 생존하면 티켓 1장을 받는다.",
+        outcome:"황제의 선고 · 마지막 한 명",
+        impact:["이 사례에서는 황제가 <strong>한 명만 살려 보내라</strong>고 명했다. 다른 경기에서는 선고가 달라질 수 있다.","다음 경기에는 <strong>1인 생존 배당</strong>을 적용한다. 내가 지목한 선수가 유일한 생존자면 배당과 티켓 1장을 받는다. 이번 계약의 종은 소진된다."]
+      }
+    ]
+  },
+  {
+    gold:620, debt:2800, games:1,
+    scene:"내가 지목한 우즈가 두 경기 연속 살아남았다.",
+    prompt:"상환 기한을 한 경기 늦출까, 우즈를 보내 주고 마지막 경기에 승부를 걸까?",
+    pass:"상환까지 정규 경기 1회가 남는다. 우즈는 출전하고 삼연격은 Lv.1로 유지된다. 손가락도 잃지 않는다.",
+    offers:[
+      {
+        place:"손가락 절단기", title:"상환 기한 연장", art:"blade", fee:0,
+        terms:"손가락 2개 · 마감 1경기 연장",
+        desc:"정규 경기 1회에 연장 경기 1회를 더한다. 대신 <strong>다음 두 경기 모두 후원품을 던질 수 없다.</strong>",
+        risk:"손가락은 돌아오지 않는다. 이번 도전에서 기본 조준선은 절반만 보인다.",
+        outcome:"상환까지 1경기 → 2경기",
+        impact:["빚은 <strong>2,800G 그대로</strong>다. 우즈는 다음 경기에도 나오지만 남은 두 경기 모두 후원품 없이 지켜봐야 한다.","손가락 2개를 잃는다. 투척이 다시 가능해져도 <strong>기본 조준선은 절반</strong>만 보인다."]
+      },
+      {
+        place:"검투사 감옥", title:"우즈 석방", art:"release", fee:0,
+        terms:"우즈 영구 퇴장 · 삼연격 Lv.1 → Lv.2",
+        desc:"직전 경기에서 발동한 <strong>삼연격 카드</strong>를 한 단계 강화한다. 다음 경기에는 우즈와 같은 직업의 신인이 출전한다.",
+        risk:"이번 도전에서는 우즈를 다시 만날 수 없다.",
+        outcome:"우즈가 자유를 얻었다",
+        impact:["마감까지 남은 경기는 <strong>1회</strong>다. 우즈의 빈자리는 같은 직업의 신인이 채운다.","직전 경기에서 발동한 삼연격이 <strong>Lv.2</strong>로 오른다. 손가락과 후원품 투척 기회는 지킨다."]
+      }
+    ]
+  }
+];
+const get = id => document.getElementById(id);
+const tabs = [...document.querySelectorAll("[data-case]")];
+const cards = [...document.querySelectorAll(".offer")];
+const money = n => n.toLocaleString("ko-KR")+"G";
+const decisions = [null,null,null];
+let index = 0;
+function showCase(n){
+  index = n;
+  const s = scenarios[n];
+  tabs.forEach((el,i)=>el.setAttribute("aria-pressed",String(i===n)));
+  get("sceneNumber").textContent = "사례 0"+(n+1)+"  ·  "+(n+2)+"차 계약";
+  get("situation").textContent = s.scene;
+  get("stats").innerHTML =
+    '<div><dt>보유 골드</dt><dd>'+money(s.gold)+'</dd></div>'+
+    '<div><dt>남은 빚</dt><dd>'+money(s.debt)+'</dd></div>'+
+    (s.games ? '<div><dt>남은 정규 경기</dt><dd>'+s.games+'회</dd></div>' : '');
+  cards.forEach((el,i)=>{
+    const o = s.offers[i];
+    el.innerHTML =
+      '<div class="cap"><div><span class="id">'+(i?"II":"I")+'</span><b>'+o.place+'</b></div>'+
+      '<svg viewBox="0 0 110 84" aria-hidden="true"><use href="#'+o.art+'"></use></svg></div>'+
+      '<h3>'+o.title+'</h3><p class="cost">'+o.terms+'</p>'+
+      '<p class="copy">'+o.desc+'</p><p class="warn">'+o.risk+'</p><div class="push"></div>'+
+      '<button type="button" class="pick" aria-controls="ledger" aria-label="'+o.title+' 선택"></button>';
+    el.querySelector("button").addEventListener("click",()=>choose(i));
+  });
+  drawResult();
+}
+function choose(i){
+  decisions[index] = i;
+  drawResult();
+  if(window.matchMedia("(max-width: 900px)").matches){
+    const target = i===null ? cards[0] : get("ledger");
+    target.scrollIntoView({block:i===null?"start":"nearest"});
+  }
+}
+function drawResult(){
+  const s = scenarios[index], i = decisions[index];
+  const picked = s.offers[i], passed = i===-1;
+  cards.forEach((card,k)=>{
+    const btn = card.querySelector("button");
+    card.classList.toggle("picked",i===k);
+    btn.setAttribute("aria-pressed",String(i===k));
+    btn.textContent = i===k ? "✓ 선택한 제안" : i===null ? "이 제안 선택" : "이 제안으로 변경";
+  });
+  get("pass").setAttribute("aria-pressed",String(passed));
+  const heading = picked ? picked.outcome : passed ? "둘 다 거절했다" : "어느 쪽을 택할까?";
+  const rows = picked ? picked.impact : passed ? [s.pass] : [s.prompt];
+  const note = picked ? "포기한 제안 · "+s.offers[1-i].title :
+    passed ? "포기한 제안 · "+s.offers.map(o=>o.title).join(", ") :
+    "선택하면 이곳에서 지갑과 다음 경기의 변화를 확인할 수 있다.";
+  const left = s.gold-(picked ? picked.fee : 0);
+  get("ledger").innerHTML =
+    '<div class="numline">'+(i===null?"결정 전":"다음 경기")+'</div><h3>'+heading+'</h3>'+
+    '<dl class="wallet"><dt>'+(i===null?"현재 지갑":"선택 직후 지갑")+'</dt><dd>'+
+    (picked && picked.fee ? "<small>"+money(s.gold)+" → </small>" : "")+money(left)+'</dd></dl>'+
+    '<div class="result-copy">'+rows.map(row=>'<p>'+row+'</p>').join("")+'</div>'+
+    '<div class="push"></div><p class="forgone">'+note+'</p>';
+}
+tabs.forEach((el,n)=>el.addEventListener("click",()=>showCase(n)));
+get("pass").addEventListener("click",()=>choose(-1));
+get("undo").addEventListener("click",()=>choose(null));
+showCase(0);
+</script>
+</body>
+</html>

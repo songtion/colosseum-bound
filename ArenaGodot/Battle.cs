@@ -85,7 +85,7 @@ public sealed partial class Fighter
         Dodge += .08f;
     }
     public int Attack => (Fire ? (_baseAttack * 14 + 5) / 10 : _baseAttack) * (100 + AttackUp) / 100;
-    public int Defense => _baseDefense + (Shield ? 35 : 0) - (Ailments[5] > 0 ? 20 : 0) - (Frenzy ? 15 : 0);
+    public int Defense => ModifiedDefense(_baseDefense + (Shield ? 35 : 0) - (Ailments[5] > 0 ? 20 : 0) - (Frenzy ? 15 : 0));
     public float Speed { get; private set; }
     public float MoveSpeed { get; private set; }
     public float Reach => Class.Reach;
@@ -172,6 +172,10 @@ public sealed partial class Fighter
         Array.Fill(Received, float.NegativeInfinity);
         Array.Clear(HitOrder);
         // The book prices only visible starting stats. Never reprice a live bet.
+        PriceStats();
+    }
+    internal void PriceStats()
+    {
         Power = (int)MathF.Round(.082f * Hp + 1.45f * Attack + .67f * Defense + 13 * Speed
             + 32 * Crit + 40 * Dodge + 30 * Parry + MoveSpeed + 4 * Reach);
     }
@@ -194,6 +198,8 @@ public sealed partial class Battle
         // First day of the easier arena: four or three walk out, a lone
         // survivor only now and then, an incident about every third day.
         public int EasyDay { get; init; }
+        public int OrderVersion { get; init; }
+        public DayPlan[] Plans { get; init; }
     }
 
     private static readonly Fighter.Role[] Classes =
@@ -235,7 +241,7 @@ public sealed partial class Battle
         ("변덕", "공격 대상을 자주 바꾼다.")
     };
     public static readonly Vector2 ArenaBounds = new(12.8f,7.15f);
-    Vector2 ArenaEdge => _legacyRules ? new(10.4f,5.55f) : ArenaBounds;
+    Vector2 ArenaEdge => _legacyRules ? new(10.4f,5.55f) : ArenaBounds * FloorScale;
     bool _legacyRules;
     int _compactDay=1, _compactTick;
     private static readonly Vector2[] Slots =
@@ -248,7 +254,7 @@ public sealed partial class Battle
     public int Day { get; private set; } = 1;
     // Prices use the advertised count even if a bottle changes the cutoff at the gate.
     public int OpeningGoal { get; private set; }
-    public int Goal => Math.Clamp(OpeningGoal + _goalShift, 1, 4);
+    public int Goal => Royal == 1 ? 1 : Math.Clamp(OpeningGoal + _goalShift, 1, 4);
     // How many walk out is drawn per day from the seed: 4 at 39%, 3 at 33%,
     // 2 at 22%, 1 at 6% (the owner's 35/30/20/5, scaled to a whole). The
     // first day always lets four out.
@@ -296,7 +302,8 @@ public sealed partial class Battle
     // Only pickups can alter a seeded simulation between ticks. Replaying them
     // also reconstructs the AI, all random streams and returning fighters.
     public State Capture() => new(_seed, Day, _ticks, _pending, _pickups.ToArray())
-        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay };
+        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay,
+            OrderVersion=1, Plans=_plans.Count==0 ? null : _plans.ToArray() };
     // Survivors used to come back with 30% of their health restored. Days
     // already played in an older save replay that way; later days heal fully.
     int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1;
@@ -350,6 +357,7 @@ public sealed partial class Battle
             _compactTick=state.CompactDay==0 ? state.Ticks : state.CompactTick,
             _healDay=state.HealDay is >= 1 ? state.HealDay : state.Day + 1
         };
+        battle.ReadPlans(state);
         battle._legacyRules=battle._compactDay>1 || battle._compactTick>0;
         void ReplayTo(int day, int tick)
         {
@@ -379,9 +387,11 @@ public sealed partial class Battle
                 battle.Bless(target, p.Item - FavorItem);
                 continue;
             }
-            if (battle.Done || target?.Alive != true || p.Item is < 0 or >= OrderKinds)
+            int order = state.OrderVersion==0 && p.Item is >=30 and <=34 ? p.Item+20 : p.Item;
+            if (battle.Done || target?.Alive != true || order is < 0 or >= OrderKinds ||
+                (state.OrderVersion==0 && p.Item>=48) || !battle.CanReceive(target,order))
                 throw new InvalidDataException("Impossible pickup.");
-            battle.Give(target, p.Item);
+            battle.Give(target, order);
         }
         ReplayTo(state.Day, state.Ticks);
         battle.FinishLegacyReplay();
@@ -436,7 +446,7 @@ public sealed partial class Battle
     {
         var dice = new Random(unchecked(_seed * 31 + Day * 0x2c1b3c6d) ^ 0x5bd1e995);
         var fresh = new List<int>();
-        for (int k = 0; k < 8; ++k) if (previous[k] is not { Alive: true }) fresh.Add(k);
+        for (int k = 0; k < 8; ++k) if (k==_freed || previous[k] is not { Alive: true }) fresh.Add(k);
         var tiers = new int[8];
         Array.Fill(tiers, 3);
         int Mild() { int r = dice.Next(100); return r < 15 ? 2 : r < 85 ? 3 : 4; }
@@ -467,13 +477,18 @@ public sealed partial class Battle
     private void Populate()
     {
         var previous = new Fighter[8];
-        foreach (var f in Fighters) previous[f.Kind] = f;
+        foreach (var f in Fighters)
+        {
+            previous[f.Kind] = f;
+            _fallenNames[f.Kind]=f.Alive?null:f.Name;
+        }
         Fighters.Clear();
         Alive = 8;
         _pending = _ticks = _strikeId = 0;
         Zones.Clear();
         ResetRecords();
-        OpeningGoal = GoalOn(Day);
+        BeginPlan();
+        OpeningGoal = Royal==1 ? 1 : GoalOn(Day);
         _inbox.Clear();
         if (Day != 1) _rng.Shuffle(_order);
         var tiers = Day >= _tierDay ? DayTiers(previous) : null;
@@ -482,7 +497,7 @@ public sealed partial class Battle
         {
             int kind = _order[i];
             var f = previous[kind];
-            bool returning = f != null && f.Alive;
+            bool returning = kind != _freed && f != null && f.Alive;
             if (!returning)
             {
                 // This draw is independent of combat and stats.
@@ -505,6 +520,7 @@ public sealed partial class Battle
             }
             f.Enter(Slots[i], returning, _rng, Day >= _ruleDay ? 2 : Day >= _healDay ? 1 : 0);
             Fighters.Add(f);
+            f.EnterPlan(Day,Royal,Coerced==kind,_seed);
             sum += f.Power;
         }
         foreach (var f in Fighters)
@@ -528,7 +544,7 @@ public sealed partial class Battle
 
     public void Give(Fighter f, int item)
     {
-        if (Done || f == null || !f.Alive || !Fighters.Contains(f) || item is < 0 or >= OrderKinds) return;
+        if (!CanReceive(f,item) || !Fighters.Contains(f)) return;
         if (Outbox != null) { Outbox(f.Kind, item); return; }
         _pickups.Add(new Pickup(Day, _ticks, f.Kind, item));
         if (item < ItemKinds)
@@ -543,6 +559,7 @@ public sealed partial class Battle
     // The effect alone. The arena's own item shower is not a recorded pickup.
     void Supply(Fighter f, int item)
     {
+        if (IsRelic(item)) { TakeRelic(f,item); return; }
         switch (item)
         {
             case 0:
@@ -631,9 +648,14 @@ public sealed partial class Battle
         foreach(var f in Fighters)f.PreviousPos=f.Pos;
         ++_ticks;
         // Pressure increases if two slow duelists keep evading each other.
-        float squeeze = Math.Clamp((Time - 10) / 20, 0, 1);
+        // During the collapse, leave the outer ring playable until the
+        // second break. Otherwise pressure alone vacates it before 16s.
+        float start=Royal==6 ? 16 : 10;
+        float squeeze = Math.Clamp((Time - start) / (30-start), 0, 1);
         _bounds = Vector2.Lerp(ArenaEdge, new Vector2(4.2f,3.6f), squeeze);
         _pace = Math.Min(2, 1 + .09f * Math.Max(0, Time - 23));
+        TickPlan();
+        if (Done) return;
         // Finish all timed damage before choosing targets. A fallen or poisoned
         // target must not receive another attack in the same tick.
         foreach (var f in Fighters)
@@ -723,7 +745,7 @@ public sealed partial class Battle
             }
             if (cost < best) (best, next) = (cost, g);
         }
-        f.Target = ChainMate(f) ?? next;
+        f.Target = ChainMate(f) ?? OrderedTarget(f) ?? next;
         f.Think = .45f + _rng.NextSingle() * .5f;
         if (_rng.Next(3) == 0) f.Side = -f.Side;
     }
@@ -737,9 +759,9 @@ public sealed partial class Battle
         var delta = f.Target.Pos - f.Pos;
         var dir = Unit(delta);
         float distance = delta.Length();
-        float preferred = f.Personality switch { "호전적" => .69f, "소심함" => .94f, _ => .82f };
+        float preferred = f.Pressured ? .18f : f.Personality switch { "호전적" => .69f, "소심함" => .94f, _ => .82f };
         float along = Math.Clamp((distance - preferred * f.Reach) * 1.3f, -.64f, 1);
-        float circle = f.Side * (distance > f.Reach + .65f ? .15f : .48f);
+        float circle = f.Side * (f.Pressured ? .08f : distance > f.Reach + .65f ? .15f : .48f);
         if (f.Windup > 0)
         {
             along = Math.Clamp(along, 0, .36f);
@@ -857,6 +879,7 @@ public sealed partial class Battle
         else if (k != 7) f.Push += dir * 2.4f;
 
         if (Vector2.Distance(f.Pos, g.Pos) <= f.Reach + .92f || Time >= 33) Strike(f, g, skill);
+        if (!skill && f.Relic==RelicStart+5 && f.Alive && !Done) RelicSlash(f,dir,false);
         if (!skill || Done || !f.Alive || f.Stun > 0) return;
         if (k == 4 && g.Alive && f.Combo < 2)
         {
@@ -895,10 +918,11 @@ public sealed partial class Battle
             StartUltimate(g, f, .2f);
             return true;
         }
-        if (g.Smoke > 0 || (f.Blind > 0 && _rng.NextSingle() < .4f) || (Storm && _rng.NextSingle() < .3f) ||
+        if (g.Relic==RelicStart || g.Smoke > 0 || (f.Blind > 0 && _rng.NextSingle() < .4f) || (Storm && _rng.NextSingle() < .3f) ||
             _rng.NextSingle() < g.Dodge + (g.Flag > 0 ? .15f : 0))
         {
-            g.Smoke = 0;
+            if(g.Relic==RelicStart)g.Relic=-1;
+            else g.Smoke = 0;
             if (g.Active(0)) g.PassiveTime = 0;
             ++g.Dodges;
             g.Side = -g.Side;
@@ -930,6 +954,11 @@ public sealed partial class Battle
         } : 1;
         int raw = RollDamage(f, g, scale, out bool crit);
         int dealt = Damage(f, g, raw, skill ? 45 : 28);
+        if(!skill && f.Relic==RelicStart+4 && dealt>0)
+        {
+            f.Relic=-1;
+            if(!Done && f.Alive && g.Alive)Damage(f,g,Math.Max(1,(raw+1)/2),relic:true);
+        }
         if (dealt > 0 && crit && f.Alive) OnEvent?.Invoke(f, g, "치명타", dealt);
         if (dealt == 0 || !g.Alive) return;
         if (skill && f.Kind == 1) Stagger(g, .33f);
@@ -977,9 +1006,10 @@ public sealed partial class Battle
 
     // Every damaging skill uses the same hit / kill / assist and last-chance checks.
     // Reactions wind up separately, so a counter cannot recursively kill an actor mid-swing.
-    private int Damage(Fighter f, Fighter g, int raw, float buildup = 45, bool status = false, bool execute = false)
+    private int Damage(Fighter f, Fighter g, int raw, float buildup = 45, bool status = false, bool execute = false, bool relic = false)
     {
         if (Done || !g.Alive || (g.Kind == 1 && g.UltTimer > 0)) return 0;
+        if (!status && !relic && f.Relic==RelicStart+7 && f.RelicUntil==0 && (f.SkillAttack || f.ArtResolving || f.ArtFlow>0 || f.UltCasting)) ArmEcho(f,g,raw);
         if (!execute && g.Active(2)) raw = (int)MathF.Round(raw * .55f);
         if (g.Hex > 0) raw = (int)MathF.Round(raw * 1.3f);
         if (g.Goad > 0) raw = (int)MathF.Round(raw * 1.3f);
@@ -1005,14 +1035,25 @@ public sealed partial class Battle
                 return 0;
             }
         }
+        if (amount==g.Hp && g.Relic==RelicStart+1)
+        {
+            g.Relic=-1;
+            OnEvent?.Invoke(g,f,"성표",1);
+            if(--amount==0)return 0;
+        }
+        if (g.Kind==Bribed && g.Personality=="앙심" && _ticks<=360 && _grudge<0)
+        {
+            _grudge=f.Kind;
+            g.Think=0;
+        }
         g.Hp -= amount;
         g.Received[f.Kind] = Time;
         g.HitOrder[f.Kind] = ++_strikeId;
-        if (!status) ++f.Hits;
+        if (!status && !relic) ++f.Hits;
         if (!g.Alive) --Alive;
-        NoteDamage(f, g, amount, status);
-        OnEvent?.Invoke(f, g, status ? "지속 피해" : "정타", amount);
-        if (!status)
+        NoteDamage(f, g, amount, status || relic);
+        OnEvent?.Invoke(f, g, relic ? "유품 타격" : status ? "지속 피해" : "정타", amount);
+        if (!status && !relic)
         {
             if (f.Kind == 6 && f.UltTimer > 0) Heal(f, amount);
             if (f.Active(5)) Heal(f, (amount * 3 + 2) / 4);
@@ -1020,7 +1061,7 @@ public sealed partial class Battle
         if (!g.Alive) CreditKill(f, g);
         else
         {
-            if (!status) BuildElement(f, g, buildup);
+            if (!status && !relic) BuildElement(f, g, buildup);
             TriggerPassive(g);
         }
         return amount;
@@ -1032,6 +1073,7 @@ public sealed partial class Battle
         // corresponding cast telegraphs immediately, including the victim's.
         foreach (var actor in Fighters)
             if (Done || actor == g || actor.Target == g) actor.ArtCasting = false;
+        DeathTicks[g.Kind]=_ticks;
         ++f.Kills;
         if (g.Fallen) OnEvent?.Invoke(f, g, "낙사", 1);
         OnEvent?.Invoke(f, g, "처치", 1);

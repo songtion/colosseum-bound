@@ -18,6 +18,7 @@ public sealed partial class Fighter
     internal void ClearGoods()
     {
         Coating = -1;
+        Relic=-1;RelicUntil=0;Pressured=false;
         Frenzy = Guard = false;
         Haste = Root = Blind = Hex = Slick = 0;
     }
@@ -31,13 +32,13 @@ public sealed partial class Fighter
         Slick = Math.Max(0, Slick - dt);
     }
 
-    internal float GoodsTempo => (Haste > 0 ? 1.35f : 1) * (Frenzy ? 1.3f : 1) * (Cheered > 0 ? 1.15f : 1);
+    internal float GoodsTempo => (Haste > 0 ? 1.35f : 1) * (Frenzy ? 1.3f : 1) * (Cheered > 0 ? 1.15f : 1) * (Relic==Battle.RelicStart+6?1.4f:1);
     internal float GoodsMove => Root > 0 ? 0 : (Haste > 0 ? 1.35f : 1) * (Slick > 0 ? .8f : 1);
 }
 
 public sealed partial class Battle
 {
-    public const int ItemKinds = 27;
+    public const int ItemKinds = 35;
 
     void SupplyMore(Fighter f, int item)
     {

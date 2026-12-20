@@ -211,7 +211,9 @@ public partial class Stage : Node3D
         Shaft(fire,-6.7f,.34f);
         Shaft(fire,5.7f,1.7f);
         Shaft(fire,4.4f,.6f);
-        Platform(rock,Surface("Sandstone"),Surface("Abyss"));
+        var abyss=Surface("Abyss");
+        rock.Draw(this,"OuterRocks",abyss);
+        Platform(new Batch(),Surface("Sandstone"),abyss);
         wall.Draw(this,"Arcade",masonry);
         this.masonry=masonry;
         for(int g=0;g<gateBars.Count;g++)
@@ -268,8 +270,8 @@ public partial class Stage : Node3D
         }
         cliffs.Quad(new(-40,-3.97f,-35),new(40,-3.97f,-35),new(40,-3.97f,25),new(-40,-3.97f,25),
             Colors.Black,new V2(2,0),new V2(2,0));
-        table.Draw(this,"FightingPlatform",surface);
-        cliffs.Draw(this,"CliffFace",abyss);
+        royalFloor=table.Draw(this,"FightingPlatform",surface);
+        royalCliffs=cliffs.Draw(this,"CliffFace",abyss);
     }
 
     static void Shackles(Batch b, int bay)

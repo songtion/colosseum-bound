@@ -39,8 +39,7 @@ public partial class Game
             var p=JsonSerializer.Deserialize<Progress>(json);
             if(p==null || p.Version!=8 || p.Speed is not (1 or 2 or 4) ||
                p.Flights is null or { Length:>8192 } || !Enum.IsDefined(p.Location) ||
-               !float.IsFinite(p.X+p.Z+p.Yaw+p.Pitch) || Math.Abs(p.X)>5.21f ||
-               Math.Abs(p.Z)>5.21f || Math.Abs(p.Pitch)>1.2f ||
+               !float.IsFinite(p.X+p.Z+p.Yaw+p.Pitch) || !ValidHallPosition(p.X,p.Z) || Math.Abs(p.Pitch)>1.2f ||
                p.Flights.Any(f=>f==null || f.Item<0 || f.Item>=Run.Items.Length || f.Time<0 || f.Time>(Run.ItemMode[f.Item]==1?16:8) ||
                    !float.IsFinite(f.Time+f.X+f.Z+f.StartX+f.StartY+f.StartZ+f.Duration+f.Scale) ||
                    Math.Abs(f.X)>34 || Math.Abs(f.Z)>34 ||
@@ -146,9 +145,14 @@ public partial class Game
             arena.Visible=false;
             foreach(var a in actors)a.Show(false);
             EnterHall();
-            feet=new(data.X,0,data.Z);yaw=data.Yaw;pitch=data.Pitch;
-            PlaceCamera();
-            if(data.Location!=Station.Walk && Nearest()==data.Location)EnterStation();
+            // Old saves may be behind the gate before the first renewal.
+            // Conversations always require fresh input, even on a reload.
+            if(data.X<=5.2f || run.Unlocked(0))
+            {
+                feet=new(data.X,0,data.Z);yaw=data.Yaw;pitch=data.Pitch;
+                PlaceCamera();
+                if(data.Location is >Station.Walk and <Station.Jail && Nearest()==data.Location)EnterStation();
+            }
         }
         int income=run.Actions+run.Survival;
         if(income>0)Pour(income);

@@ -6,7 +6,7 @@ using V=Godot.Vector2;
 public partial class Game
 {
     Cellar cellar;
-    enum Station { Walk, Ledger, Machine, Exit }
+    enum Station { Walk, Ledger, Machine, Exit, Jail, Neighbor, Cart, Imperial, Cutter }
     Station station;
     Vector3 feet;
     float yaw, pitch, pace, footTime, gateTime;
@@ -24,6 +24,7 @@ public partial class Game
     {
         if(cellar==null)AddChild(cellar=new Cellar());
         cellar.Visible=true;
+        BuildSideRooms();
         feet=new(0,0,3.45f);
         yaw=pitch=pace=footTime=gateTime=0;
         leaving=false;
@@ -46,6 +47,7 @@ public partial class Game
     void ReturnToWalk()
     {
         ClearPactPanels();
+        ResetSidePanel();
         station=Station.Walk;
         goodAim=goodCard=swapFrom=-1;
         run.Cancel();
@@ -60,16 +62,19 @@ public partial class Game
     }
     Station Nearest()
     {
+        if(feet.X>5.2f)return CellInReach()>=0?Station.Jail:Station.Walk;
         if(feet.Z<-1.30f && Math.Abs(feet.X)<2.16f)return Station.Ledger;
         if(feet.X< -2.55f && Math.Abs(feet.Z+.8f)<1.95f)return Station.Machine;
         if(feet.X>3.18f && Math.Abs(feet.Z+.8f)<2.08f)return Station.Exit;
-        return Station.Walk;
+        return NearbySide();
     }
     void EnterStation()
     {
         if(leaving)return;
         var dest=Nearest();
-        if(dest==Station.Walk){Say("책상, 자판기, 철문에 가까이 다가간다.");return;}
+        if(dest==Station.Jail){MeetPrisoner();return;}
+        if(dest>=Station.Jail){LookSide((int)dest-(int)Station.Jail);return;}
+        if(dest==Station.Walk){Say("대상 가까이 다가가서 바라보자.");return;}
         CaptureMouse(false);
         messageTime=0;station=dest;
         if(dest==Station.Ledger)
@@ -115,6 +120,7 @@ public partial class Game
             if(ev is InputEventMouseButton {Pressed:true} || ev is InputEventKey {Pressed:true,Echo:false})help=false;
             return true;
         }
+        if(SideInput(ev))return true;
         if(ev is InputEventKey {Pressed:true,Echo:false} k)
         {
             if(k.Keycode==Key.F1) {help=true;return true;}
@@ -156,6 +162,7 @@ public partial class Game
     }
     void HallClick()
     {
+        if(station>=Station.Jail){SideClick();return;}
         if(station==Station.Machine)
         {
             if(DoneShop.HasPoint(mouse)) ReturnToWalk();
@@ -170,8 +177,7 @@ public partial class Game
     {
         var delta=new Vector3(d.X,0,d.Y).LimitLength(1)*dt*4.65f;
         var n=feet+delta;
-        n.X=Math.Clamp(n.X,-5.2f,5.2f);
-        n.Z=Math.Clamp(n.Z,-5.18f,5.15f);
+        ConstrainHall(ref n);
         void Block(float x1,float x2,float z1,float z2)
         {
             if(n.X<=x1 || n.X>=x2 || n.Z<=z1 || n.Z>=z2)return;
@@ -180,6 +186,13 @@ public partial class Game
         }
         Block(-2.22f,2.22f,-6,-2.81f);
         Block(-6,-4.05f,-2.36f,.77f);
+        Block(8.21f,14.56f,-1f,1.42f);
+        Block(9.8f,13.02f,5.13f,7.51f);
+        Block(13.55f,16.1f,1.81f,4.69f);
+        Block(-5.14f,-2.86f,-6,-4.25f);
+        Block(-6,-3.89f,1.68f,4.52f);
+        Block(3.67f,6,-4.97f,-2.83f);
+        Block(.54f,2.66f,4.43f,6);
         if(n.DistanceSquaredTo(feet)>.000001f)
         {
             pace+=dt*14;footTime-=dt;
@@ -189,6 +202,8 @@ public partial class Game
     }
     void WalkHall(float dt)
     {
+        TickSideRooms(dt);
+        TickSidePanel(dt);
         if(station==Station.Machine)WatchVendor(dt);
         WatchDesk(dt);
         if(leaving)
@@ -205,11 +220,13 @@ public partial class Game
     }
     void DrawHall()
     {
+        if(station>=Station.Jail){DrawSidePanel();return;}
         if(leaving){pen.DrawRect(new(0,0,1600,900),new Color(0,0,0,Math.Clamp((gateTime-.38f)*2,0,1)));return;}
         if(station==Station.Machine)
         {
             // Nothing but the machine: balance, debt and credit live on its little screen.
             DrawVendor();
+            if(run.Side.Ban>0 || run.PendingRoyal==4)Text(run.PendingRoyal==4?"다음 경기 투척 금지":$"투척 봉인 {run.Side.Ban}경기 · 구매품 보관",800,50,19,Red);
             DrawWallet();
             Text("카드 · 분쇄 = 티켓     후원품 · 술 · 다시 뽑기 = 돈",1576,30,15,new Color(Soft,.9f),1,520);
             bool back=DoneShop.HasPoint(mouse);
@@ -230,15 +247,16 @@ public partial class Game
                 if(q.X<0 || q.X>1600 || q.Y<103 || q.Y>758)return;
                 Text(label,q.X,q.Y,19,Soft);
             }
+            DrawPrisonWay();
             var spot=Nearest();
-            if(spot==Station.Walk)
+            if(spot==Station.Walk && feet.X<5.2f)
             {
                 Tag(new(0,2.98f,-3.95f),"사채업자");
                 Tag(new(-4.39f,2.75f,-.8f),"자판기");
                 Tag(new(4.8f,2.88f,-.8f),"검투장");
             }
             pen.DrawCircle(new(800,450),4,Ink);pen.DrawCircle(new(800,450),2.6f,White);
-            string action=spot switch{Station.Ledger=>run.CanRenew?"사채업자와 재계약":"사채업자에게 빚 상환",Station.Machine=>"카드 · 후원품 구매",Station.Exit=>"다음 경기 보러 가기",_=>""};
+            string action=spot switch{Station.Ledger=>run.CanRenew?"사채업자와 재계약":"사채업자에게 빚 상환",Station.Machine=>"카드 · 후원품 구매",Station.Exit=>"다음 경기 보러 가기",Station.Jail=>PrisonPrompt(),Station.Neighbor=>"옆방 도박꾼에게 말 걸기",Station.Cart=>"시체 운반대 살펴보기",Station.Cutter=>"손가락 절단기 살펴보기",_=>""};
             if(action.Length>0){Box(new(542,672,516,61),Ink,Bronze);Text("[E]  "+action,800,702,23,Yellow);}
             Text("WASD  이동     마우스  시점     E  상호작용     Esc  메뉴",800,850,20,White);
             return;
@@ -249,9 +267,11 @@ public partial class Game
         Text("검투장 입구",800,638,28,Red);
         string line=run.DeadlinePassed?(run.Gold<run.Due?"빚을 못 갚았다. 이 문을 열면 사채업자가 네 목숨을 거둔다.":"오늘이 기한이다. 사채업자에게 먼저 빚을 갚아야 한다.")
             :renew?"이 계약의 마지막 경기였다. 다음 계약서에 서명하자."
+            :run.PendingRoyal>0?$"제{match.Day+1}일    /    {Run.RoyalRule(run.PendingRoyal)}"
             :run.CanRenew?$"다음 경기를 치르면 조기 종료 보상이 줄어든다.   ·   남은 경기 {run.Remaining}회"
             :$"제{match.Day+1}일   /   기본 생존 {match.GoalOn(match.Day+1)}명  ·  입장 후 계약과 공용주 적용";
-        Text(line,800,705,24,White,0,1008);
+        Text(line,800,700,22,White,0,1008);
+        if(!run.DeadlinePassed)Text(SideGateLine(),800,737,17,Cyan,0,985);
         Button(HallOk,renew?"재계약":run.DeadlinePassed?"미납한 채 나가기":"철문 열기",Red,23,!run.DeadlinePassed||run.Gold<run.Due);
         Button(HallBack,"돌아가기",Bronze,20);
     }

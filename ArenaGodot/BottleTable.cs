@@ -14,7 +14,7 @@ public partial class Game
     bool gateSent,gateReceived,offerSent;
     bool? voted;
     bool GatePending=>run!=null && phase==Phase.Betting && !run.BottleClosed;
-    bool BottleModal=>GatePending && !loanNote && arena.Visible && !title && !pauseMenu && !help;
+    bool BottleModal=>GatePending && !RoyalIntro && !loanNote && arena.Visible && !title && !pauseMenu && !help;
     void ResetBottleTable()
     {
         proposal=null;voted=null;
@@ -54,7 +54,7 @@ public partial class Game
         if(!CoopLive || !GatePending || day!=match.Day || !Run.SharedBottle(id))return;
         proposal=new(owner,name,id,price,count,Time.GetTicksMsec());
         if(owner==Coop.I.Me)voted=true;
-        room?.WaitForGate(day,$"{name}의 {Run.Goods[id].Name} 제안 · {BottleGoal(id)} · 공용주 투표 중");
+        room?.WaitForGate(day,RoyalNotice+$"{name}의 {Run.Goods[id].Name} 제안 · {BottleGoal(id)} · 공용주 투표 중");
         sound.Play("metal");
     }
     void ReceiveDecision(int day,int owner,int id)
@@ -85,12 +85,13 @@ public partial class Game
         Coop.I.VoteBottle(match.Day,yes);
         sound.Play("select");
     }
+    string RoyalNotice=>match.Royal==0?"":$"{Run.RoyalTitle(match.Royal)} · {Run.RoyalRule(match.Royal)}  ";
     string AudienceConditions()
     {
         string drink=run.GoalShift<0?"폭탄주":run.GoalShift>0?"화해주":run.Stirred?"소동주":"";
         if(drink!="" && proposal!=null && CoopLive)drink=proposal.Name+"의 "+drink;
-        string incident=match.Incident?.Name??"";
-        return string.Join(" · ",new[]{drink,incident}.Where(s=>s.Length>0));
+        string incident=match.Royal==3?"":match.Incident?.Name??"";
+        return (RoyalNotice+string.Join(" · ",new[]{drink,incident}.Where(s=>s.Length>0))).Trim();
     }
     string BottleSummary=>run.GoalShift<0
         ? (run.BottleOwner?$"폭탄주  ·  적중 시 병값 포함 {run.BottleReward}G  ·  빗나가면 0G  ·  조준 흔들림":

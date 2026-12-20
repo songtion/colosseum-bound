@@ -137,9 +137,9 @@ public sealed partial class Run
         new("구사일생","역전","빈사 생존",50,22)
             { Rarity=1, Explain="체력 10% 이하까지 몰렸다가 살아남으면 50G" },
         new("난장판","역전","돌발 이변",20,18)
-            { Explain="돌발 이변이 터질 때마다 20G, 내 선수가 맹수를 잡으면 30G" },
+            { Explain="돌발 이변마다 20G · 베팅 선수가 맹수 처치 시 판돈의 150% 추가" },
         new("독식","역전","결승타",25,26)
-            { Rarity=2, Explain="마지막 처치를 내 선수가 하면 25G. 혼자 살아남으면 150G 더" },
+            { Rarity=2, Explain="마지막 처치 시 25G · 단독 생존 시 판돈의 750% 추가" },
         new("밑바닥","역전","약자의 한 방",15,22)
             { Rarity=1, Explain="전투력 6~8위 선수를 지목했을 때 처치·패시브 발동마다 15G" },
         new("전광판","기록","점수판 배수",0,26)
@@ -151,7 +151,7 @@ public sealed partial class Run
         new("도살 면허","기록","킬왕",35,18)
             { Explain="점수판에서 내 선수가 단독 최다 처치면 35G" },
         new("조연상","기록","어시스트",6,18)
-            { Explain="점수판에서 어시스트 1번마다 6G, 도움왕이면 30G 더" },
+            { Explain="어시스트 1회당 6G · 도움왕이면 판돈의 150% 추가" },
         new("무임승차","기록","무혈 생존",60,22)
             { Rarity=1, Explain="처치 0에 생존자 중 준 피해가 가장 적으면 60G" },
         new("개근상","기록","점수판 배수",0,26)
@@ -159,7 +159,7 @@ public sealed partial class Run
         new("훈장함","기록","칭호",10,22)
             { Rarity=1, Explain="내 선수가 점수판에서 받은 칭호 1개마다 10G" },
         new("부고","기록","사망",12,22)
-            { Rarity=1, Explain="지목 선수가 죽어도 처치 1번마다 12G를 바로 받는다. 첫 탈락이면 30G 더" },
+            { Rarity=1, Explain="베팅 선수 사망 시 처치 1회당 12G 지급 · 첫 탈락이면 판돈의 150% 추가" },
         new("대필","기록","복제",0,22)
             { Rarity=1, Badge="한 번 더", Explain="바로 왼쪽 기록 카드가 점수판에서 한 번 더 지급된다. 배수 카드는 못 베낀다" },
         // 60: cards about the lender's collateral and selling cards back.
@@ -195,7 +195,8 @@ public sealed partial class Run
     {
         "회복약","화염검","철방패","독 칼날","서리 칼날","번개 칼날","신속의 물약","광전사의 술","연막 구슬","막기 장갑",
         "곰덫","부식 산 항아리","기름 단지","섬광탄","저주 인형","그물","모래 주머니",
-        "도전자의 깃발","왕관","현상금 벽보","밧줄 갈고리","도박 주사위","맹수 우리 열쇠","가시 레버","보급 호각","돌풍 부채","꽃다발"
+        "도전자의 깃발","왕관","현상금 벽보","밧줄 갈고리","도박 주사위","맹수 우리 열쇠","가시 레버","보급 호각","돌풍 부채","꽃다발",
+        "그림자 천","금 간 성표","부러진 창날","잠금쇠","쌍고리","꺾인 검자루","심장","유리 눈"
     };
     public static readonly string[] ItemInfo =
     {
@@ -208,18 +209,28 @@ public sealed partial class Run
         "가장 가까운 한 명에게 현상금. 가까운 셋이 10초간 그 선수에게 달려든다","가장 가까운 한 명을 가장자리 쪽으로 4m 끌어당긴다",
         "가장 가까운 한 명에게 무작위: 회복 30% · 공격 +30% · 기절 2초 · 중독","맹수 한 마리를 지금 풀어 놓는다",
         "반경 3.3m 모두 최대 체력 15% 피해와 경직","무기 2자루와 전리품 주머니 2개가 떨어진다","반경 3.5m 모두 가장자리 쪽으로 2.2m 밀려난다",
-        "관중 열기 +80"
+        "관중 열기 +80",
+        "적의 뒤로 이동한다. 설 곳이 없다면 한 번 회피","4초 내 치명상을 한 번 체력 1로 버틴다. 낙사 제외",
+        "현재 적의 뒤까지 꿰뚫는 관통 찌르기 1회","가까운 후원품 하나를 당긴다. 함정과 유품 제외",
+        "다음 기본 공격에 피해 50%의 추가타 1회","다음 기본 공격에 전방 검기 1회 추가",
+        "4초간 공격 속도 +40% · 방어력 −20%","다음 주문을 절반의 위력으로 한 번 더 시전"
     };
     // Sponsor items are consumables and cost gold.
-    public static readonly int[] ItemPrice = {9,14,16,12,12,15,11,13,10,13,10,12,11,14,14,10,12,13,18,12,13,8,20,14,16,15,12};
-    public static readonly int[] ItemMode = {0,0,0,0,0,0,0,0,0,0,1,2,2,2,3,2,2,0,0,3,3,3,3,2,3,2,3};
-    public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f,0,0,40,2.6f,2.6f,40,3.3f,40,3.5f,40};
+    public static readonly int[] ItemPrice = {9,14,16,12,12,15,11,13,10,13,10,12,11,14,14,10,12,13,18,12,13,8,20,14,16,15,12,0,0,0,0,0,0,0,0};
+    public static readonly int[] ItemMode = {0,0,0,0,0,0,0,0,0,0,1,2,2,2,3,2,2,0,0,3,3,3,3,2,3,2,3,0,0,0,0,0,0,0,0};
+    public static readonly float[] ItemRadius = {0,0,0,0,0,0,0,0,0,0,.95f,2,2.4f,2.2f,1.8f,1.7f,2.2f,0,0,40,2.6f,2.6f,40,3.3f,40,3.5f,40,0,0,0,0,0,0,0,0};
     public static bool Hostile(int item) => item>=0 && item<ItemMode.Length && ItemMode[item]!=0;
-    // Gold prices rise with the contract, in proportion to its debt.
-    // Prices climb with the pact, but far slower than the debt: x1, x1.3, x1.6, x2.
-    public static readonly float[] PriceStep={1,1.3f,1.6f,2};
+    // Gold prices climb more slowly than the contract's debt.
+    public static readonly float[] PriceStep={1,1.3f,1.6f,2,2.4f,2.8f};
     public int StagePrice(int basePrice) => Math.Max(1,(int)Math.Round(basePrice*PriceStep[Math.Clamp(Round,0,PriceStep.Length-1)]));
-    public int ItemCost(int i) { int p=StagePrice(ItemPrice[i]); return Has(Perk.Regular) ? (p*7+9)/10 : p; }
+    bool usedFreeItem;
+    public bool FreeItem=>Has(Perk.Regular) && !usedFreeItem;
+    public bool FreeCard { get; private set; }
+    public int ItemCost(int i)
+    {
+        if(FreeItem)return 0;
+        int p=StagePrice(ItemPrice[i]);return Has(Perk.Regular)?(p*7+9)/10:p;
+    }
     // Goods carried into a match: one of each kind, one per slot. Two slots
     // to begin with; renewal notes add up to two more. One hotkey per slot.
     public const int BaseItemSlots=2, MaxItemSlots=4;
@@ -248,16 +259,16 @@ public sealed partial class Run
         get
         {
             var rng=new Random(unchecked(seed ^ (Match.Day*0x2c1b3c6d) ^ (Round*0x297a2d39) ^ 0x5f356495));
-            var gifts=Enumerable.Range(0,Items.Length).Where(i=>!Hostile(i)).ToArray();
+            var gifts=Enumerable.Range(0,RelicStart).Where(i=>!Hostile(i)).ToArray();
             int[] traps={10,12,15,20,25}; // trap, oil, net, hook, gust
             int a=gifts[rng.Next(gifts.Length)], b=traps[rng.Next(traps.Length)], c;
-            do c=rng.Next(Items.Length); while(c==a || c==b);
+            do c=rng.Next(RelicStart); while(c==a || c==b);
             return new[]{a,b,c};
         }
     }
     // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
-    public static readonly int[] Loans = {80,100,150,250};
-    public static readonly int[] Debts = {95,220,750,2800};
+    public static readonly int[] Loans = {80,100,150,250,500,900};
+    public static readonly int[] Debts = {95,220,750,2800,6000,12000};
     public const int MaxCards=5, MaxCardLevel=6, StakeStep=5, MinStake=5, OpeningStake=20;
     // A broke player is handed an emergency advance before the next match.
     // The emergency advance scales with the contract: a tenth of its debt
@@ -308,14 +319,14 @@ public sealed partial class Run
     public int StakeCap { get; private set; }
     // Kept for saves from the share-of-balance rule; no longer used.
     public int StakeLevel { get; private set; }
-    public bool AllIn => StakeCap>=StakeShares.Length-1;
+    public bool AllIn => StakeCap>=StakeShares.Length-1 || Has(Perk.AllInPermit);
     // The house table also caps a wager against this pact's debt, so a swollen
     // purse cannot stake a fortune on one longshot. Notes raise both together.
     public static readonly int[] TableShares = {150,200,300};
     public const int FloorOfPurse=10;
     static int Down(long gold,int step) => (int)Math.Min(int.MaxValue/2,gold/step*step);
     static int Up(long gold,int step) => (int)Math.Min(int.MaxValue/2,(gold+step-1)/step*step);
-    public int TableCap => Up((long)Principal*TableShares[StakeCap]/100,StakeStep);
+    public int TableCap => Has(Perk.AllInPermit)?int.MaxValue:Up((long)Principal*TableShares[StakeCap]/100,StakeStep);
     // The least a wager may be: 5G or a tenth of the purse, so a rich player
     // cannot sit a match out on pocket change, and never more than the purse.
     public int StakeFloor => Math.Min(Gold,Math.Max(MinStake,Down((long)Gold*FloorOfPurse/100,StakeStep)));
@@ -354,6 +365,7 @@ public sealed partial class Run
     {
         Match = battle;
         Match.OnEvent = ActionEvent;
+        Match.OnDelivery += RememberDelivery;
         Match.OnHazard = Incident;
         Match.OnBeast = BeastEvent;
         this.seed = seed;
@@ -363,6 +375,9 @@ public sealed partial class Run
     public Fighter Pick => Bets.Count>0 ? Bets[0] : null;
     public int Loan => Loans[Round];
     public int TotalStake => Stake;
+    // Variable bonuses keep their original tuning at the opening 20G wager.
+    static int ScaleAward(int units,int stake)=>(int)Math.Min(int.MaxValue,((long)units*stake+OpeningStake/2)/OpeningStake);
+    public int ScaledGold(int units)=>ScaleAward(units,TotalStake);
     int Limit(int stake) => Math.Max(Math.Min(stake,StakeLimit),StakeFloor);
     // Odds in quarters by chip value 5..18, about 90% of the fair price measured
     // over 1,500 seeds. Two survivors instead of three make every pick longer.
@@ -392,7 +407,7 @@ public sealed partial class Run
     // price for the result, including the inverse calculation in BankedPot.
     int settledOdds;
     public int OddsQuarters(Fighter f) => f==Pick && settledOdds>0 ? settledOdds
-        : (int)Math.Min(4000,(long)BaseOdds(f)*(Rigged?3:2)/2*(Doubled?2:1)*(Sworn(Oath.LongShot)?3:2)/2*(Leashed?3:1));
+        : MatchOdds(f,(int)Math.Min(4000,(long)BaseOdds(f)*(Rigged?3:2)/2*(Doubled?2:1)*(Sworn(Oath.LongShot)?3:2)/2*(Leashed?3:1)));
     public static string FormatOdds(int quarters) =>
         "×"+(quarters/4)+(quarters%4==0?"":quarters%4==2?".5":quarters%4==1?".25":".75");
     // The odds come last: the stake and everything the cards piled on the table
@@ -421,7 +436,7 @@ public sealed partial class Run
         Stake=next;
         return true;
     }
-    public bool RaiseStake(int delta) => SetStake(Stake+delta);
+    public bool RaiseStake(int delta) => SetStake((int)Math.Clamp((long)Stake+delta,0,int.MaxValue));
     public void Start()
     {
         if (Phase!=Phase.Betting || Bets.Count==0 || !CanStartStake) return;
@@ -439,6 +454,8 @@ public sealed partial class Run
         OpenGate(Pick);
         BoardTitles=0;
         Phase=Phase.Fight;
+        if(SignedTo(Pick))SignedPicks++;
+        ApplyKeepsake(Pick);
     }
     public void Step(float dt)
     {
@@ -447,6 +464,7 @@ public sealed partial class Run
         Lean();
         if(!Match.Done) return;
         var pick=Pick;
+        MissDelivery(DeliveryItem);
         settledOdds=pick==null?0:OddsQuarters(pick);
         Phase=Phase.Result;
         if(pick!=null && pick.Alive)
@@ -466,6 +484,7 @@ public sealed partial class Run
         }
         AfterMatch(pick);
         SettleBottle(pick);
+        SettleSide(pick);
         if(GiftOnLoan)
         {
             Inventory[FirstGift]=0;
@@ -475,6 +494,7 @@ public sealed partial class Run
         {
             Signed=-1;
             SignedName=null;
+            SignedPicks=0;
         }
         PactMatches++;
         SettleDeals(pick);
@@ -482,10 +502,13 @@ public sealed partial class Run
     public void OpenShop()
     {
         if(Phase!=Phase.Result) return;
+        if(Due==0 && Round==Debts.Length-1){Phase=Phase.Won;return;}
         Phase=Phase.Shop;
+        FreeCard=Has(Perk.Undertaker) && Pick is {Alive:false};
         Reroll=5;
         Restock();
         RestockGoods();
+        OfferSides();
     }
     void Restock()
     {
@@ -523,7 +546,7 @@ public sealed partial class Run
         Selection=-1;
     }
     // Chance in a hundred of a rare and of a fine card per shelf place, by pact.
-    public static readonly int[] RareOdds={8,12,16,20}, FineOdds={30,33,36,38};
+    public static readonly int[] RareOdds={8,12,16,20,22,24}, FineOdds={30,33,36,38,39,40};
     public int ShuffleCost => Has(Perk.Patron) && Reroll==5 ? 0 : ShufflePrice;
     public bool Shuffle()
     {
@@ -538,17 +561,18 @@ public sealed partial class Run
         return i<0 ? 0 : CardLevels[i];
     }
     // Tickets: rare cards 4, the dearer common cards 3, the rest 2.
-    public int CardPrice(int id) => 2+Traits[id].Rarity;
+    public int CardPrice(int id) => FreeCard?0:2+Traits[id].Rarity;
     public bool BuyItem(int i,bool credit=false)
     {
-        if(i<0 || i>=Items.Length || Inventory[i]>0 || ItemKindsHeld>=ItemCap ||
+        if(i<0 || i>=RelicStart || Inventory[i]>0 || ItemKindsHeld>=ItemCap ||
            !Spend(ItemCost(i),credit,gold:true)) return false;
         Inventory[i]++;
+        if(FreeItem)usedFreeItem=true;
         return true;
     }
     // A full rack first asks which card to replace, unless the card is owned.
     public bool NeedsExchange(int slot) => slot>=0 && slot<Sale.Length && Sale[slot]>=0 &&
-        Cards.Count>=MaxCards && !Cards.Contains(Sale[slot]);
+        Cards.Count>=CardCap && !Cards.Contains(Sale[slot]);
     public bool BuyTrait(int slot,bool credit=false)
     {
         if(slot<0 || slot>=Sale.Length || Sale[slot]<0 || !CanSpend(CardPrice(Sale[slot]),credit)) return false;
@@ -566,6 +590,7 @@ public sealed partial class Run
     {
         int id=Sale[slot];
         if(id<0 || !Spend(CardPrice(id),credit)) return false;
+        FreeCard=false;
         Grant(id,index);
         if(StarterOffer(slot)) FirstPurchase=new(id,slot);
         Sale[slot]=-1;
@@ -580,6 +605,7 @@ public sealed partial class Run
         if(index<0) { Cards.Add(id); CardLevels.Add(1); Brands.Add(-1); }
         else
         {
+            UnbindCard(Cards[index]);
             Memo[Cards[index]]=0;
             if(SealCard==Cards[index]) SealCard=-1;
             Cards[index]=id; CardLevels[index]=1; Brands[index]=-1;
@@ -614,9 +640,13 @@ public sealed partial class Run
     }
     void NextMatch()
     {
+        Match.PlanDay(PendingRoyal,FreedKind,BribeKind,BribeTarget,CoercedKind);
         Match.NextDay();
+        StartSideDay();
         Bets.Clear();
         Array.Clear(wagers);
+        usedFreeItem=FreeCard=false;
+        DeliveryItem=-1;DeliveryResult=0;
         openingItems=null;
         ResetPayout();
         Survival=Actions=Pot=Forfeit=settledOdds=0;

@@ -10,6 +10,10 @@ public sealed partial class Run
         int Due, int Deadline, int Reroll, int[] Bets, int[] Inventory, int[] Cards, int[] CardLevels,
         int[] Sale, int Stake, int Round, int CreditDebt, int Rush)
     {
+        public SideState Side { get; init; }
+        // Co-op shares the arena seed, but each seat draws its own notes.
+        public int? RunSeed { get; init; }
+        public bool SharedCalendar { get; init; }
         public Wager[] Wagers { get; init; }
         public int[] OpeningItems { get; init; }
         public PayoutState Payout { get; init; }
@@ -39,6 +43,15 @@ public sealed partial class Run
         public int Shreds { get; init; }
         // The lender's deals.
         public int DealDebt { get; init; }
+        public int Waived { get; init; }
+        public int LastLoan { get; init; }
+        public int DealCard { get; init; }=-1;
+        public int SignedPicks { get; init; }
+        public int KeepsakeGold { get; init; }
+        public int DeliveryItem { get; init; }=-1;
+        public int DeliveryResult { get; init; }
+        public bool UsedFreeItem { get; init; }
+        public bool FreeCard { get; init; }
         public bool Bloody { get; init; }
         public bool Extended { get; init; }
         // Growth beside the cards and the nightly notes.
@@ -95,6 +108,9 @@ public sealed partial class Run
         Reroll, Bets.Select(x=>x.Kind).ToArray(), (int[])Inventory.Clone(), Cards.ToArray(),
         CardLevels.ToArray(), (int[])Sale.Clone(), Stake, Round, CreditDebt, Rush)
         {
+            Side=Side,SharedCalendar=SharedCalendar,RunSeed=seed,
+            Waived=Waived,LastLoan=LastLoan,DealCard=DealCard,SignedPicks=SignedPicks,KeepsakeGold=KeepsakeGold,
+            DeliveryItem=DeliveryItem,DeliveryResult=DeliveryResult,UsedFreeItem=usedFreeItem,FreeCard=FreeCard,
             OpeningPrincipal=openingPrincipal, FirstGift=FirstGift, GiftOnLoan=GiftOnLoan,
             OpeningItems=Phase==Phase.Fight ? (int[])openingItems.Clone() : null,
             Wagers=Phase==Phase.Fight ? (Wager[])wagers.Clone() : null, Payout=CapturePayout(),
@@ -121,13 +137,19 @@ public sealed partial class Run
         Require(s?.Battle!=null && s.Battle.Day>0 && s.Battle.Day<=Debts.Length*(Term+1));
         Require(s.Phase is Phase.Betting or Phase.Fight or Phase.Result or Phase.Shop);
         Require(s.Round>=0 && s.Round<Debts.Length);
-        // Each pact can be renewed a day in and can buy one more day.
+        // A well-funded player can sign twice in the same visit. Only battles
+        // advance the day, so the renewal count is not a minimum day number.
         int term=Term+(s.Extended?1:0);
-        Require(s.Deadline>=s.Round+term && s.Deadline<=(Term+1)*s.Round+term &&
+        Require(s.Deadline>=(s.Round==0?0:1)+term && s.Deadline<=(Term+1)*s.Round+term &&
             s.Battle.Day<=s.Deadline && (s.Battle.Day>s.Deadline-term ||
             // Signed today in the cellar: the new pact starts with the next match.
             (s.Phase==Phase.Shop && s.Battle.Day==s.Deadline-term)));
         Require(s.OpeningPrincipal is >=1 and <=1000000);
+        Require(s.Waived>=0 && s.LastLoan>=0 && s.DealCard>=-1 && s.DealCard<Traits.Length &&
+            s.SignedPicks>=0 && s.SignedPicks<=s.Battle.Day && s.KeepsakeGold>=0);
+        Require(s.DeliveryResult is >=-2 and <=1 &&
+            (s.DeliveryItem==-1?s.DeliveryResult==0:(uint)s.DeliveryItem<Items.Length && !Hostile(s.DeliveryItem)));
+        Require(!s.FreeCard || s.Phase==Phase.Shop && ((Perk)s.Perks&Perk.Undertaker)!=0);
         // A whole-price advance rounded up at 150% is always 3n or 3n+2.
         // Saves from before tickets hold gold credit of up to 51.
         int maxCredit=Math.Max(CreditCost(RareTickets),CreditCost((int)Math.Ceiling(Math.Max(ItemPrice.Max(),Goods.Max(g=>g.Price))*PriceStep.Max()),gold:true));
@@ -155,8 +177,9 @@ public sealed partial class Run
         Require(s.Reserve>=0 && (begun || s.Reserve==0));
         Require(s.Pot>=0 && s.Forfeit>=0 && (s.Phase==Phase.Fight || s.Pot==0) && (begun || s.Forfeit==0) &&
             (long)s.Gold+s.Pot<=int.MaxValue);
+        int frenzyLimit=s.Battle.Ticks+FrenzyTicks+180+(((Perk)s.Perks&Perk.Fans)!=0?7*120:0);
         Require(s.Hype is >=0 and <HypeFull && s.HypeTick>=0 && s.FrenzyUntil>=0 &&
-            s.FrenzyUntil<=s.Battle.Ticks+FrenzyTicks+180 && s.HypeTick<=s.Battle.Ticks+FrenzyTicks+180 &&
+            s.FrenzyUntil<=frenzyLimit && s.HypeTick<=frenzyLimit &&
             (begun || (s.Hype==0 && s.HypeTick==0 && s.FrenzyUntil==0)));
         Require(s.Tickets>=0);
         Require(s.Gold>=0 && s.Actions>=0 && s.Survival>=0 && s.Reroll>=0 && s.Reroll%5==0);
@@ -168,7 +191,8 @@ public sealed partial class Run
         Require(s.StakeCap>=0 && s.StakeCap<StakeShares.Length && s.StakeLevel>=0 && s.StakeLevel<=s.StakeCap);
         // Saves from before the larger catalogue hold only the first three goods.
         Require(s.Inventory is {Length:>=3} && s.Inventory.Length<=Items.Length && s.Inventory.All(v=>v>=0));
-        Require(s.Cards is {Length:<=MaxCards} && s.Cards.All(i=>i>=0 && i<Traits.Length) &&
+        Require(ValidSides(s));
+        Require(s.Cards is {Length:<=MaxRack} && (s.Cards.Length<=MaxCards || s.Side?.Sixth==true) && s.Cards.All(i=>i>=0 && i<Traits.Length) &&
             s.Cards.Distinct().Count()==s.Cards.Length);
         Require(s.CardLevels?.Length==s.Cards.Length && s.CardLevels.All(v=>v is >=1 and <=MaxCardLevel));
         Require(s.Sale?.Length==3 && s.Sale.All(i=>i>=-1 && i<Traits.Length) &&
@@ -182,12 +206,14 @@ public sealed partial class Run
         {
             Require(s.Phase==Phase.Fight && s.Wagers.Length==8 && s.Wagers.All(w=>
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
-                w.StarterGold is >=0 and <=StarterBonus &&
+                w.StarterGold>=0 && w.StarterGold<=Math.Max(StarterBonus,ScaleAward(StarterBonus,s.Stake)) &&
                 (!w.StarterArmed && w.StarterGold==0 || s.Battle.Day==2 && s.FirstPurchase!=null &&
                     (w.StarterGold==0 || !w.StarterArmed && w.StarterGold<=Math.Max(s.Pot,s.Forfeit))) &&
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
+                w.StatusMask>=0 && w.StatusMask<(1<<Fighter.Elements.Length) && w.StolenTenths is >=0 and <10 &&
+                w.Certificate>=0 && w.CertificateMask is >=0 and <1<<MaxRack &&
                 w.Counter is >=-8 and <=8 && w.Earned>=0 &&
-                w.LinkSlot is >=0 and <MaxCards && w.LinkLen is >=0 and <=MaxLink && w.Fired is >=0 and <1<<MaxCards &&
+                w.LinkSlot is >=0 and <MaxRack && w.LinkLen is >=0 and <=MaxLink && w.Fired is >=0 and <1<<MaxRack &&
                 w.LinkTick>=0 && w.LinkTick<=s.Battle.Ticks && w.Goads is >=0 and <=2 && w.Falls>=0 && w.Best>=0 && w.SealUses>=0) && true);
         }
         var battle=Battle.Restore(s.Battle);
@@ -198,8 +224,11 @@ public sealed partial class Run
         Require(s.Memo==null || (s.Memo.Length<=Traits.Length && s.Memo.All(v=>v is >=0 and <=10_000)));
         Require(s.SealCard>=-1 && s.SealCard<Traits.Length && s.Signed is >=-1 and <8 && s.GoalShift is >=-1 and <=1 &&
             s.Drinks is >=0 and <=2 && s.PactMatches>=0 && s.PactDeaths>=0 && s.OfferTaken is >=0 and <64);
-        var run=new Run(s.Battle.Seed,battle)
+        var run=new Run(s.RunSeed??s.Battle.Seed,battle)
         {
+            Side=s.Side??new SideState(),SharedCalendar=s.SharedCalendar,
+            Waived=s.Waived,LastLoan=s.LastLoan,DealCard=s.DealCard,SignedPicks=s.SignedPicks,KeepsakeGold=s.KeepsakeGold,
+            DeliveryItem=s.DeliveryItem,DeliveryResult=s.DeliveryResult,usedFreeItem=s.UsedFreeItem,FreeCard=s.FreeCard,
             openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
             Deadline=s.Deadline,Reroll=s.Reroll,Stake=s.Stake,
@@ -244,6 +273,7 @@ public sealed partial class Run
         s.Sale.CopyTo(run.Sale,0);
         s.Wagers?.CopyTo(run.wagers,0);
         run.RestorePayout(s.Payout);
+        run.RestoreSides(s.Side==null);
         return run;
     }
 }

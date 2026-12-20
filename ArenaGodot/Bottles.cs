@@ -16,11 +16,18 @@ public sealed partial class Run
     // Multiple copies of the same contract affect the arena only once. A forced beast
     // takes precedence over a natural incident or an incident drawn by a tamer.
     public enum EventPlan { None, Random, Beast }
-    public readonly record struct Gate(int Goal,EventPlan Incident)
+    public readonly record struct Gate(int Goal,EventPlan Incident,int Royal=0)
     {
-        public static Gate Merge(Gate a,Gate b)=>new(Math.Min(a.Goal,b.Goal),(EventPlan)Math.Max((int)a.Incident,(int)b.Incident));
+        public static Gate Merge(Gate a,Gate b)
+        {
+            int royal=Math.Max(a.Royal,b.Royal);
+            return new(royal==1?1:Math.Min(a.Goal,b.Goal),
+                royal!=0?EventPlan.None:(EventPlan)Math.Max((int)a.Incident,(int)b.Incident),royal);
+        }
         public string Block(int id)=>id switch
         {
+            Bomb or Truce when Royal==1=>"황제의 명령으로 한 명만 살아 나간다",
+            Riot when Royal!=0=>"특별전에는 돌발 이변이 없다",
             Bomb when Goal<=1=>"이미 한 명만 살아 나간다",
             Truce when Goal>=4=>"이미 네 명이 살아 나간다",
             Riot when Incident!=EventPlan.None=>"오늘은 이미 이변이 잡혀 있다",
@@ -32,9 +39,10 @@ public sealed partial class Run
         get
         {
             int goal=Math.Max(1,Match.OpeningGoal-(Sworn(Oath.Bloodbath)?1:0));
+            if(Match.Royal!=0)return new(Match.Royal==1?1:goal,EventPlan.None,Match.Royal);
             bool tamer=Match.Day>=2 && Has(Perk.Tamer) && new Random(unchecked(seed*13+Match.Day*0x45d9f3b)).Next(2)==0;
-            return new(goal,Sworn(Oath.BeastNight)?EventPlan.Beast:
-                Match.Incident!=null || tamer?EventPlan.Random:EventPlan.None);
+            return new(goal,Sworn(Oath.BeastNight) || tamer?EventPlan.Beast:
+                Match.Incident!=null?EventPlan.Random:EventPlan.None);
         }
     }
     void ApplyGoal(int goal)
@@ -57,6 +65,7 @@ public sealed partial class Run
     {
         if(Phase!=Phase.Betting || gatePrepared || BottleClosed)return;
         gatePrepared=true;
+        if(Match.Royal!=0)gate=new Gate(Match.Royal==1?1:gate.Goal,EventPlan.None,Match.Royal);
         ApplyGoal(gate.Goal);
         if(gate.Incident==EventPlan.Beast)
             Match.Apply(Match.Fighters[0].Kind,Battle.StirOrder+(int)Battle.HazardKind.Beast);
@@ -68,6 +77,7 @@ public sealed partial class Run
         {
             if(gate.Block(GoalShift<0?Bomb:Truce)!=null)GoalShift=0;
             ApplyGoal(gate.Goal+GoalShift);
+            if(gate.Royal!=0)Stirred=false;
             if(Stirred && Match.Incident==null)ApplyRiot();
             BottleClosed=true;
         }
@@ -75,7 +85,7 @@ public sealed partial class Run
     string SharedBlock(int id)
     {
         if(GoalShift!=0 || Stirred)return "오늘 공용주 선택은 끝났다";
-        var gate=gatePrepared ? new Gate(Match.Goal,Match.Incident==null?EventPlan.None:EventPlan.Random) : ContractGate;
+        var gate=gatePrepared ? new Gate(Match.Goal,Match.Incident==null?EventPlan.None:EventPlan.Random,Match.Royal) : ContractGate;
         return gate.Block(id) ?? (BottleClosed?"오늘 공용주 선택은 끝났다":Pick!=null?"지목 전에만 공용주를 고를 수 있다":null);
     }
     // -1 means no proposal won. Only the consenting owner supplies a pocket index.

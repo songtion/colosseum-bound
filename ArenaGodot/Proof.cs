@@ -19,7 +19,7 @@ public partial class Game
         proof=flag[8..];
         System.IO.Directory.CreateDirectory(proof);
         checkMode=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--checkpoint-probe="))?[19..] ?? "flow";
-        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "starter"?checkMode:"restart";
+        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk"?checkMode:"restart";
         sound.Muted=true;
         IsCheck=true;
         step=-1;
@@ -377,6 +377,45 @@ public partial class Game
         }
         Verify(clock<30,"loan step "+step);
     }
+    // Sign a real red note and compare the terms at the desk and after reload.
+    void CheckNoteDesk()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                ProofStation(Run.Restore(EmptyProofShop(1).Capture() with
+                    {Gold=300,Tickets=10,Cards=new[]{0,1,3},CardLevels=new[]{1,1,1},Brands=null}),Station.Ledger);
+                step=0;break;
+            case 0 when clock>.4f:
+                Tap(HallOk.GetCenter());Tap(RenewButton.GetCenter());
+                Verify(desk==Desk.Notes && run.Offers is {Length:3} && run.Offers[2].Red,"red note present");
+                proofTrait=run.Offers[2].Arg;
+                Tap(NoteBtn(2).GetCenter());
+                step++;clock=0;break;
+            case 1 when clock>.45f:
+                SnapshotView("01-red-note");
+                Tap(DeskOk.GetCenter());
+                Verify(renewing && run.Clause==proofTrait && !run.OffersOpen,"red note selected");
+                goldAfterBuy=run.NextLoan+run.Gold;
+                proofStock=run.NextDue;
+                mouse=SignButton.GetCenter();
+                step++;clock=0;break;
+            case 2 when clock>.45f:
+                SnapshotView("02-terms");
+                Tap(SignButton.GetCenter());
+                Verify(run.Round==1 && run.Due==proofStock && run.Gold==goldAfterBuy,"red note signed");
+                var copy=Run.Restore(run.Capture());
+                Verify(copy.Clause==-1 && copy.Due==proofStock && copy.Gold==goldAfterBuy &&
+                    copy.Oaths==run.Oaths && copy.Cards.SequenceEqual(run.Cards),"restored signed terms");
+                step++;clock=0;break;
+            case 3 when clock>.45f:
+                SnapshotView("03-signed");
+                GD.Print("NOTE DESK OK "+Run.Deals[proofTrait].Name);
+                Forget();GetTree().Quit();break;
+        }
+        Verify(clock<15,"note desk step "+step);
+    }
     // Goods, shredding, the desk notes, pawning, and a second day with its incident.
     void CheckExtras()
     {
@@ -697,6 +736,7 @@ public partial class Game
     {
         if(!IsCheck)return;
         clock+=.016667f;
+        if(checkMode=="royal"){CheckRoyal();return;}
         if(checkMode=="throw-input"){CheckThrowInput();return;}
         if(checkMode=="chain"){CheckMatchChain();return;}
         if(checkMode=="stream"){CheckAudience();return;}
@@ -704,6 +744,7 @@ public partial class Game
         if(checkMode=="rewards"){CheckRewardCamera();return;}
         if(checkMode.StartsWith("arts")){CheckArts();return;}
         if(checkMode=="extras"){CheckExtras();return;}
+        if(checkMode=="notedesk"){CheckNoteDesk();return;}
         if(checkMode=="expansion"){CheckExpansion();return;}
         if(checkMode=="seals"){CheckSeals();return;}
         if(checkMode is "settle" or "settledead"){CheckSettle();return;}

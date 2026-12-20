@@ -13,18 +13,26 @@ public partial class Game
     float loanTime, lineTime, paidTime, cutTime;
     const float TypeRate=34, LineRest=1.5f;
     bool RushNote=>run.Rushed;
-    int LoanAmount=>RushNote?run.RushPaid:run.Loan;
+    int LoanAmount=>RushNote?run.RushPaid:run.LastLoan;
 
     string[] LoanLines()
     {
-        bool first=run.Round==0;
+        string opening=run.Round switch
+        {
+            1=>"“검투사 감옥을 열어 뒀다. 오른쪽 통로 끝이야.”",
+            2=>"“자판기 옆 창구가 열렸어. 옆방 놈이 널 찾더군.”",
+            3=>"“시체 운반대가 들어왔다. 죽은 놈 물건도 돈이 돼.”",
+            4=>"“이제 황금종이 울리면 황제가 경기 규칙을 정한다.”",
+            5=>"“등 뒤에 절단기 보이지? 이번엔 손가락도 받지.”",
+            _=>"“빈손이군. 밑천은 내가 빌려주지.”"
+        };
         return RushNote?new[]{
             "“벌써 빈손인가. 손 올려. 담보는 받아야지.”",
             $"“{LoanAmount}G 얹어 주지. 장부에는 {run.RushCost}G로 적고, 이건 내가 보관한다.”",
             $"“{run.Deadline}일 차까지 {run.Due}G다. 손가락은 {run.Fingers}개 맡아 뒀다.”"}
         :new[]{
-            first?"“빈손이군. 밑천은 내가 빌려주지.”":"“또 왔나. 이번엔 더 크게 빌려주지.”",
-            $"“{run.Loan}G다. 걸든 쓰든 네 마음이고, 딴 돈도 네 거다.”",
+            opening,
+            $"“{LoanAmount}G다. 걸든 쓰든 네 마음이고, 딴 돈도 네 거다.”",
             $"“대신 {run.Deadline}일 차까지 {run.Due}G. 못 가져오면 네 목으로 받는다.”"};
     }
     bool LineDone=>lineTime*TypeRate>=LoanLines()[loanLine].Length;
@@ -36,7 +44,7 @@ public partial class Game
     {
         ClearPactPanels();
         loanRun=run;loanRound=run.Round;
-        cashFrom=shownCash=cashTarget=run.Gold-run.Loan;
+        cashFrom=shownCash=cashTarget=run.Gold-LoanAmount;
         if(proof!=null && checkMode!="loan"){FinishCellarLoan();return;}
         loanInCellar=loanNote=true;
         loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=cutTime=0;
@@ -53,7 +61,7 @@ public partial class Game
         feet=new(0,0,-1.75f);yaw=pitch=0;
         PlaceCamera();
         ResetCash();
-        Say($"제{run.Round+1}계약  ·  {run.Loan}G를 빌렸다  ·  철문으로 가면 다음 경기가 시작된다");
+        Say($"제{run.Round+1}계약  ·  밑천 {LoanAmount}G 수령  ·  {SiteNames[run.Round-1]} 개방");
     }
     void OfferLoan()
     {
@@ -145,7 +153,7 @@ public partial class Game
         curtain=.28f;
         stakePulse=.46f;
         sound.Play("gate");
-        Say(rush?$"급전 {run.RushPaid}G를 받았다. 빚이 {run.Due}G로 늘었다.":$"밑천 {run.Loan}G를 받았다. 살아남을 한 명을 지목해.");
+        Say(rush?$"급전 {run.RushPaid}G를 받았다. 빚이 {run.Due}G로 늘었다.":$"밑천 {LoanAmount}G를 받았다. 살아남을 한 명을 지목해.");
     }
     // The cut itself is the cellar's 3D scene; the page only adds the flash.
     void DrawFingerCut()
@@ -190,7 +198,7 @@ public partial class Game
         if(loanLine==2 || loanPaid && loanLine==1)
         {
             string terms=(rush?"받은 급전 ":"빌린 밑천 ")+LoanAmount+"G     ·     "+
-                (rush?"남은 경기 "+(run.Remaining+1):"기한 "+Run.Term)+"경기     ·     갚을 돈 "+run.Due+"G";
+                (rush?"남은 경기 "+(run.Remaining+1):"기한 "+(Run.Term+(run.Extended?1:0)))+"경기     ·     갚을 돈 "+run.Due+"G";
             Text(terms,330,806,19,Soft,-1,960);
         }
         bool last=loanLine==2 && LineDone;

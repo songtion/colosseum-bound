@@ -16,13 +16,19 @@ public sealed partial class Run
     public bool CanRenew => Phase==Phase.Shop && Due==0 && Round<Debts.Length-1;
     public const int Term=3;
     public int RepayTickets => RoundTickets;
+    int EarlyFactor=>Has(Perk.EarlyDouble)?2:1;
+    public int BonusTickets=>EarlyTickets*RewardDays*EarlyFactor;
+    public int BonusCopies=>RewardDays<2?0:Math.Min(EarlyFactor,MaxCardLevel-LevelOf(BonusTrait));
+    int lastLoan;
+    // Older contracts stored just the standard loan.
+    public int LastLoan { get=>lastLoan>0?lastLoan:Loan; private set=>lastLoan=value; }
     // Keep the face value on a first contract signed before the new opening target.
     int openingPrincipal=Debts[0];
     public int Principal => Round==0 ? openingPrincipal : Debts[Round];
-    public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due;
+    public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due-Waived;
 
     // A full rack must give up a card for a new bonus card. An owned one levels up.
-    public bool BonusNeedsExchange => Cards.Count>=MaxCards && !Cards.Contains(BonusTrait);
+    public bool BonusNeedsExchange => Cards.Count>=CardCap && !Cards.Contains(BonusTrait);
 
     // Credit is written down as gold debt at 150%. A ticket counts as TicketGold.
     public static int CreditCost(int price,bool gold=false) => ((gold?price:price*TicketGold)*3+1)/2;
@@ -57,8 +63,8 @@ public sealed partial class Run
     public bool Renew(int replace=-1)
     {
         if(!CanRenew) return false;
-        bool bonusCard=Remaining>=2;
-        if(bonusCard && BonusNeedsExchange)
+        int copies=BonusCopies;
+        if(copies>0 && BonusNeedsExchange)
         {
             if(replace!=-2 && (replace<0 || replace>=Cards.Count)) return false;
         }
@@ -66,28 +72,31 @@ public sealed partial class Run
 
         // Commit only after the player resolves a full rack. Skipped days do
         // not simulate combat, or replenish fighters.
-        // Tickets come only with the repayment: one, and one more for every day skipped.
+        // Lock the shown amounts and rare card before changing the rack or round.
+        LastLoan=NextLoan;
+        DealCard=Clause==BloodCard?BloodTarget().Id:-1;
         GainTickets(RepayTickets,"상환");
-        GainTickets(EarlyTickets*Math.Max(0,Remaining),"조기 상환");
-        if(bonusCard && replace!=-2) Grant(BonusTrait,replace);
-        bool unbeaten=Sworn(Oath.Unbeaten) && PactDeaths==0 && PactMatches>=Term;
+        GainTickets(BonusTickets,"조기 상환");
+        if(replace!=-2)
+            for(int n=0;n<copies;n++)Grant(BonusTrait,replace);
         Round++;
         CreditDebt=0;
         Oaths=0;
         PactMatches=PactDeaths=0;
-        OfferTaken=0;
+        OfferTaken=Redials=0;
         deskCache=null;
         // A paid pact closes its deals. Open wagers with the lender are void.
-        DealDebt=0;
+        DealDebt=Waived=0;
         Doubled=Marked=Hoard=Bloody=Extended=false;
         Rush=0;
-        Due=unbeaten ? Principal-Principal*15/100 : Principal;
-        Gold=(int)Math.Min(int.MaxValue,(long)Gold+Loan);
+        Due=Principal;
+        Gold=(int)Math.Min(int.MaxValue,(long)Gold+LastLoan);
         Deadline=Match.Day+Term;
         // The clause chosen with the notes is written into the new pact.
         if(Clause>=0) AcceptDeal(Clause);
-        Clause=-1;
+        Clause=DealCard=-1;
         DrawAgreement();
+        OfferSides();
         // The player stays in the cellar and walks to the gate for the next match.
         return true;
     }

@@ -21,7 +21,7 @@ public partial class Game
     Coop.Wager[] lockedBets=Array.Empty<Coop.Wager>();
     int localPeer;
     ViewerRoom room;
-    bool viewerPanel,liveViewers,audienceLocked;
+    bool viewerPanel,liveViewers,audienceLocked,viewerWaiting;
     float viewerPoll;
     string lastAudience;
     string RecordKey(string name)=>(liveViewers?"live/":"demo/")+name;
@@ -29,7 +29,7 @@ public partial class Game
     bool GuestAudience=>CoopLive && !Coop.I.Host;
     void CloseViewerRoom()
     {
-        viewerPanel=false;
+        viewerPanel=viewerWaiting=false;
         room?.Dispose();
         room=null;
     }
@@ -42,13 +42,19 @@ public partial class Game
     }
     void OpenViewerDay()
     {
-        if(GatePending){room.WaitForGate(match.Day);return;}
+        viewerWaiting=RoyalIntro || GatePending;
+        if(viewerWaiting)
+        {
+            room.WaitForGate(match.Day,RoyalIntro?"황제가 다음 경기의 규칙을 발표해. 잠시 후 지목이 열려.":
+                RoyalNotice+"계약과 공용주를 정하고 있어. 곧 지목할 수 있어.");
+            return;
+        }
         room.Open(match.Day,match.Goal,match.Fighters.OrderBy(f=>f.Kind)
             .Select(f=>new ViewerRoom.Seat(f.Kind,f.Name,f.Job,Run.FormatOdds(run.OddsQuarters(f)))).ToArray(),AudienceConditions());
     }
     void StartViewerRoom(bool loopback=false)
     {
-        if(GuestAudience || room!=null || phase!=Phase.Betting || GatePending || audienceLocked)return;
+        if(GuestAudience || room!=null || phase!=Phase.Betting || RoyalIntro || GatePending || audienceLocked)return;
         try
         {
             room=new ViewerRoom(loopback);
@@ -165,9 +171,10 @@ public partial class Game
     {
         foreach(var b in viewerBets)b.Age+=dt;
         if(phase==Phase.Result){ScoreAudience();return;}
-        if(phase!=Phase.Betting || GatePending || GuestAudience || audienceLocked)return;
+        if(phase!=Phase.Betting || RoyalIntro || GatePending || GuestAudience || audienceLocked)return;
+        if(viewerWaiting && room!=null)OpenViewerDay();
         if((viewerPoll-=dt)<=0){viewerPoll=.25f;PollRoom();}
-        if(liveViewers || viewerBets.Count>=viewerGoal || (!streamerMode && !CoopLive))return;
+        if(liveViewers || viewerBets.Count>=viewerGoal || !streamerMode)return;
         if((viewerClock-=dt)>0)return;
         viewerClock=.08f+.22f*viewerRng.NextSingle();
         var open=match.Fighters.Where(f=>f.Alive && Arrived(f)).ToList();

@@ -20,7 +20,7 @@ static class Sim
             }
             return;
         }
-        // DEBTS=a,b,c,d tries other targets without a rebuild. TITLE_PAY has no effect here.
+        // DEBTS=a,b,c,d,e,f tries other targets without a rebuild. TITLE_PAY has no effect here.
         if(Environment.GetEnvironmentVariable("DEBTS") is {Length:>0} d)
         { var v=d.Split(',').Select(int.Parse).ToArray(); for(int i=0;i<v.Length && i<Run.Debts.Length;i++) Run.Debts[i]=v[i]; }
         if(float.TryParse(Environment.GetEnvironmentVariable("LONG_BOOST"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float boost)) Battle.LongBoost=boost;
@@ -28,7 +28,7 @@ static class Sim
         int[] cuts={8,12,16,24,40,9999}; var seen=new long[6]; var lived=new long[6]; var paid=new double[6];
         var byGoal=Enumerable.Range(0,4).Select(_=>new List<double>()).ToArray();
         var byRank=Enumerable.Range(0,8).Select(_=>new List<double>()).ToArray();
-        var cleared=new int[5];
+        var cleared=new int[Run.Debts.Length+1];
         var fired=new int[Run.Traits.Length];
         var owned=new int[Run.Traits.Length];
         var keys=new Dictionary<string,long>();
@@ -67,8 +67,10 @@ static class Sim
                     foreach(var f in order){ if(run.BetBlock(f)==null){pick=f;break;} }
                     run.Bet(pick);
                     run.SetStake(seed%3==0?run.StakeLimit:Math.Max(Run.MinStake,run.StakeLimit/2));
+                    // Leave room for the insurance premium just as a player must.
+                    if(!run.CanStartStake && run.Insured)run.SetStake((int)((long)run.Gold*4/5));
                     run.Start();
-                    if(run.Phase!=Phase.Fight) throw new Exception("did not start");
+                    if(run.Phase!=Phase.Fight) throw new Exception($"did not start, seed {seed}, day {run.Match.Day}, gold {run.Gold}, stake {run.Stake}, insurance {run.InsuranceFee}");
                     matches++; goalSum+=run.Match.Goal;
                 }
                 else if(run.Phase==Phase.Fight)
@@ -133,10 +135,11 @@ static class Sim
                     run.Advance();
                 }
             }
-            if(run.Phase==Phase.Won) cleared[4]++;
+            if(run.Phase==Phase.Won) cleared[^1]++;
             endGold+=run.Gold;
         }
-        Console.WriteLine($"runs {runs}  reached pact2 {cleared[1]} pact3 {cleared[2]} pact4 {cleared[3]} won {cleared[4]}");
+        var reached=Enumerable.Range(1,Run.Debts.Length-1).Select(i=>$"pact{i+1} {cleared[i]}");
+        Console.WriteLine($"runs {runs}  reached {string.Join(" ",reached)} won {cleared[^1]}");
         Console.WriteLine($"matches {matches} survived {survived} avg goal {goalSum/(double)matches:0.00} avg card income when alive {potSum/(double)Math.Max(1,survived):0} avg match income when alive {incomeSum/(double)Math.Max(1,survived):0} avg gold at end {endGold/(double)runs:0} max single payment {maxPay} dooms {dooms} round trips {roundTrips}");
         for(int k=0;k<8;k++){var l=byRank[k].OrderBy(x=>x).ToList(); if(l.Count>0) Console.WriteLine($"rank {k+1}: median x{l[l.Count/2]:0.0}, low quarter x{l[l.Count/4]:0.0}, high quarter x{l[l.Count*3/4]:0.0}");}
         for(int k=0;k<4;k++){var l=byGoal[k].OrderBy(x=>x).ToList(); if(l.Count>0) Console.WriteLine($"rank 8 with {k+1} survivors: median x{l[l.Count/2]:0.0} ({l.Count} days)");}

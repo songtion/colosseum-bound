@@ -67,7 +67,7 @@ public partial class Game
     // A stamp in the corner of each card in the hand for the fighter under the mouse.
     void FitStamps(Fighter f)
     {
-        for(int i=0;i<run.Cards.Count && i<Run.MaxCards;i++)
+        for(int i=0;i<run.Cards.Count && i<run.CardCap;i++)
         {
             var r=CardBtn(i);
             int fit=Fit(run.Cards[i],f);

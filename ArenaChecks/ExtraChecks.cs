@@ -516,7 +516,7 @@ static class Extra
 
     public static void TestNotes()
     {
-        Check(Run.Deals.Length == 15 && Run.Deals.All(d => d.Name.Length > 0 && d.Line.Length > 0) &&
+        Check(Run.Deals.Length == 22 && Run.Deals.All(d => d.Name.Length > 0 && d.Line.Length > 0) &&
             Run.CashGain.Zip(Run.CashDebt).All(p => p.Second > p.First) &&
             new[] { Run.CashGain, Run.CashDebt, Run.BloodDebt, Run.HitGain, Run.HitDebt, Run.UsuryDebt, Run.PactDebt, Run.ExtendDebt }.All(t => t.Length == Run.Debts.Length),
             "deal tables");
@@ -538,7 +538,9 @@ static class Extra
             foreach (var n in notes) ++kinds[n.Kind];
             deals.Add(notes[2].Arg);
         }
-        Check(new[]{1,2,3,4,6,7,8,9}.All(i=>kinds[i]>0) && deals.Count == Run.Deals.Length-2 && !deals.Contains(Run.Usury) && !deals.Contains(Run.TicketLoan), "a note or deal never appears");
+        Check(new[]{1,3,4,6,7,8,9}.All(i=>kinds[i]>0) && kinds[2]==0 && !deals.Contains(Run.Usury) &&
+            !deals.Contains(Run.TicketLoan) && !deals.Contains(Run.TrioDeal) && !deals.Contains(Run.DeliveryDeal),
+            "eligible notes for an empty or single-card rack");
 
         // One permanent note per renewal. A second note is not granted for paying early.
         Run White(int kind)
@@ -567,8 +569,8 @@ static class Extra
         Check(d.CanRedial && d.Redial() && d.Gold == 50 && d.Tickets == tickets - Run.RedialFee && !d.CanRedial && !d.Redial() &&
             d.OffersOpen && d.Offers.Length == 3, "redraw");
         Check(!Run.Restore(Paid(2, 50).Capture() with { Tickets=0 }).Redial(), "redraw without tickets");
-        var pocket = White(2);
-        Check(pocket.PocketBonus == 1 && pocket.PocketCap == Run.PocketSize + 1, "pocket note");
+        var pocket = White(6);
+        Check(pocket.PocketBonus == 1 && pocket.PocketCap == Run.PocketSize + 1 && pocket.ItemCap==Run.BaseItemSlots+1, "merged pocket note");
         Reject(pocket.Capture() with { PocketBonus = Run.MaxPocketBonus + 1 }, "pocket bonus above its limit");
 
         // Red notes are clauses of the next pact. Nothing changes until it is signed.
@@ -595,14 +597,14 @@ static class Extra
         Check(cash.DealDebt == Run.CashDebt[1] && cash.Due == next + Run.CashDebt[1], "deal debt lost on restore");
         Reject(cash.Capture() with { Due = int.MaxValue }, "out of bounds debt");
 
-        var blood = Deal(Run.BloodCard, 10, new[] { 10 });
+        var blood = Deal(Run.BloodCard, 10, new[] { 13 });
         var target = blood.BloodTarget();
         Check(target.Slot < 0 && Run.Rare(target.Id) && blood.Offers[2].Gain.Contains(Run.Traits[target.Id].Name), "blood card names its card");
         Check(blood.TakeOffer(2) && blood.Cards.Count == 1 && Sign(blood) && blood.LevelOf(target.Id) == 1 && blood.Cards.Count == 2 &&
             blood.Due == next + Run.BloodDebt[1], "blood card");
-        var packed = Deal(Run.BloodCard, 10, new[] { 0, 1, 2, 3, 4 });
+        var packed = Deal(Run.BloodCard, 10, new[] { 0, 1, 2, 3, 10 });
         var low = packed.BloodTarget();
-        Check(low.Slot == 0 && packed.TakeOffer(2) && Sign(packed) && packed.LevelOf(0) == 2 && packed.Cards.Count == 5, "blood card on a full rack");
+        Check(low.Slot == 4 && packed.TakeOffer(2) && Sign(packed) && packed.LevelOf(10) == 2 && packed.Cards.Count == 5, "blood card on a full rack");
 
         // Double or nothing on the first match of the pact.
         foreach (bool live in new[] { true, false })
@@ -645,7 +647,7 @@ static class Extra
             r.Start();
             r.Step(120);
             if (favorite.Alive) { Check(prize == 0 && owed == Run.HitDebt[1] && r.Due == next + owed, "hit list lost"); ++stood; }
-            else { Check(prize == Run.HitGain[1] && owed == 0 && r.Due == next, "hit list won"); ++fell; }
+            else { Check(prize == 0 && owed == -Run.HitGain[1] && r.Waived==Run.HitGain[1] && r.Due == next+owed, "hit list won"); ++fell; }
             Check(!r.Marked, "hit list settled twice");
         }
         Check(fell > 0 && stood > 0, "hit list coverage");
@@ -653,7 +655,7 @@ static class Extra
         // Usury is retired with savings interest: it is never offered.
         for (int seed = 0; seed < 200; seed++) Check(new Run(seed).Offers.All(o => !o.Red || o.Arg != Run.Usury), "usury offered");
 
-        // The blood pact doubles kill payments for the whole pact.
+        // The blood pact triples kill payments for the whole pact.
         var pact = Deal(Run.BloodPact, 10, new[] { 3 });
         Check(pact.TakeOffer(2) && !pact.Bloody && Sign(pact) && pact.Bloody && pact.Due == next + Run.PactDebt[1], "blood pact");
         pact = Resume(pact);
@@ -662,7 +664,7 @@ static class Extra
         int killGold = 0;
         pact.OnPayment = p => killGold = p.Frenzy ? p.Gold / 2 : p.Gold;
         Emit(pact, 0, 1, "처치");
-        Check(pact.Bloody && killGold == 10 * 2, "blood pact payment");
+        Check(pact.Bloody && killGold == 10 * 3, "blood pact payment");
         // A fourth match, at a price.
         var more = Deal(Run.Extension, 10);
         Check(more.TakeOffer(2) && !more.Extended && Sign(more) && more.Extended && more.Remaining == Run.Term &&

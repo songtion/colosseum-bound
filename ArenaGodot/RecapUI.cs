@@ -71,7 +71,7 @@ public partial class Game
             }
             else Button(b,RecapTabs[i],Bronze,19);
         }
-        Text($"{match.Day}일 차   ·   {match.Fighters.Count(f=>f.Alive)}명 생존",637,110,19,White,-1,186);
+        Text(match.Royal!=0?Run.RoyalTitle(match.Royal)+$" · {match.Alive}명":$"{match.Day}일 차   ·   {match.Fighters.Count(f=>f.Alive)}명 생존",637,110,19,White,-1,186);
         pen.DrawLine(new(841,95),new(841,125),Bronze,1);
         Text($"내 베팅   {pick.Kind+1}번 {pick.Name}",863,110,18,White,-1,170);
         Text(alive?"적중":"실패",1070,110,21,alive?Cyan:Red);
@@ -102,6 +102,14 @@ public partial class Game
         Text("총수령",1158,110,17,Soft);
         Text(amount+"G",1324,110,28,amount>0?Yellow:Soft,1,125);
     }
+    string NoteReceipt(bool alive)
+    {
+        if(!alive && run.KeepsakeGold>0)return $"유품 상자   다음 경기 +{run.KeepsakeGold}G";
+        if(run.Sworn(Run.Oath.Delivery))return run.DeliveryItem<0?"한 발의 값   미투척 · 기본 배당":"한 발의 값   "+run.DeliveryStatus;
+        if(alive && run.NoteProgress!="")return run.NoteProgress;
+        var debt=journal.LastOrDefault(e=>e.Kind==Moment.Debt);
+        return debt!=null?$"{debt.Title}   빚 {debt.Amount:+#;-#;0}G":"";
+    }
     // A loss stakes the whole pot on one moment. Otherwise highlight the
     // biggest payment before odds. A cardless debut can still show a real hit.
     void DrawHighlight(Fighter pick,bool alive)
@@ -119,7 +127,9 @@ public partial class Game
             Text((pick.Kind+1).ToString(),326,198,27,White);
         }
         string when=Seconds(best?.Tick??match.CurrentTick);
-        Text($"{pick.Name}  ·  {(alive?"생존":"탈락")}      /      {when}",392,176,19,tint,-1,580);
+        string note=NoteReceipt(alive);
+        Text($"{pick.Name}  ·  {(alive?"생존":"탈락")}      /      {when}",392,176,19,tint,-1,note==""?580:320);
+        if(note!="")Text(note,1007,176,17,Brass,1,289);
         string title=best?.Title??$"{pick.Name}  ·  최종 {match.Goal}인 "+(alive?"생존":"탈락");
         Text(title,392,214,27,White,-1,635);
         string impact=best?.Kind switch
@@ -158,13 +168,14 @@ public partial class Game
             items.Add($"{label} {amount}G");remaining-=amount;
         }
         Add("첫 연계",run.StarterPot);
-        foreach(string key in new[]{"퍼스트킬","맹수 사냥","칭호"})
+        foreach(string key in new[]{"퍼스트킬","맹수 사냥","칭호","절벽 통행세","유품 상자","장물아비"})
             Add(key,journal.Where(e=>e.Kind==Moment.Pot && (e.Source==key ||
                 e.Source==null && e.Title.StartsWith(key,StringComparison.Ordinal))).Sum(e=>e.Amount));
         if(run.TableBonus>0)
         {
             var row=journal.LastOrDefault(e=>e.Kind==Moment.Pot && e.Title.StartsWith("판 곱",StringComparison.Ordinal));
-            Add(row?.Source is not (null or "판 곱") ? row.Source : "팟 보너스",run.TableBonus);
+            Add(run.PotMultiplierNames!="" ? run.PotMultiplierNames :
+                row?.Source is not (null or "판 곱") ? row.Source : "팟 보너스",run.TableBonus);
         }
         Add("이월 팟",remaining);
         return string.Join(" + ",items);
@@ -200,7 +211,9 @@ public partial class Game
         string fee=run.Insured?$"보험료 {run.InsuranceFee}G 선납    ·    ":"";
         string side=CashDetail();
         if(side=="")side=alive?$"생존 배당 {Run.FormatOdds(run.OddsQuarters(pick))} 적용":"생존 배당 미지급";
-        Text($"최종 팟 {run.SettledPot}G    ·    "+fee+side,288,415,17,Soft,-1,1024);
+        bool extra=run.Side.Result.Length>0;
+        Text($"최종 팟 {run.SettledPot}G    ·    "+fee+side,288,415,17,Soft,-1,extra?530:1024);
+        if(extra)Text(run.Side.Result,1311,415,17,Cyan,1,478);
     }
 
     void DrawSponsors()
@@ -231,7 +244,7 @@ public partial class Game
             if(hover)pen.DrawRect(new(450,y-19,870,38),new Color(Brass,.11f));
             Text(Seconds(row.Tick),463,y,15,Soft,-1,78);
             ItemIcon(row.Item,new(561,y),31);
-            Text(Run.Items[row.Item],586,y,17,White,-1,153);
+            Text(row.Source??Run.Items[row.Item],586,y,17,White,-1,153);
             string who=miss?"빗나감":row.Title;
             Text(who,750,y,17,miss?Red:Cyan,-1,245);
             string effect=row.Note;

@@ -40,9 +40,9 @@ public sealed partial class Battle
     // Orders that are recorded like pickups but are no goods: the arena turns
     // on a big pot, the patron goads, the crowd throws gifts, and bottles drunk
     // before the gate opens change the day.
-    public const int MarkBig = 30, MarkShort = 31, GoadOrder = 32, GiftOrder = 33, FewerOrder = 34, MoreOrder = 35,
+    public const int MarkBig = 50, MarkShort = 51, GoadOrder = 52, GiftOrder = 53, FewerOrder = 54, MoreOrder = 35,
         PlankOrder = 36, TwoFewerOrder = 37, ResetGoalOrder = 38, StirOrder = 40; // StirOrder + hazard kind
-    public const int OrderKinds = 48;
+    public const int OrderKinds = 55;
 
     // By fighter kind, for today's match.
     public readonly int[] Dealt = new int[8], Taken = new int[8], Picked = new int[8], BestStreak = new int[8];
@@ -188,7 +188,7 @@ public sealed partial class Battle
     Vector2 Scatter(Vector2 around, float spread)
     {
         var p = around + new Vector2(_rng.NextSingle() * 2 - 1, _rng.NextSingle() * 2 - 1) * spread;
-        var q = p / ArenaBounds;
+        var q = p / (ArenaBounds * FloorScale);
         return q.LengthSquared() > .72f ? p * (.85f / q.Length()) : p;
     }
 
@@ -228,7 +228,7 @@ public sealed partial class Battle
                 }
                 break;
             case 22:
-                if (Monster is { Alive: true }) break;
+                if (Royal==3 || Monster is { Alive: true }) break;
                 ReleaseBeast(new Hazard(HazardKind.Beast, _ticks, f.Pos * 1.6f, f.Pos, 0, 0, (BeastKind)_rng.Next(3)));
                 break;
             case 23: Maul(f, 15, .3f); break;
@@ -257,7 +257,7 @@ public sealed partial class Battle
             case ResetGoalOrder: if (_ticks == 0) _goalShift = 0; return true;
             case PlankOrder: f.Unsteady = true; return true;
             default:
-                if (item < StirOrder || item >= OrderKinds) return item is > 26 and < OrderKinds;
+                if (item < StirOrder || item > StirOrder+7) return item is >= ItemKinds and < OrderKinds;
                 if (_ticks == 0) Stir((HazardKind)(item - StirOrder));
                 return true;
         }

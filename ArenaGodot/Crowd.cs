@@ -39,17 +39,31 @@ public sealed partial class Run
         OnFrenzy?.Invoke();
     }
 
-    public const int BeastBounty=30;
+    void ExtendFrenzy()
+    {
+        // Only a kill during an existing frenzy extends its duration.
+        if(!Frenzy || !Has(Perk.Fans))return;
+        FrenzyUntil+=120;
+        hypeTick=FrenzyUntil;
+    }
     public Action<Beast,Fighter,int,string> OnBeast;
-    // The animal's blows cheer the crowd; the backed fighter who fells it earns a bounty.
+    // A beast kill is not another dead gladiator. It pays only the explicitly
+    // eligible cards, and cannot claim first blood or alter a fighter's kill count.
     void BeastEvent(Beast m,Fighter f,int amount,string key)
     {
         OnBeast?.Invoke(m,f,amount,key);
         if(key=="쓰러짐")
         {
             Cheer("처치");
-            if(f!=null && f.Alive && Bets.Contains(f) && BeastRate>0)
-                Pay(f,"맹수 사냥",BeastBounty*BeastRate,0,terms:$"{m.Name} 사냥 {BeastBounty*BeastRate}G");
+            if(f==null || !f.Alive || !Bets.Contains(f))return;
+            if(Sworn(Oath.BeastNight))wagers[f.Kind].BeastHunted=true;
+            if(Cards.Contains(Mayhem))
+                Pay(f,"맹수 사냥",ScaledGold(30),0,premult:true,terms:$"{m.Name} 사냥 · 판돈 {Stake}G ×150%");
+            if(!Has(Perk.Tamer))return;
+            // One action, doubled wages. No duplicate links or counter growth.
+            Fire(f,"맹수 사냥",null,id=>id is 3 or HeadPrice || id==Keg && Memo[Keg]<5 ||
+                id==13 && Edge(f) || id==Bottom && Match.PowerRank(f)>=6,label:"조련사 친분");
+            if(Cards.Contains(Keg) && Memo[Keg]<5)Memo[Keg]++;
         }
         else if(key=="맞음")Cheer("정타");
     }

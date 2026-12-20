@@ -17,7 +17,11 @@ public partial class Game
     {
         if((gold?run.Gold:run.Tickets)>=price)
         {
-            if(purchase(false)){sound.Play("buy");messageTime=0;}
+            if(purchase(false))
+            {
+                sound.Play("buy");messageTime=0;
+                if(price==0)Say((gold?"단골 대접":"관짝 장사")+"  ·  "+name+" 무료 획득");
+            }
             else {Say("구매할 수 없는 상품이다.");sound.Play("remove");}
             return;
         }

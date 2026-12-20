@@ -18,6 +18,7 @@ static class CoopChecks
 
     public static void RunAll()
     {
+        CellarVotes();
         BottleVotes();
         BottlePayouts();
         var host = Run.ForCoop(1, 347);
@@ -94,6 +95,126 @@ static class CoopChecks
                 && replay.Survival == r.Survival && replay.BankedPot == 0, "expired deal changed settlement");
             Check(Run.Restore(saved with { SettledOdds = 0 }).Gold == r.Gold, "old save lost money");
         }
+    }
+
+    static void CellarVotes()
+    {
+        var sample=new SideOffer(-1,3,4,-1);
+        Check(SideOffer.Read(sample.Pack(),out var wire) && wire==sample &&
+            !SideOffer.Read((sample with {Freed=0}).Pack(),out _) &&
+            !SideOffer.Read(new[]{-1,4,4,-1},out _) &&
+            !SideOffer.Read(new[]{5,2,-1,-1,-1,-1},out _),"only prisoner orders can be proposed");
+        SideBallot Open(int n=2)
+        {
+            int[] seats=Enumerable.Range(1,n).ToArray();
+            var b=new SideBallot(1,2,1,sample,seats,0);
+            foreach(int id in seats)b.Confirm(id,true);
+            Check(b.TryOpen(10),"all players allow the deal");
+            return b;
+        }
+        var p=new SideBallot(1,1,1,sample,new[]{1,2,3},0);
+        p.Confirm(1,true);p.Confirm(2,true);p.Confirm(3,false);
+        Check(!p.TryOpen(1) && p.Result(1)==BottleBallot.Decision.Declined,"one personal conflict bars a majority");
+        p=Open();
+        p.Vote(2,true,5010);
+        Check(p.Result(5010)==BottleBallot.Decision.Declined,"late side vote");
+        p=Open(4);
+        p.Vote(2,false,11);p.Vote(2,true,12);p.Vote(3,false,13);p.Vote(4,true,14);
+        Check(p.Result(14)==BottleBallot.Decision.Declined,"tie and duplicate vote");
+        p=Open();
+        p.Vote(2,true,5009);
+        Check(p.Result(5010)==BottleBallot.Decision.Accepted,"owner plus a timely guest");
+        p.Leave(1);
+        Check(p.Result(5011)==BottleBallot.Decision.Declined,"owner left before decision");
+        var last=Run.Gate.Merge(new(1,Run.EventPlan.None,1),new(3,Run.EventPlan.Random));
+        Check(last.Goal==1 && last.Incident==Run.EventPlan.None && last.Block(Run.Bomb)!=null &&
+            last.Block(Run.Truce)!=null && last.Block(Run.Riot)!=null,"a last survivor ruling cannot be amended");
+
+        static void Renew(Run r)
+        {
+            Check(r.CoopReceive(r.Due) && r.Repay() && r.Renew(r.RewardDays>=2 && r.BonusNeedsExchange?-2:-1),"renew");
+            Check(r.PendingRoyal==0 && Enumerable.Range(0,5).All(i=>r.Unlocked(i)==(i<r.Round)),
+                "local renewals unlock only local rooms");
+        }
+        var host=Run.ForCoop(1,347);
+        var guest=Run.ForCoop(2,347);
+        foreach(var player in new[]{host,guest})
+        {
+            player.ResolveBottle();
+            player.Bet(player.Match.Fighters[0]);player.Start();player.Step(120);player.OpenShop();
+            Check(!player.SideAvailable && !Enumerable.Range(0,5).Any(player.Unlocked),"first cellar is locked");
+        }
+        Renew(host);
+        var live=host.Match.Fighters.Where(f=>f.Alive).ToArray();
+        var bribe=new SideOffer(-1,live[0].Kind,live[1].Kind,-1);
+        var freed=new SideOffer(live[0].Kind,-1,-1,-1);
+        var proposer=Run.Restore(host.Capture() with {Side=host.Side with {
+            Left=new Run.Proposal(0,Run.SideKind.Bribe,bribe.Bribe,Fee:10,Name:live[0].Name)}});
+        Check(!proposer.CanShareDay(5,-1,-1,-1,-1) &&
+            bribe.Allowed(proposer) && bribe.Allowed(guest) &&
+            proposer.AcceptSide(proposer.Side.Left,bribe.Target) && proposer.Gold==host.Gold-10,"only the proposer pays");
+        int gold=guest.Gold;
+        guest.ShareDay(0,-1,bribe.Bribe,bribe.Target,-1);
+        Check(!guest.SideAvailable && guest.Gold==gold && !freed.Allowed(guest) &&
+            !bribe.Allowed(guest) && !proposer.SideAvailable,"a locked seat receives the order without buying it");
+        foreach(var player in new[]{proposer,guest})
+        {
+            player.Advance();
+            Check(player.Match.Royal==0 && player.Match.Bribed==bribe.Bribe &&
+                player.Match.BribeTarget==bribe.Target && player.ResolveBottle(),"bribery shared before betting");
+            player.Bet(player.Match.Fighters[0]);player.Start();player.Step(120);player.OpenShop();
+        }
+        SameArena(proposer.Match,guest.Match);
+        var calendar=new RoomCalendar(347);
+        for(int day=2;day<=6;day++)
+        {
+            if(day<=5)Renew(proposer);
+            Renew(guest);
+            Check(proposer.Match.Day==day && guest.Match.Day==day && guest.Round==day-1,"staggered renewals");
+            if(day==2)
+            {
+                var receipt=proposer.ProposalAt(1);
+                Check(receipt!=null && proposer.AcceptSide(receipt,5),"private side bet");
+                Check(!proposer.CanShareDay(0,receipt.Person,-1,-1,-1),"respect existing private bet");
+            }
+            if(day==5)guest=Run.Restore(guest.Capture() with {Oaths=(int)Run.Oath.BeastNight});
+            int common=Math.Min(proposer.Round,guest.Round);
+            int options=proposer.RoyalOptions & guest.RoyalOptions;
+            bool edict=calendar.Update(day,common,options);
+            Check(edict==(common>=4) && !calendar.Update(day,common,options),"only common renewals trigger a decree");
+            if(edict)
+            {
+                Check(day!=5 || calendar.Rule==3,"one guest's beast contract binds the arena");
+                foreach(var player in new[]{proposer,guest})
+                {
+                    Check(player.SyncRoyal(calendar.Round,calendar.Rule) && !player.SyncRoyal(calendar.Round,calendar.Rule) &&
+                        player.SideAvailable && player.Rings==day-4,"one shared decree leaves private deal intact");
+                    int who=player.Match.Fighters.First(f=>f.Alive).Kind;
+                    Check(player.CanShareDay(0,who,-1,-1,-1),"a decree permits prisoner business");
+                    player.ShareDay(0,who,-1,-1,-1);
+                }
+            }
+            proposer.Advance();guest.Advance();
+            var rules=Run.Gate.Merge(proposer.ContractGate,guest.ContractGate);
+            foreach(var player in new[]{proposer,guest})
+            {
+                Check(player.Match.Bribed<0 && player.Match.Royal==calendar.Rule,"orders last one actual match");
+                Check(!edict || !player.ResolveBottle(Run.Riot),"an edict replaces ordinary incidents");
+                player.PrepareGate(rules);player.ResolveBottle();
+                player.Bet(player.Match.Fighters[0]);player.Start();
+                if(day==3)
+                {
+                    Check(proposer.Unlocked(2) && !guest.Unlocked(2),"only one cart is unlocked");
+                    player.Match.Schedule(8,player.Match.Fighters[1].Kind,Battle.RelicStart+6,player==proposer);
+                    player.Step(.25f);
+                    Check(player.Match.Fighters[1].Relic==Battle.RelicStart+6,"shared relic at a locked seat");
+                }
+                player.Step(120);player.OpenShop();
+            }
+            SameArena(proposer.Match,guest.Match);
+        }
+        Check(!calendar.Update(18,5,RoomCalendar.All),"calendar cannot trigger on elapsed time");
+        Console.WriteLine("Cellar OK | staggered renewals, locked seats, common decrees, bribe, relic and mandatory beasts");
     }
 
     static void BottleVotes()

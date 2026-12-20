@@ -22,21 +22,32 @@ public sealed partial class Run
     public long WinBalance => Pick==null ? 0 : WinAt(Stake);
     public long LossBalance => (long)Gold-Stake-InsuranceFee+InsuranceRefund;
     long WinAt(int amount) => Gold-(long)amount-(Insured?PremiumFor(amount):0)+
-        (long)amount*OddsQuarters(Pick)/4+BottleReward;
+        ((long)amount+KeepsakeGold)*OddsQuarters(Pick)/4+BottleReward;
 
-    public bool VariableDebt => Sworn(Oath.FirstBlood) || Marked;
-    public long OpeningDebt
+    public bool VariableDebt => Sworn(Oath.FirstBlood) && PactMatches==0 || Marked;
+    static int RebondInterest(long due)=>(int)((due*15+99)/100);
+    // The betting screen quotes the two actual settlement branches. A
+    // third win earns the discount now, even during the final contract.
+    long QuotedDebt(bool win)
     {
-        get
+        long due=Due;
+        if(Cards.Contains(Ledger)) due+=(due*3+99)/100;
+        if(!win)
         {
-            long due=Due;
-            if(Cards.Contains(Ledger)) due+=(due*3+99)/100;
-            if(Sworn(Oath.Rebond)) due+=(due*12+99)/100;
-            return due;
+            if(Leashed)due+=Stake;
+            if(Doubled)due+=Stake/2;
+            if(Sworn(Oath.LongShot))due+=(Principal+9)/10;
         }
+        if(Sworn(Oath.Unbeaten) && PactDeaths==0 && PactMatches<Term)
+        {
+            if(!win)due+=DealShare(Principal,CostPct(Unbeaten));
+            else if(PactMatches==Term-1)due=Math.Max(0,due-DealShare(Principal,WinPct(Unbeaten)));
+        }
+        if(Sworn(Oath.Rebond))due+=RebondInterest(due);
+        return due;
     }
-    public long LossDebt => OpeningDebt + (Leashed?Stake:0) + (Doubled?Stake/2:0)
-        + ((Sworn(Oath.LongShot)||Sworn(Oath.Unbeaten))?(Principal+9)/10:0);
+    public long OpeningDebt => QuotedDebt(true);
+    public long LossDebt => QuotedDebt(false);
 
     // Quote the first accessible notch, including an off-grid all-in or table cap.
     // The policy rounds up and the payout rounds down. Test four residue classes

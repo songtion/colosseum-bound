@@ -9,12 +9,20 @@ using W=Godot.Vector3;
 public partial class Game
 {
     SponsorHand hand;
-    bool charging;
+    bool charging,openingPicked,quickGift;
+    void PrimeOpeningGift()
+    {
+        if(!run.GiftOnLoan || !run.CanThrow)return;
+        // An explicit choice goes straight into the hand. With the default
+        // gift the arena stays unobstructed until the player first aims.
+        if(openingPicked)ReadyThrow(run.FirstGift);
+        quickGift=true;
+    }
     float charge,toss,releasePower;
     int tossedItem=-1;
     V sightLine;
     const float ChargeSeconds=.9f, Gravity=31;
-    const float MinReach=3, FullReach=29;
+    const float MinReach=3, FullReach=29, PickupReach=1.36f;
     readonly List<Shot> shots=new();
 
     // After first contact each good behaves its own way: blades stick, jars
@@ -22,7 +30,7 @@ public partial class Game
     // metres and settling time.
     static readonly (int Hops,float Roll,float Settle)[] Landing =
     {
-        (1,.7f,.55f),(0,0,0),(0,1.4f,.6f),(0,0,0),(0,0,0),(0,0,0),(1,1.1f,.6f),(1,2f,1.1f),(3,2.4f,1.3f),(1,.5f,.4f),
+        (1,.7f,.55f),(0,0,0),(0,0,0),(0,0,0),(0,0,0),(0,0,0),(1,1.1f,.6f),(1,2f,1.1f),(3,2.4f,1.3f),(1,.5f,.4f),
         (0,.3f,.25f),(0,0,0),(0,0,0),(2,2f,1f),(1,.9f,.6f),(0,0,0),(0,.2f,.2f),
         // 17 flag sticks upright, 18 crown bounces and rolls, 19 poster flutters down flat,
         // 20 hook bites in, 21 die tumbles, 22 keys and 24 whistle clink and skid,
@@ -32,7 +40,8 @@ public partial class Game
     static (int Hops,float Roll,float Settle) LandingOf(int item)=>item>=0 && item<Landing.Length?Landing[item]:(0,.3f,.3f);
     // The ring drawn while aiming and where a good breaks. Goods that find the
     // nearest fighter wherever they land carry a huge reach; draw a small mark.
-    static float RingOf(int item)=>Run.ItemRadius[item]>=10?.9f:Math.Max(.61f,Run.ItemRadius[item]);
+    static float RingOf(int item)=>Run.ItemMode[item]==0?PickupReach:
+        Run.ItemRadius[item]>=10?.9f:Math.Max(.61f,Run.ItemRadius[item]);
 
     sealed class Shot
     {
@@ -69,7 +78,8 @@ public partial class Game
                 if(!Inside(Slide(t))){edge=t;break;}
             }
         }
-        static bool Inside(NV p)=>(p/Battle.ArenaBounds).LengthSquared()<=1;
+        public float GroundScale=1;
+        bool Inside(NV p)=>(p/Battle.ArenaBounds).LengthSquared()<=GroundScale*GroundScale;
         NV Slide(float t)
         {
             float u=settle<=0?1:Math.Clamp((t-Duration)/settle,0,1);
@@ -88,6 +98,8 @@ public partial class Game
         }
         public NV Here=>Ground(Time);
         public bool OnStone=>Inside(Here) && !Off;
+        public bool RollsOff{get{Plan();return edge<=Rest;}}
+        public NV RollEnd{get{Plan();return Slide(Math.Min(Rest,edge));}}
         public W Place(float t)
         {
             Plan();
@@ -133,12 +145,47 @@ public partial class Game
         foreach(var s in shots)s.Model.QueueFree();
         shots.Clear();
         bursts.Clear();
+        openingPicked=false;
         CancelAim();
     }
     static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <548;
+    W GroundPoint(V point)
+    {
+        var eye=cam.GlobalPosition;
+        var ray=cam.ProjectRayNormal(point);
+        return eye+ray*(eye.Y/Math.Max(.01f,-ray.Y));
+    }
+    V lastAimPoint;
+    bool aimSet;
     void TrackAim(V point)
     {
-        if(OnPitch(point))sightLine=point+DrunkSway;
+        if(!OnPitch(point))return;
+        var pointer=point+DrunkSway;
+        // Releasing a stationary mouse must use the displayed guide, even if a
+        // fighter crosses the ray while the player is holding the button.
+        if(aimSet && lastAimPoint==pointer)return;
+        aimSet=true;
+        lastAimPoint=sightLine=pointer;
+        // Every point of the floor can be targeted, including the far side
+        // visible behind a nearer fighter. Only assist aiming above the rim.
+        var ground=GroundPoint(pointer);
+        if((new NV(ground.X,ground.Z)/Battle.ArenaBounds).LengthSquared()<=match.FloorScale*match.FloorScale)return;
+        float best=1;
+        foreach(var f in match.Fighters)
+        {
+            if(!f.Alive)continue;
+            var foot=Screen(f.Pos);
+            var head=Screen(f.Pos,(f.Kind is 2 or 6 or 7?2.14f:1.99f)*actors[f.Kind].Body.Scale.Y);
+            var size=foot.Y-head.Y;
+            if(size<1)continue;
+            var offset=pointer-foot.Lerp(head,.5f);
+            float score=(offset/new V(size*.26f,size*.53f)).LengthSquared();
+            bool mine=run.Bets.Contains(f);
+            var label=pointer-head;
+            if(label.Y>= (mine?-41:-19) && label.Y<=0 && Math.Abs(label.X)<=(mine?50:40))
+                score=Math.Min(score,Math.Abs(label.X)/100);
+            if(score<best){best=score;sightLine=foot;}
+        }
     }
     // Losing focus is not a throw. Drop the charge, leaving the item in hand.
     void StopCharge()
@@ -148,6 +195,7 @@ public partial class Game
     }
     void CancelAim()
     {
+        quickGift=false;
         aim=tossedItem=-1;
         StopCharge();toss=0;
         if(hand!=null)hand.Visible=false;
@@ -155,7 +203,7 @@ public partial class Game
     void ReadyThrow(int item)
     {
         CancelAim();
-        aim=item;sightLine=new(800,330);
+        aim=item;sightLine=new(800,330);aimSet=false;
         ResetGaze();
         hand.SetMissing(run.Fingers);
         hand.ShowItem(aim,0,0,0,cam.Fov);
@@ -164,7 +212,10 @@ public partial class Game
 
     void StartCharge()
     {
-        if(aim<0 || phase!=Phase.Fight || !OnPitch(mouse))return;
+        if(phase!=Phase.Fight || !run.CanThrow || (CoopLive && !fightGo) || !OnPitch(mouse))return;
+        if(aim<0 && quickGift && !paused && run.Inventory[run.FirstGift]>0)ReadyThrow(run.FirstGift);
+        if(aim<0)return;
+        quickGift=false;
         if(run.Inventory[aim]<=0){CancelAim();return;}
         // A new press is also a safe retry if the last mouse-up was lost.
         paused=false;
@@ -197,10 +248,9 @@ public partial class Game
         W arm=hand.GripPoint-eye;
         float expand=(eye.Z-Battle.ArenaBounds.Y-1.02f)/Math.Max(.01f,-arm.Z);
         W start=eye+arm*expand;
-        W ray=cam.ProjectRayNormal(sightLine);
         // The aiming ring is drawn on the stone (Y=0). The projectile's centre
         // sits .31 m above it; intersecting that higher plane cuts long shots short.
-        W ground=eye+ray*(eye.Y/Math.Max(.01f,-ray.Y));
+        W ground=GroundPoint(sightLine);
         var dir=new NV(ground.X-start.X,Math.Min(-.16f,ground.Z-start.Z));
         // The cursor marks the spot. Holding the button builds the reach needed
         // to get there: a weak throw falls short along the same line, a full
@@ -209,9 +259,11 @@ public partial class Game
         needed=Math.Max(0,(distance-MinReach)/(FullReach-MinReach));
         float reach=Mathf.Lerp(MinReach,FullReach,charge);
         NV stop=new NV(start.X,start.Z)+dir*Math.Min(1,reach/distance);
-        float up=2.2f+charge*6;
+        // Direct gifts travel on a lower arc so a running recipient can still
+        // catch one. Bombs and traps keep their high lob and bounce.
+        float up=Run.ItemMode[aim]==0?1.6f+charge:2.2f+charge*6;
         float duration=(up+MathF.Sqrt(up*up+2*Gravity*Math.Max(.1f,start.Y-.31f)))/Gravity;
-        return new Shot{Item=aim,Pos=stop,From=start,Duration=duration,
+        return new Shot{GroundScale=match.FloorScale,Item=aim,Pos=stop,From=start,Duration=duration,
             Scale=hand.GripTransform.Basis.Scale.X*expand};
     }
     // After a drink the aim drifts in slow, lazy loops.
@@ -241,11 +293,12 @@ public partial class Game
     void ReleaseThrow()
     {
         if(!charging)return;
-        if(aim<0 || phase!=Phase.Fight || run.Inventory[aim]<=0){CancelAim();return;}
+        if(aim<0 || phase!=Phase.Fight || !run.CanThrow || (CoopLive && !fightGo) || run.Inventory[aim]<=0){CancelAim();return;}
         // Only a press inside the arena can charge. Keep its last valid aim
         // through a release over the HUD, exactly where the guide remained.
         TrackAim(mouse);
         var shot=PlanThrow();
+        run.BeginDelivery(shot.Item);
         LogThrow(shot.Item);
         SpawnShot(shot);
         run.Inventory[aim]--;
@@ -293,6 +346,7 @@ public partial class Game
         for(int i=shots.Count-1;i>=0;i--)
         {
             var s=shots[i];
+            s.GroundScale=match.FloorScale;
             s.Time+=dt;
             PlaceShot(s);
             if(s.Time<s.Duration)continue;
@@ -303,8 +357,8 @@ public partial class Game
                 bool settled=s.Time>=s.Rest, arrival=settled && s.Time-dt<s.Rest;
                 if(mode!=0 && !settled)continue;
                 var at=s.Here;
-                float reach=mode==0?1.36f:Run.ItemRadius[s.Item];
-                var near=match.Fighters.Where(g=>g.Alive && NV.DistanceSquared(g.Pos,at)<reach*reach)
+                float reach=mode==0?PickupReach:Run.ItemRadius[s.Item];
+                var near=match.Fighters.Where(g=>match.CanReceive(g,s.Item) && NV.DistanceSquared(g.Pos,at)<reach*reach)
                     .OrderBy(g=>NV.DistanceSquared(g.Pos,at)).ThenBy(g=>g.Kind).ToList();
                 if(mode==2)
                 {
@@ -335,7 +389,7 @@ public partial class Game
             {
                 // Thrown wide or rolled over the lip: it drops into the pit.
                 if(!s.Fell){s.Fell=true;LogMiss(s.Item,s.Time<s.Duration+.05f?"장외":"굴러서 장외");}
-                if(s.Place(s.Time).Y>-6)continue;
+                if(s.Off && s.Place(s.Time).Y>-6)continue;
             }
             s.Model.QueueFree();shots.RemoveAt(i);
         }
@@ -408,12 +462,35 @@ public partial class Game
         }
         if(HalfSight)return;
         V end=Screen(b.Pos);
+        if(end.DistanceSquaredTo(sightLine)>12*12)
+        {
+            // The small dot marks the requested spot. The large ring is
+            // where the item would actually land at the current power.
+            pen.DrawArc(sightLine,8,0,Mathf.Tau,24,Ink,4);
+            pen.DrawArc(sightLine,8,0,Mathf.Tau,24,White,2);
+            pen.DrawCircle(sightLine,2,White);
+        }
         if(end.X>30 && end.X<1570 && end.Y is >89 and <532)
         {
+            // Loose gifts can be caught en route. Bursts and traps take
+            // effect only where the object finishes rolling.
+            var stop=b.RollEnd;
+            bool area=Run.ItemMode[b.Item]!=0;
+            var center=area?stop:b.Pos;
+            if(b.OnStone && stop!=b.Pos)
+            {
+                var rest=Screen(stop);
+                Color rollHue=b.RollsOff?Red:hue;
+                pen.DrawLine(end,rest,Ink,5);
+                pen.DrawLine(end,rest,rollHue,2);
+                pen.DrawCircle(rest,4,rollHue);
+                pen.DrawCircle(end,4,White);
+                if(b.RollsOff)Text("장외로 굴러감",end.X,end.Y-36,16,Red);
+            }
             for(int i=0;i<24;i++)
             {
-                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*RingOf(b.Item);
-                pen.DrawLine(Screen(Rim(i)),Screen(Rim(i+1)),hue,3);
+                NV Rim(int n)=>center+new NV(MathF.Cos(n*Mathf.Tau/24),MathF.Sin(n*Mathf.Tau/24))*RingOf(b.Item);
+                pen.DrawLine(Screen(Rim(i)),Screen(Rim(i+1)),area && b.RollsOff?Red:hue,3);
             }
             if(!b.OnStone)Text("장외",end.X,end.Y-36,17,Red);
         }
@@ -421,7 +498,7 @@ public partial class Game
     void DrawPower()
     {
         var b=PlanThrow(out float needed);
-        bool off=!b.OnStone && !HalfSight;
+        bool off=(!b.OnStone || b.RollsOff) && !HalfSight;
         var hue=off?Red:Yellow;
         Text(charging?"놓아서 투척":"좌클릭 유지",591,585,16,White,0,96);
         pen.DrawRect(new(642,573,282,24),Ink);
@@ -434,8 +511,8 @@ public partial class Game
             pen.DrawLine(new(x,571),new(x,599),Ink,5);
             pen.DrawLine(new(x,571),new(x,599),White,2);
         }
-        string hint=HalfSight?"손가락이 없어 끝이 안 보인다":!charging?"우클릭 취소":
-            off?"장외":charge>=needed?"조준점 도달":"더 멀리 던지려면 유지";
+        string hint=HalfSight?"손가락이 없어 끝이 안 보인다":!charging?"바닥 조준 · 우클릭 취소":
+            off?b.OnStone?"굴러서 장외 위험":"장외":charge>=needed?"조준점 도달":"더 멀리 던지려면 유지";
         Text(hint,1105,585,17,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,200);
     }
 }

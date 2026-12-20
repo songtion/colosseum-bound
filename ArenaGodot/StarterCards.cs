@@ -8,6 +8,7 @@ public sealed partial class Run
     // reserves a place on the shelf, never a free card.
     static readonly int[] Starters={0,1,3,4};
     public const int StarterBonus=8;
+    public int StarterBonusAmount=>ScaledGold(StarterBonus);
     public const string StarterAward="첫 연계";
     public sealed record StarterPick(int Card,int Slot)
     {
@@ -117,8 +118,8 @@ public sealed partial class Run
         })
         {
             w.StarterArmed=false;
-            Pay(pick,StarterAward,StarterBonus,0,opponent:opponent,premult:true,
-                terms:$"{Traits[id].Name} → {(id==4?"반격":key)} +{StarterBonus}G (1회)");
+            Pay(pick,StarterAward,StarterBonusAmount,0,opponent:opponent,premult:true,
+                terms:$"{Traits[id].Name} → {(id==4?"반격":key)} 판돈 40% +{StarterBonusAmount}G (1회)");
         }
         else if(!Match.Done && Traits[id].When(pick,key)) w.StarterArmed=true;
     }

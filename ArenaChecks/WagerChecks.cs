@@ -88,6 +88,8 @@ static class WagerChecks
         }
         Require(alive>=2,"test needs multiple survivals");
         Require(patron.Repay() && patron.Renew(),"new pact");
+        Require(patron.Round==1 && patron.Unlocked(0) && !patron.Unlocked(3) &&
+            patron.PendingRoyal==0 && patron.Rings==0,"first renewal opens only the prison");
         patron.Advance();
         int before=patron.Tickets;
         // Force a real survivor in the new pact, independent of the favourite's luck.
@@ -97,9 +99,10 @@ static class WagerChecks
             return clone.Pick.Alive;
         });
         Fight(patron,safe);
-        Require(patron.Pick.Alive && patron.Tickets==before+2,"new patron allowance");
+        Require(patron.Pick.Alive && patron.Match.Royal==0 && patron.Tickets==before+2,
+            "renewed patron grants two tickets without an early decree");
 
-        int blood=0,unbeaten=0;
+        int blood=0,unbeaten=0,finalUnbeaten=0;
         for(int seed=0;seed<150;seed++)
         {
             var g=new Run(seed);
@@ -113,7 +116,8 @@ static class WagerChecks
             var armed=Run.Restore(paid with{ Cards=new[]{3},CardLevels=new[]{1}, Brands=null });
             if(armed.DealOffer==Run.BloodPact)blood++;
             if(armed.DealOffer==Run.Unbeaten)unbeaten++;
-            for(int k=0;k<2;k++)
+            // A discount on the active debt is still useful in the final contract.
+            while(armed.Round<Run.Debts.Length-2)
             {
                 Require(armed.Renew(),"later pact");
                 armed.Advance();
@@ -121,9 +125,13 @@ static class WagerChecks
                 armed.OpenShop();
                 armed=Run.Restore(armed.Capture() with{Due=0});
             }
-            Require(armed.DealOffer!=Run.Unbeaten,"uncollectible final discount");
+            if(armed.DealOffer==Run.Unbeaten)
+            {
+                Require(armed.DealGain(Run.Unbeaten).Contains("3000G"),"discount on the final principal");
+                finalUnbeaten++;
+            }
         }
-        Require(blood>0 && unbeaten>0,"valid deals missing");
+        Require(blood>0 && unbeaten>0 && finalUnbeaten>0,"valid deals missing");
         Console.WriteLine($"Wager rules OK | {protection} quotes, {wins} insured wins and {losses} losses, rank fallback, lender, opening supplies");
     }
 }

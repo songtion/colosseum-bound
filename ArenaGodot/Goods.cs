@@ -21,7 +21,7 @@ public sealed partial class Run
         new("앵콜주",14,"오늘 관중 열기가 절반에서 시작하고 열광이 3초 더 간다"),
         new("낙인 인두",34,"카드 1장의 태그를 다른 내 카드의 태그로 바꾼다 · 카드당 한 번",Card:true,Anytime:true),
         new("행운주",14,"오늘 지목 선수의 이변 수치 +10 · 회피·패링·치명타 +5%p"),
-        new("선혈주",16,"오늘 내 선수가 퍼스트킬을 따내면 45G, 따내는 순간 관중이 열광한다"),
+        new("선혈주",16,"베팅 선수 첫 처치 시 판돈의 225% 추가 후 열광 · 선혈 현상금 보유 시 총 375%"),
         new("폭탄주",20,"생존 1명 감소 · 배당 유지 · 적중 시 보너스와 병값 수령"),
         new("화해주",20,"생존 1명 추가 · 배당 유지 · 추가금 없음"),
         new("소동주",15,"이변이 없는 날에만 돌발 이변을 일으킨다"),
@@ -146,7 +146,7 @@ public sealed partial class Run
                 if(!Cards.Zip(CardLevels,(c,l)=>l).Any(l=>l<MaxCardLevel)) return "올릴 카드가 없다";
                 return !slot?"카드를 골라야 한다":CardLevels[card]>=MaxCardLevel?"이미 최대 레벨이다":null;
             case Bundle:
-                return Cards.Count>=MaxCards?"카드 칸이 가득 찼다":BundleCard()<0?"더 받을 카드가 없다":null;
+                return Cards.Count>=CardCap?"카드 칸이 가득 찼다":BundleCard()<0?"더 받을 카드가 없다":null;
             case Brand:
                 if(Cards.Count<2) return "카드가 두 장은 있어야 한다";
                 if(!slot) return "낙인을 찍을 카드를 골라야 한다";
@@ -169,7 +169,7 @@ public sealed partial class Run
             case Painkiller: Numb=true; break;
             case FingerJar: FingerWine=true; break;
             case Scale: Rigged=true; break;
-            case Tipoff: Tip=Foresee(); break;
+            case Tipoff: CancelOmenBet(); Tip=Foresee(); break;
             case Books: DoubleBooks=true; break;
             case Policy: Insured=true; break;
             case Horn: Trumpet=true; break;
@@ -207,8 +207,8 @@ public sealed partial class Run
     }
 
     // Selling an owned card back to the machine: half its ticket price per level, at least one ticket.
-    public int SellValue(int slot) => slot>=0 && slot<Cards.Count ? Math.Max(1,CardPrice(Cards[slot])*CardLevels[slot]/2) : 0;
-    public bool CanSell(int slot) => Phase==Phase.Shop && slot>=0 && slot<Cards.Count && Cards[slot]!=Plank;
+    public int SellValue(int slot) => slot>=0 && slot<Cards.Count ? Math.Max(1,(2+Traits[Cards[slot]].Rarity)*CardLevels[slot]/2) : 0;
+    public bool CanSell(int slot) => Phase==Phase.Shop && slot>=0 && slot<Cards.Count && Cards[slot]!=Plank && !BloodBound(Cards[slot]);
     public bool Sell(int slot)
     {
         if(!CanSell(slot)) return false;

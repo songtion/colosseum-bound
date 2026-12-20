@@ -64,10 +64,17 @@ public partial class Game
         int i=run.Bets.IndexOf(f);
         return i>=0?ChipColor(i):f==lookTarget?White:Colors.Transparent;
     }
-    float poseClock;
+    float poseClock,glowScale=1;
     void RefreshActors(float dt)
     {
         poseClock+=dt;
+        arena.SetRoyalFloor(match.FloorScale,match.Royal==6?match.CurrentTick:0);
+        if(glowScale!=match.FloorScale)
+        {
+            glowScale=match.FloorScale;
+            foreach(var actor in actors)
+                actor.Glow.SetShaderParameter("extent",new V(Battle.ArenaBounds.X,Battle.ArenaBounds.Y)*glowScale);
+        }
         foreach(var f in match.Fighters)
         {
             var a=actors[f.Kind];
@@ -76,12 +83,13 @@ public partial class Game
                 a.Death=Math.Min(1,a.Death+dt/.96f);
                 // The dead stay where they fell until the match is over.
                 // Only those thrown off the edge are gone.
-                if(a.Death>=1 && f.Fallen){a.Show(false);continue;}
+                if(a.Death>=1 && f.Fallen || !f.Fallen && match.Royal==6 &&
+                    (f.Pos/Battle.ArenaBounds).LengthSquared()>glowScale*glowScale){a.Show(false);continue;}
             }
             a.Swing-=dt;a.Hit-=dt;a.Evade-=dt;a.Block-=dt;
             if(a.Counter>0 && (a.Counter-=dt)<=0 && f.Alive)a.Body.React("riposte");
             var delta=f.Target==null?NV.Zero:f.Target.Pos-f.Pos;
-            if(match.FightsBeast(f))delta=match.BeastDisplayPos()-f.Pos;
+            if(match.FightsBeast(f))delta=match.OpposingBeastPos(f)-f.Pos;
             float move=phase==Phase.Fight ? Math.Min(1,f.Velocity.Length()/f.MoveSpeed):0;
             if(a.Evade>0 && a.DodgeLength>.4f)delta=a.DodgeDir;
             if(delta.LengthSquared()>.001f && f.Alive)
@@ -89,7 +97,8 @@ public partial class Game
             float evade=Math.Max(0,a.Evade)/Math.Max(.01f,a.DodgeLength);
             float charge=f.Windup>0 ? Mathf.Clamp(f.Windup/Math.Max(a.Charge,.1f),0,1):0;
             NV at=match.DisplayPos(f)+a.DodgeDir*(.58f*Mathf.Sin(Mathf.Pi*evade));
-            at/=Math.Max(1,(at/Battle.ArenaBounds).Length());
+            if(!f.Fallen || match.Royal!=6)
+                at/=Math.Max(1,(at/(Battle.ArenaBounds*match.FloorScale)).Length());
             float hop=0;
             if(f.Alive && phase==Phase.Betting)Entering(f,ref at,ref hop,ref move,ref a.Facing);
             // Launched into the air by an uppercut.
@@ -201,7 +210,7 @@ public partial class Game
     {
         LogCombat(f,g,key,amount);
         var a=actors[f.Kind];
-        CombatEvent(f,g,key,amount);
+        CombatEvent(f,g,key=="유품 타격"?"정타":key,amount);
         ShowEvent(f,g,key,amount);
         ExpansionFx(f,g,key,amount);
         bool watched=run.Bets.Contains(f) || f==lookTarget;
@@ -259,8 +268,9 @@ public partial class Game
                 Note(f,f.Skill,tints[f.Kind]);
                 sound.Play("skill",1+f.Kind*.04f);
                 if(nearby)Pop(f,f.Skill,tints[f.Kind],watched?21:17,.61f,-26);break;
+            case "유품 타격":
             case "정타":
-                a.Swing=.30f;
+                if(key=="정타")a.Swing=.30f;
                 var victim=actors[g.Kind];
                 victim.Hit=.17f;
                 if(g.Alive && victim.Block<=0 && g.Windup<=0 && victim.Evade<=0 && g.ArtFlow<=0)
@@ -304,7 +314,14 @@ public partial class Game
             case "회복":case "화염검":case "방패":
                 Pop(f,key=="회복"?"+"+amount+" HP":key,Green,24,.94f); sound.Play("drop");break;
             case "후원품":
-                Pop(f,Run.Items[amount],Green,22,.94f); sound.Play("drop");break;
+                string label=ItemReceipt(amount);
+                if(Battle.IsRelic(amount))
+                {
+                    string receipt=!match.IsRemoteThrow && !run.Bets.Contains(f)?" 가로챔":" 획득";
+                    Note(f,label+receipt,Brass,1.5f);
+                    Call(f.Name+"  ·  "+label+receipt,Brass,1.75f,2);
+                }
+                Pop(f,label,Green,22,.94f); sound.Play("drop");break;
             case "함정":
                 Pop(f,amount switch{10=>"덫에 걸림",11=>"부식",12=>"미끄러짐",13=>"기절",14=>"저주",15=>"그물에 걸림",16=>"눈멂",_=>Run.Items[amount]},Red,23,.94f);
                 sound.Play("metal",.7f);break;

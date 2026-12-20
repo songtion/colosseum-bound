@@ -524,11 +524,15 @@ public partial class Cellar : Node3D
         Frame(6,-.8f,-PI*.5f);
         // Tunnel axis local -Z, facing the room.
         Box(-3.27f,2.51f,-.13f,3.85f,5.04f,.21f,Brick,Stone);
-        Box(4.08f,2.51f,-.13f,5.47f,5.04f,.21f,Brick,Stone);
+        // The two doors on this wall share masonry, not a backdrop.
+        // Local x 2.90..5.20 is the prison passage at world z 2.10..4.40.
+        Box(2.12f,2.51f,-.13f,1.56f,5.04f,.21f,Brick,Stone);
+        Box(6,2.51f,-.13f,1.6f,5.04f,.21f,Brick,Stone);
+        Box(4.05f,4.01f,-.13f,2.30f,2.04f,.21f,Brick,Stone);
         Box(0,4.38f,-.13f,2.71f,1.38f,.213f,Brick,Stone);
         for(int i=-1;i<=1;i+=2)
         {
-            Box(i*1.484f,2.41f,-2.75f,.234f,4.81f,5.51f,Brick,Stone);
+            Box(i*1.484f,2.41f,-.936f,.234f,4.81f,1.883f,Brick,Stone);
             for(int j=0;j<7;j++)Box(i*1.52f,.17f+j*.325f,.123f,.365f,.307f,.54f,Brick,Stone,R(.74f,1));
             Box(i*1.57f,2.26f,.13f,.56f,.14f,.59f,0xa89378,Stone);
             Rod(P(i*1.9f,.1f,.12f),P(i*1.9f,4.78f,.12f),.085f,Rust);
@@ -551,9 +555,11 @@ public partial class Cellar : Node3D
             for(int j=0;j<3;j++)Rod(P(x,.19f+j*1.03f,.16f),P(x,.19f+j*1.03f,.205f),.031f,Rust,Portcullis);
         }
         for(int i=0;i<3;i++)Box(0,.19f+i*1.03f,.128f,2.701f,.102f,.085f,Steel,Portcullis);
-        Box(0,4.51f,-2.82f,3.28f,.19f,5.60f,Steel,Stone);
-        for(int i=0;i<14;i++)Box(0,i*.18f,-.167f-i*.364f,2.75f,.22f,.36f,Brick,Stone);
-        Box(0,2.5f,-5.18f,2.77f,5,.134f,0xfc7924,Shine);
+        // Stop the illuminated stairwell at the dividing wall. The old
+        // staircase extended several metres into the north row of cells.
+        Box(0,4.51f,-.92f,3.28f,.19f,1.88f,Steel,Stone);
+        for(int i=0;i<5;i++)Box(0,i*.18f,-.167f-i*.364f,2.75f,.22f,.36f,Brick,Stone);
+        Box(0,2.5f,-1.809f,2.77f,5,.134f,0xfc7924,Shine);
         Frame();
     }
     void Lamp(float x,float z,float y)
@@ -593,10 +599,12 @@ public partial class Cellar : Node3D
         rng.NextBytes(noise);
         using var image=Image.CreateFromData(256,256,false,Image.Format.Rgb8,noise);
         shader=new ShaderMaterial{Shader=GD.Load<Shader>("res://CellarArt/Vault.gdshader")};
-        shader.SetShaderParameter("grain",ImageTexture.CreateFromImage(image));
+        var grain=ImageTexture.CreateFromImage(image);
+        shader.SetShaderParameter("grain",grain);
         Commit("Debt hall",shader);
         ChestLid();
         DebtKeeper();
+        PrisonWing(grain);
         var heat=new ShaderMaterial{Shader=GD.Load<Shader>("res://CellarArt/Heat.gdshader")};
         foreach(var l in lights)
         {

@@ -32,6 +32,7 @@ public partial class Game
         c.Snapshot=CoopSelf;
         c.OnBegin=CoopBegin;
         c.OnGo=CoopGo;
+        c.OnEdict=CoopEdict;
         c.OnLent=CoopLent;
         c.OnRefund=(from,g)=>{ if(coopRun)run?.CoopReceive(g,true); Say($"{c.NameOf(from)}에게 보낸 {g}G가 돌아왔다."); };
         c.OnClosed=()=>{ if(coopRun && !title)Say("방이 닫혔다. 혼자 계속한다."); };
@@ -50,7 +51,8 @@ public partial class Game
         if(!coopRun || run==null || title) return new(lobby?-1:-2,0,0,0,-1,0,0,0,false,false,true);
         bool hall=phase==Phase.Shop && cellar!=null;
         int pick=run.Pick?.Kind ?? -1;
-        return new((int)phase,run.Gold,run.Due,match.Day,pick,feet.X,feet.Z,yaw,hall,coopReady,phase is Phase.Lost or Phase.Won);
+        return new((int)phase,run.Gold,run.Due,match.Day,pick,feet.X,feet.Z,yaw,hall,coopReady,phase is Phase.Lost or Phase.Won,
+            run.Round,hall?run.RoyalOptions:0);
     }
 
     void CoopBegin(int fightSeed)
@@ -77,9 +79,16 @@ public partial class Game
         // The host keeps the room open for the others until the game is closed.
         if(!Coop.I.Host)Coop.I.Close();
     }
-    void CoopGo()
+    void CoopEdict(int day,int round,int rule)
     {
-        if(!coopReady || run==null || phase!=Phase.Shop || station!=Station.Exit || leaving)return;
+        if(!CoopLive || phase!=Phase.Shop || match.Day!=day || !run.SyncRoyal(round,rule))return;
+        Say("황제의 명령 · "+Run.RoyalTitle(rule));
+        SaveNow();
+    }
+    void CoopGo(int day,int round,int rule)
+    {
+        if(!CoopLive || phase!=Phase.Shop || leaving || match.Day!=day)return;
+        CoopEdict(day,round,rule);
         coopReady=false;
         leaving=true;cellar.OpenGate();sound.Play("gate");
     }
@@ -131,9 +140,9 @@ public partial class Game
             if(!c.Online)
             {
                 match.Outbox=null;match.TickLimit=int.MaxValue;
+                if(run.SharedCalendar)run.LeaveBallot();
                 if(GatePending && (gateSent || !gateReceived))
                 {
-                    run.LeaveBallot();
                     ResetBottleTable();
                     SoloGate();
                     if(!GatePending && room!=null)OpenViewerDay();
@@ -144,7 +153,7 @@ public partial class Game
             else
             {
                 if(match.Day!=coopDay)PrepareCoopDay();
-                if(GatePending && !gateSent && !loanNote && !pauseMenu && arena.Visible)
+                if(GatePending && !RoyalIntro && !gateSent && !loanNote && !pauseMenu && arena.Visible)
                 {
                     gateSent=true;
                     c.DeclareGate(match.Day,run.ContractGate);
@@ -171,15 +180,21 @@ public partial class Game
         if(title && !pauseMenu && prompt==Prompt.None && !help &&
            ev is InputEventMouseButton {Pressed:true,ButtonIndex:MouseButton.Left} b && CoopBtn.HasPoint(b.Position))
         { OpenLobby();return true; }
-        if(!CoopLive || pauseMenu)return false;
-        if(phase==Phase.Fight && !fightGo && !help &&
-            (ev is InputEventKey {Pressed:true} k0 && k0.Keycode is Key.Space or Key.Enter or >=Key.Key1 and <=Key.Key6 ||
-             ev is InputEventMouseButton {Pressed:true} b0 && !MenuButton.HasPoint(b0.Position)))return true;
+        if(!CoopLive || pauseMenu || SideVotePending)return false;
+        if(phase==Phase.Fight && !fightGo && !help)
+        {
+            // Waiting players may already pick up or put down an item. Never
+            // send a throw until the host has opened this match's timeline.
+            if(ev is InputEventKey {Pressed:true,Keycode:Key.Space or Key.Enter})return true;
+            if(ev is InputEventMouseButton {Pressed:true,ButtonIndex:MouseButton.Left} b0 &&
+               !MenuButton.HasPoint(b0.Position) && !Enumerable.Range(0,HotSlots).Any(i=>SupplyBtn(i).HasPoint(b0.Position)))
+                return true;
+        }
         if(lendTo>=0)return LendInput(ev);
         if(phase!=Phase.Shop || help || PactModal || leaving)return false;
         bool use=ev is InputEventKey {Pressed:true,Echo:false,Keycode:Key.E} ||
             ev is InputEventMouseButton {Pressed:true,ButtonIndex:MouseButton.Left};
-        if(station==Station.Walk && use && Facing() is var who && who>=0){OpenLend(who);return true;}
+        if(station==Station.Walk && use && CellInReach()<0 && Facing() is var who && who>=0){OpenLend(who);return true;}
         if(station==Station.Exit && !run.DeadlinePassed && !(run.CanRenew && run.Remaining==0))
         {
             bool confirm=ev is InputEventKey {Pressed:true,Echo:false} k && k.Keycode is Key.Enter or Key.Space ||
@@ -304,7 +319,7 @@ public partial class Game
                 return;
             }
             if(lobby){pen.DrawRect(new(0,0,1600,900),new Color(0,0,0,.55f));return;}
-            if(!CoopLive || pauseMenu || help || OverAudience || GatePending)return;
+            if(!CoopLive || pauseMenu || help || OverAudience || RoyalIntro || GatePending || SideVotePending)return;
             if(phase is Phase.Betting or Phase.Fight && arena.Visible && hover==null && !viewerPanel)DrawMateChips();
             if(phase==Phase.Fight && !fightGo)
             {
@@ -312,7 +327,7 @@ public partial class Game
                 Box(new(470,150,660,62),Ink,Bronze);
                 Text($"모두 베팅을 마치면 개전   {done} / {all}",800,181,23,Yellow);
             }
-            if(phase==Phase.Shop && cellar!=null && !leaving)DrawCellarMates();
+            if(phase==Phase.Shop && cellar!=null && !leaving && station<Station.Jail)DrawCellarMates();
         }
         finally{pen=old;}
     }
@@ -375,7 +390,8 @@ public partial class Game
             int ready=(coopReady?1:0)+rows.Count(p=>!p.Value.Out && p.Value.Ready);
             int all=Coop.I.Playing;
             Box(new(430,520,740,62),Ink,coopReady?Yellow:Bronze);
-            Text(coopReady?$"모두 철문 앞에 서면 열린다   {ready} / {all}":"모두 철문 앞에 서야 다음 경기가 시작된다",800,551,22,coopReady?Yellow:White,0,700);
+            Text(run.PendingRoyal>0?$"황제의 명령 · {Run.RoyalTitle(run.PendingRoyal)}   {ready} / {all}":
+                coopReady?$"모두 철문 앞에 서면 열린다   {ready} / {all}":"모두 철문 앞에 서야 다음 경기가 시작된다",800,551,22,coopReady?Yellow:White,0,700);
         }
         if(lendTo>=0)DrawLend();
     }
