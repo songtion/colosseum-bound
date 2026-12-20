@@ -350,10 +350,15 @@ public sealed partial class Run
         new[] {9,9,10,11,12,13,15,22,32,44,56,72,88,100}
     };
     public const int UpsetOdds=16;
-    // The day's bottom four by power are paid on top of their price, faster the lower they rank.
+    // The price is three factors multiplied: the survival price measured by simulation
+    // (Battle.Price), the power rank shown on the board, and how few walk out today.
     public static readonly float[] RankBoost={1,1,1,1,1.1f,1.3f,1.6f,2};
     public float RankMul(Fighter f) => RankBoost[Math.Clamp(Match.PowerRank(f),1,RankBoost.Length)-1];
-    public int BaseOdds(Fighter f) => (int)Math.Round((f.OddsQ>0 ? f.OddsQ : OddsTable[Match.Goal>=3?0:1][Math.Clamp(f.Chip,5,18)-5])*RankMul(f));
+    // Survivors 1..4: the fewer, the larger every price.
+    public static readonly float[] GoalBoost={2,1.5f,1.2f,1};
+    public float GoalMul => GoalBoost[Math.Clamp(Match.Goal,1,GoalBoost.Length)-1];
+    public int SurvivalOdds(Fighter f) => f.OddsQ>0 ? f.OddsQ : OddsTable[Match.Goal>=3?0:1][Math.Clamp(f.Chip,5,18)-5];
+    public int BaseOdds(Fighter f) => (int)Math.Round(SurvivalOdds(f)*RankMul(f)*GoalMul);
     // A rigged scale and a doubled wager with the lender each double the price.
     public int OddsQuarters(Fighter f) => (int)Math.Min(4000,(long)BaseOdds(f)*(Rigged?3:2)/2*(Doubled?2:1)*(Sworn(Oath.LongShot)?3:2)/2*(Leashed?3:1));
     public static string FormatOdds(int quarters) =>

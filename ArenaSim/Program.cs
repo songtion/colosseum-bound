@@ -26,6 +26,7 @@ static class Sim
         if(float.TryParse(Environment.GetEnvironmentVariable("LONG_BOOST"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float boost)) Battle.LongBoost=boost;
         string policy=Environment.GetEnvironmentVariable("PICK")??"fav";
         int[] cuts={8,12,16,24,40,9999}; var seen=new long[6]; var lived=new long[6]; var paid=new double[6];
+        var byGoal=Enumerable.Range(0,4).Select(_=>new List<double>()).ToArray();
         var byRank=Enumerable.Range(0,8).Select(_=>new List<double>()).ToArray();
         var cleared=new int[5];
         var fired=new int[Run.Traits.Length];
@@ -99,7 +100,7 @@ static class Sim
                         }
                     }
                     if(run.Phase==Phase.Fight) throw new Exception("match did not end, seed "+seed);
-                    foreach(var f in run.Match.Fighters) byRank[run.Match.PowerRank(f)-1].Add(run.BaseOdds(f)/4.0);
+                    foreach(var f in run.Match.Fighters){ byRank[run.Match.PowerRank(f)-1].Add(run.BaseOdds(f)/4.0); if(run.Match.PowerRank(f)==8) byGoal[Math.Clamp(run.Match.Goal,1,4)-1].Add(run.BaseOdds(f)/4.0); }
                     foreach(var f in run.Match.Fighters)
                     {
                         int q=run.BaseOdds(f), b=Array.FindIndex(cuts,c=>q<c);
@@ -138,6 +139,7 @@ static class Sim
         Console.WriteLine($"runs {runs}  reached pact2 {cleared[1]} pact3 {cleared[2]} pact4 {cleared[3]} won {cleared[4]}");
         Console.WriteLine($"matches {matches} survived {survived} avg goal {goalSum/(double)matches:0.00} avg card income when alive {potSum/(double)Math.Max(1,survived):0} avg match income when alive {incomeSum/(double)Math.Max(1,survived):0} avg gold at end {endGold/(double)runs:0} max single payment {maxPay} dooms {dooms} round trips {roundTrips}");
         for(int k=0;k<8;k++){var l=byRank[k].OrderBy(x=>x).ToList(); if(l.Count>0) Console.WriteLine($"rank {k+1}: median x{l[l.Count/2]:0.0}, low quarter x{l[l.Count/4]:0.0}, high quarter x{l[l.Count*3/4]:0.0}");}
+        for(int k=0;k<4;k++){var l=byGoal[k].OrderBy(x=>x).ToList(); if(l.Count>0) Console.WriteLine($"rank 8 with {k+1} survivors: median x{l[l.Count/2]:0.0} ({l.Count} days)");}
         for(int b=0;b<6;b++) if(seen[b]>0) Console.WriteLine($"odds under x{cuts[b]/4.0:0.#}: {seen[b]} fighters, survive {100.0*lived[b]/seen[b]:0}%, return per 1G {paid[b]/seen[b]:0.00}");
         Console.WriteLine("shelf rarity common/fine/rare: "+string.Join("/",rarity));
         Console.WriteLine("hazards: "+string.Join(", ",hazards.Select(k=>k.Key+" "+k.Value)));
