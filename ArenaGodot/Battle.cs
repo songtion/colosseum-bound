@@ -517,6 +517,7 @@ public sealed partial class Battle
     {
         if (Done || _ticks != 0 || f == null || !Fighters.Contains(f) || f.Luck > 0 || points <= 0) return;
         points = Math.Min(points, MaxFavor);
+        if (Outbox != null) { Outbox(f.Kind, FavorItem + points); return; }
         _pickups.Add(new Pickup(Day, 0, f.Kind, FavorItem + points));
         f.Favor(points);
     }
@@ -524,6 +525,7 @@ public sealed partial class Battle
     public void Give(Fighter f, int item)
     {
         if (Done || f == null || !f.Alive || !Fighters.Contains(f) || item is < 0 or >= OrderKinds) return;
+        if (Outbox != null) { Outbox(f.Kind, item); return; }
         _pickups.Add(new Pickup(Day, _ticks, f.Kind, item));
         if (item < ItemKinds) ++Picked[f.Kind];
         Supply(f, item);
@@ -557,9 +559,29 @@ public sealed partial class Battle
         _pending += (double)dt * 60;
         while (!Done && _pending >= 1 - TickTolerance)
         {
+            if (_ticks >= TickLimit) { _pending = Math.Min(_pending, 1); break; }
             --_pending;
+            for (int i = 0; i < _inbox.Count; ++i)
+                if (_inbox[i].Tick <= _ticks) { Apply(_inbox[i].Kind, _inbox[i].Item); _inbox.RemoveAt(i--); }
             Advance();
         }
+    }
+
+    // Online co-op: every machine runs the same seeded fight. Orders made here go out
+    // through Outbox, and everyone's orders come back to land on one agreed tick.
+    public Action<int, int> Outbox;
+    public int TickLimit = int.MaxValue;
+    readonly List<(int Tick, int Kind, int Item)> _inbox = new();
+    public void Schedule(int tick, int kind, int item) => _inbox.Add((tick, kind, item));
+    public void ClearOrders() => _inbox.Clear();
+    public void Apply(int kind, int item)
+    {
+        var f = Fighters.Find(g => g.Kind == kind);
+        var box = Outbox;
+        Outbox = null;
+        if (item > FavorItem) Bless(f, item - FavorItem);
+        else Give(f, item);
+        Outbox = box;
     }
 
     // Draw between the two most recent 60 Hz simulation poses. This keeps

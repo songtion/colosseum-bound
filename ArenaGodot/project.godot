@@ -18,6 +18,10 @@ boot_splash/bg_color=Color(0.047, 0.026, 0.055, 1)
 boot_splash/show_image=false
 config/icon="res://Art/Chip.svg"
 
+[autoload]
+
+Coop="*res://Coop.cs"
+
 [display]
 
 window/size/viewport_width=1600
