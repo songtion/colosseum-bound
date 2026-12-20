@@ -8,9 +8,9 @@ public sealed partial class Run
     public int BonusTrait { get; private set; }
     public int Round { get; private set; }
     // Restocking the shelf costs gold. It starts from the pact's scale, and is a fifth
-    // dearer for every day into the pact and for every restock already paid today.
+    // dearer for every restock already paid today.
     public const int ShuffleBase=4;
-    public int ShufflePrice => (int)Math.Ceiling(StagePrice(ShuffleBase)*Math.Pow(1.2,Math.Max(0,PactMatches-1)+Math.Max(0,Reroll/5-1)));
+    public int ShufflePrice => (int)Math.Ceiling(StagePrice(ShuffleBase)*Math.Pow(1.2,Math.Max(0,Reroll/5-1)));
     public int CreditDebt { get; private set; }
     public bool CanCredit => Phase==Phase.Shop && Due>0 && Remaining>0 && CreditDebt==0;
     public bool CanRenew => Phase==Phase.Shop && Due==0 && Round<Debts.Length-1;
