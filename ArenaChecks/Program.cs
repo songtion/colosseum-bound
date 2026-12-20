@@ -15,8 +15,29 @@ using System.Text.Json;
     if (string.Join(",", field.OrderBy(f => f.Kind).Select(f => f.Group)) != "2,0,1,1,1,0,0,2")
         throw new InvalidOperationException("matchup groups");
 }
-// The fixtures below replay seeded fights recorded before matchups existed.
+// Attribute points: luck is half a point of 힘/민첩/지능 each; 막기 장갑 is 힘 +10 (체력 +50).
+{
+    var b = new Battle(2);
+    var f = b.Fighters[0];
+    int str = f.Strength, agi = f.Agility, intel = f.Intellect, hp = f.Hp, max = f.MaxHp;
+    b.Bless(f, 10);
+    if (f.Strength - str is < 4 or > 6 || f.Agility - agi is < 4 or > 6 || f.Intellect - intel is < 4 or > 6
+        || f.MaxHp != max + 25 || f.Hp != hp + 25)
+        throw new InvalidOperationException($"luck attributes {f.Strength - str}/{f.Agility - agi}/{f.Intellect - intel} hp {f.MaxHp - max}");
+    var g = b.Fighters[1];
+    int gStr = g.Strength, gMax = g.MaxHp;
+    b.Give(g, 9);
+    b.Step(1 / 60f);
+    if (g.Strength - gStr is < 9 or > 11 || g.MaxHp != gMax + 50)
+        throw new InvalidOperationException($"glove strength {g.Strength - gStr} hp {g.MaxHp - gMax}");
+    var restored = Battle.Restore(b.Capture());
+    var r = restored.Fighters[1];
+    if (r.MaxHp != g.MaxHp || r.Hp != g.Hp || restored.Fighters[0].Strength != f.Strength)
+        throw new InvalidOperationException("attribute points lost on restore");
+}
+// The fixtures below replay seeded fights recorded before matchups and attribute points existed.
 Battle.Matchups = false;
+Battle.Attributes = false;
 
 if (args.FirstOrDefault() == "payouts") { PayoutChecks.RunAll(); return; }
 if (args.FirstOrDefault() == "notes") { Extra.TestNotes(); return; }

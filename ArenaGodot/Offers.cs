@@ -163,7 +163,7 @@ public sealed partial class Run
         var white=new System.Collections.Generic.List<Offer>();
         if(ComboLevels[0]==ComboStart[0])white.Add(new(1,0,"위조 계약서",
             $"모든 연계 배수 +1 · 2줄 ×{ComboLevels[0]+1} → 5줄 ×{ComboLevels[3]+1} · 대이변 ×{ComboLevels[Upheaval]+1}",null,false));
-        if(Fortune==0) white.Add(new(4,0,"행운의 흉터","베팅 선수의 회피·패링·치명타 확률 각각 +5%p",null,false));
+        if(Fortune==0) white.Add(new(4,0,"행운의 흉터","베팅 선수의 힘·민첩·지능 각각 +5",null,false));
         if((ItemBonus==0 || PocketBonus==0) && ItemCap<MaxItemSlots && PocketBonus<MaxPocketBonus)
             white.Add(new(6,0,"확장 주머니",$"후원품 {ItemCap} → {ItemCap+1}칸 · 술과 도구 {PocketCap} → {PocketCap+1}칸",null,false));
         for(int i=0;i<PerkNotes.Length;i++)

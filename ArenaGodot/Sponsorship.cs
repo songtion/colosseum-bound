@@ -30,10 +30,12 @@ public sealed partial class Fighter
         Blind = Math.Max(0, Blind - dt);
         Hex = Math.Max(0, Hex - dt);
         Slick = Math.Max(0, Slick - dt);
+        SyncStrength();
     }
 
-    internal float GoodsTempo => (Haste > 0 ? 1.35f : 1) * (Frenzy ? 1.3f : 1) * (Cheered > 0 ? 1.15f : 1) * (Relic==Battle.RelicStart+6?1.4f:1);
-    internal float GoodsMove => Root > 0 ? 0 : (Haste > 0 ? 1.35f : 1) * (Slick > 0 ? .8f : 1);
+    // On attribute days haste, the berserker's brew and the hilt are 민첩 points instead.
+    internal float GoodsTempo => (!AttrRules && Haste > 0 ? 1.35f : 1) * (!AttrRules && Frenzy ? 1.3f : 1) * (Cheered > 0 ? 1.15f : 1) * (!AttrRules && Relic==Battle.RelicStart+6?1.4f:1);
+    internal float GoodsMove => Root > 0 ? 0 : (!AttrRules && Haste > 0 ? 1.35f : 1) * (Slick > 0 ? .8f : 1);
 }
 
 public sealed partial class Battle

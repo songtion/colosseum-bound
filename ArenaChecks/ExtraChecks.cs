@@ -304,7 +304,7 @@ static class Extra
         // Cards of one line firing on the same blow chain at once, and stay open for the next.
         int seed3 = 0, quick = -1;
         for (; seed3 < 2000 && quick < 0; ++seed3)
-            quick = new Run(seed3).Match.Fighters.FindIndex(x => x.Speed>=1.1f);
+            quick = new Run(seed3).Match.Fighters.FindIndex(x => x.Agility>=25);
         var burst = With(new Run(--seed3), 100, new[] { 0, 7, 8 });
         int foe = quick == 0 ? 1 : 0;
         burst.Bet(burst.Match.Fighters[quick]);

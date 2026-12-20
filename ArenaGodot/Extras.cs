@@ -309,7 +309,7 @@ public partial class Game
         Text("이변",211,686,15,fortune>0?White:Soft,-1,100);
         Text("+"+fortune,364,686,15,fortune>0?Yellow:new Color("6d5a48"),1,46);
         if(new Rect2(204,676,166,20).HasPoint(mouse))
-            info="이변 1당 회피·패링·치명타 +0.5%p  ·  기본 배당 ×4 이상이면 +"+(run.Has(Run.Perk.Underdog)?10:Run.UnderdogLuck);
+            info="이변 1당 힘·민첩·지능 +0.5  ·  기본 배당 ×4 이상이면 +"+(run.Has(Run.Perk.Underdog)?10:Run.UnderdogLuck);
         var terms=PactSeals().Take(playing?2:5).ToArray();
         Text(terms.Length>0?"이번 계약":"적용 중인 특약 없음",211,718,13,Soft,-1,150);
         for(int i=0;i<terms.Length;i++)

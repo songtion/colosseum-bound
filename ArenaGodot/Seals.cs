@@ -43,7 +43,7 @@ public partial class Game
         if(run.ItemBonus>0 || run.PocketBonus>0)
             list.Add(new(1,new("3d7a3a"),"확장 주머니",$"후원품 {run.ItemCap}칸 · 술과 도구 {run.PocketCap}칸",Math.Max(run.ItemBonus,run.PocketBonus)));
         if(run.Fortune>0)
-            list.Add(new(3,new("6b3a8c"),"행운의 흉터",$"이변 +{run.Fortune} · 베팅 선수의 회피·패링·치명타 +{run.Fortune*.5f:0.#}%p",(run.Fortune+Run.FortuneStep-1)/Run.FortuneStep));
+            list.Add(new(3,new("6b3a8c"),"행운의 흉터",$"이변 +{run.Fortune} · 베팅 선수의 힘·민첩·지능 +{run.Fortune*.5f:0.#}",(run.Fortune+Run.FortuneStep-1)/Run.FortuneStep));
         int chains=run.ComboLevels[0]-Run.ComboStart[0];
         if(chains>0)
             list.Add(new(4,new("a8741e"),$"위조 계약서 · 연계 +{chains}",

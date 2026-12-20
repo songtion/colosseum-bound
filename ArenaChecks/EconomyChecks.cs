@@ -228,7 +228,7 @@ static class Econ
         // The same event may pay multiple cards at once regardless of their positions.
         int seed = 0, slot = -1;
         for (; seed < 2000 && slot < 0; ++seed)
-            slot = new Run(seed).Match.Fighters.FindIndex(x => x.Speed >= 1.1f);
+            slot = new Run(seed).Match.Fighters.FindIndex(x => x.Agility >= 25);
         --seed;
         Check(slot >= 0, "no fast critical fighter");
         var r = Begin(seed, slot, 0, 0, 0, 2, 7, 3, 4);
@@ -758,7 +758,7 @@ static class Econ
                         {
                             0 or 9 or 17 or 18 => f.Speed * 4,
                             2 => f.Speed * 6 * f.Crit,
-                            7 => f.Speed >= 1.1f ? f.Speed * .3 : 0,
+                            7 => f.Agility >= 25 ? f.Speed * .3 : 0,
                             1 or 14 => f.Dodge * 20,
                             4 or 15 => f.Parry * 20,
                             3 or 19 => f.Attack * f.Speed / 12,

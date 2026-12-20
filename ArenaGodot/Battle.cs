@@ -30,7 +30,7 @@ public sealed partial class Fighter
         ("목숨 훔치기", "치명상 시 60% 회피 후 적 최대 체력 25% 흡수"),
         ("사생결단", "체력 25%↓ 6연타. 패링 시 중단"),
         ("무결검", "체력 30%↓ 근접 공격을 패링하고 5배 반격"),
-        ("핏빛 광기", "체력 20%↓ 3초간 공속 2배, 피해 전부 흡수"),
+        ("핏빛 광기", "체력 20%↓ 3초간 공격 2배속, 피해 전부 흡수"),
         ("파멸의 운석", "체력 25%↓ 광역 운석. 25% 확률로 2배 피해")
     };
     public string Ultimate => Finishers[Kind].Name;
@@ -38,7 +38,8 @@ public sealed partial class Fighter
     public bool UltUsed { get; internal set; }
     public string Personality { get; }
     public string PersonalityDesc { get; }
-    public int MaxHp { get; private set; }
+    int _maxHp;
+    public int MaxHp => _maxHp + _strHp;
     public int Hp { get; internal set; }
     public bool Alive => Hp > 0;
     public bool Fallen { get; internal set; }
@@ -62,40 +63,61 @@ public sealed partial class Fighter
         Tier = tier;
         float s = TierScale[tier];
         if (s == 1) return;
-        Hp = MaxHp = Math.Max(30, (int)MathF.Round(MaxHp * s));
+        Hp = _maxHp = Math.Max(30, (int)MathF.Round(_maxHp * s));
         _baseAttack = Math.Max(3, (int)MathF.Round(_baseAttack * s));
         _baseDefense = Math.Max(0, _baseDefense + (int)MathF.Round((s - 1) * 25));
-        Speed = MathF.Round(Speed * (1 + (s - 1) * .4f) * 100) / 100f;
-        MoveSpeed = MathF.Round(MoveSpeed * (1 + (s - 1) * .25f) * 100) / 100f;
-        Crit = Math.Max(0, Crit * s);
-        Parry = Math.Max(0, Parry * s);
-        Dodge = Math.Max(0, Dodge * s);
+        _speed = MathF.Round(_speed * (1 + (s - 1) * .4f) * 100) / 100f;
+        _move = MathF.Round(_move * (1 + (s - 1) * .25f) * 100) / 100f;
+        _crit = Math.Max(0, _crit * s);
+        _parry = Math.Max(0, _parry * s);
+        _dodge = Math.Max(0, _dodge * s);
     }
     internal void MakeLegend()
     {
         Legend = true;
         Tier = 0;
-        Hp = MaxHp = (MaxHp * 17 + 5) / 10;
+        Hp = _maxHp = (_maxHp * 17 + 5) / 10;
         _baseAttack = (_baseAttack * 3 + 1) / 2;
         _baseDefense += 10;
-        Speed = MathF.Round(Speed * 120) / 100f;
-        MoveSpeed = MathF.Round(MoveSpeed * 112) / 100f;
-        Crit += .12f;
-        Parry += .08f;
-        Dodge += .08f;
+        _speed = MathF.Round(_speed * 120) / 100f;
+        _move = MathF.Round(_move * 112) / 100f;
+        _crit += .12f;
+        _parry += .08f;
+        _dodge += .08f;
     }
     public int Attack => (Fire ? (_baseAttack * 14 + 5) / 10 : _baseAttack) * (100 + AttackUp) / 100;
     public int Defense => ModifiedDefense(_baseDefense + (Shield ? 35 : 0) - (Ailments[5] > 0 ? 20 : 0) - (Frenzy ? 15 : 0));
-    public float Speed { get; private set; }
-    public float MoveSpeed { get; private set; }
-    public float Reach => Class.Reach;
-    public float Dodge { get; private set; }
-    public float Parry { get; private set; }
-    public float Crit { get; private set; }
-    // Display-only WC3-style attributes; combat still uses the stats they summarise.
+    float _speed, _move, _dodge, _parry, _crit;
+    // Combat reads the rolled stats plus the 힘/민첩/지능 points from goods and luck.
+    public float Speed => _speed + AgiBonus * .033f;
+    public float MoveSpeed => _move + AgiBonus * .17f;
+    public float Reach => Class.Reach + MathF.Min(1, IntBonus * .125f);
+    public float Dodge => _dodge + AgiBonus * .0055f;
+    public float Parry => _parry + StrBonus * .0125f;
+    public float Crit => _crit + IntBonus * .00625f;
+    // WC3-style attributes. Each point of a bonus is a fixed bundle of the stats below:
+    // 힘 = 체력 5 · 패링 1.25%p, 민첩 = 공속 .033 · 회피 .55%p · 이속 .17, 지능 = 치명 .625%p · 사거리 .125.
     public int Strength => (int)MathF.Round(MaxHp / 10f + Parry * 40);
     public int Agility => (int)MathF.Round(Speed * 10 + Dodge * 60 + MoveSpeed * 2);
     public int Intellect => (int)MathF.Round(Crit * 80 + Reach * 4);
+    // False on days an older save played before goods and luck were attribute points.
+    internal bool AttrRules = true;
+    public float StrBonus => AttrRules ? (Guard ? 10 : 0) + (Flag > 0 ? 10 : 0) + Luck * .5f : 0;
+    public float AgiBonus => AttrRules ? (Haste > 0 ? 10 : 0) + (Frenzy ? 9 : 0) + (Flag > 0 ? 10 : 0)
+        + (Relic == Battle.RelicStart + 6 ? 12 : 0) + Luck * .5f : 0;
+    public float IntBonus => AttrRules ? Luck * .5f : 0;
+    int _strHp;
+    // 힘 points raise current health with the maximum and take it back when they end.
+    internal void SyncStrength()
+    {
+        int now = (int)MathF.Round(StrBonus * 5);
+        if (now != _strHp)
+        {
+            if (now > _strHp && Hp > 0) Hp += now - _strHp;
+            _strHp = now;
+        }
+        if (Hp > MaxHp) Hp = MaxHp;
+    }
     // WC3-style attack/armour types: 힘 > 민첩 > 지능 > 힘. Kind is the class index.
     public static readonly string[] Groups = { "힘", "민첩", "지능" };
     public static readonly string[] AttackTypes = { "강타", "관통", "마법" };
@@ -105,13 +127,18 @@ public sealed partial class Fighter
     // 1 when this fighter's attacks beat the other's armour, -1 when they are resisted.
     public int Edge(Fighter g) => (g.Group - Group + 3) % 3 == 1 ? 1 : (Group - g.Group + 3) % 3 == 1 ? -1 : 0;
     public float Matchup(Fighter g) => Edge(g) switch { 1 => 1.2f, -1 => .85f, _ => 1f };
-    // Fortune on the backed fighter for one match: half a point of dodge, parry and critical chance each.
+    // Fortune on the backed fighter for one match: half a point of 힘, 민첩 and 지능 each
+    // (older days: half a point of dodge, parry and critical chance each).
     public int Luck { get; private set; }
     internal void Favor(int points)
     {
-        float d = (points - Luck) * .005f;
+        if (!AttrRules)
+        {
+            float d = (points - Luck) * .005f;
+            _crit += d; _dodge += d; _parry += d;
+        }
         Luck = points;
-        Crit += d; Dodge += d; Parry += d;
+        SyncStrength();
     }
     public float Cooldown => Class.Cooldown;
     public int Power { get; internal set; }
@@ -139,14 +166,14 @@ public sealed partial class Fighter
         (Personality, PersonalityDesc) = temper;
         int Roll(int value) => (int)MathF.Round(value * (.89f + .22f * rng.NextSingle()));
         float Chance(int value) => value == 0 ? 0 : (value + rng.Next(-2, 3)) * .01f;
-        Hp = MaxHp = Roll(role.Hp);
+        Hp = _maxHp = Roll(role.Hp);
         _baseAttack = Roll(role.Attack);
         _baseDefense = Roll(role.Defense);
-        Speed = Roll((int)MathF.Round(100 * role.Speed)) / 100f;
-        MoveSpeed = Roll((int)MathF.Round(100 * role.Move)) / 100f;
-        Crit = Chance(role.Crit);
-        Parry = Chance(role.Parry);
-        Dodge = Chance(role.Dodge);
+        _speed = Roll((int)MathF.Round(100 * role.Speed)) / 100f;
+        _move = Roll((int)MathF.Round(100 * role.Move)) / 100f;
+        _crit = Chance(role.Crit);
+        _parry = Chance(role.Parry);
+        _dodge = Chance(role.Dodge);
     }
 
     // Heal rules by era: 0 the old 30% top-up, 1 a full heal (briefly, on
@@ -155,6 +182,9 @@ public sealed partial class Fighter
     {
         Returning = returning;
         Favor(0);
+        ClearGoods();
+        ClearMarks();
+        SyncStrength();
         if (returning)
         {
             ++Survived;
@@ -167,8 +197,6 @@ public sealed partial class Fighter
         }
         _entryHp = Hp;
         Fallen = Fire = Shield = SkillAttack = UltUsed = UltCasting = false;
-        ClearGoods();
-        ClearMarks();
         PassiveUsed = false;
         PassiveTime = 0;
         Cleanse();
@@ -213,6 +241,8 @@ public sealed partial class Battle
         public int EasyDay { get; init; }
         // First day of class matchups (×1.2 / ×0.85). Absent in older saves.
         public int MatchupDay { get; init; }
+        // First day on which goods and luck give 힘/민첩/지능 points. Absent in older saves.
+        public int AttrDay { get; init; }
         public int OrderVersion { get; init; }
         public DayPlan[] Plans { get; init; }
     }
@@ -226,7 +256,7 @@ public sealed partial class Battle
         new("도적", "곡도", "연막탄", "베고 빠진 뒤 1.5초 내 첫 공격을 피한다.", 185, 10, 4, 1.13f, 3.3f, 2.40f, 14, 24, 7, .23f, 5.3f),
         new("쌍검사", "쌍검", "난무", "세 번 연속 벤다. 패링당하면 중단된다.", 212, 8, 6, 1.52f, 3.1f, 2.50f, 12, 10, 8, .22f, 5.2f),
         new("검사", "장검", "반격", "정면 근접 공격을 패링하면 즉시 반격한다.", 200, 12, 9, .90f, 2.8f, 2.65f, 11, 5, 28, .30f, 1.3f),
-        new("광전사", "양날도끼", "회전 베기", "주변을 벤다. 체력이 낮을수록 공속 증가.", 210, 17, 6, .73f, 2.8f, 2.70f, 13, 5, 4, .4f, 5.5f),
+        new("광전사", "양날도끼", "회전 베기", "주변을 벤다. 체력이 낮을수록 더 빨리 벤다.", 210, 17, 6, .73f, 2.8f, 2.70f, 13, 5, 4, .4f, 5.5f),
         new("마법사", "수정 지팡이", "별똥별", "목표 지점 주위의 적을 함께 공격한다.", 170, 13, 3, .85f, 2.3f, 5.30f, 9, 8, 0, .43f, 4.7f)
     };
     private static readonly string[][] Names =
@@ -252,7 +282,7 @@ public sealed partial class Battle
         ("냉혹함", "체력이 낮은 적을 먼저 노린다."),
         ("도전적", "강한 상대부터 노린다."),
         ("앙심", "자신을 때린 적을 쫓는다."),
-        ("소심함", "사거리 끝에서 싸운다."),
+        ("소심함", "최대한 멀리서 싸운다."),
         ("변덕", "공격 대상을 자주 바꾼다.")
     };
     public static readonly Vector2 ArenaBounds = new(12.8f,7.15f);
@@ -317,11 +347,11 @@ public sealed partial class Battle
     // Only pickups can alter a seeded simulation between ticks. Replaying them
     // also reconstructs the AI, all random streams and returning fighters.
     public State Capture() => new(_seed, Day, _ticks, _pending, _pickups.ToArray())
-        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay, MatchupDay=_matchupDay,
+        { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay, MatchupDay=_matchupDay, AttrDay=_attrDay,
             OrderVersion=1, Plans=_plans.Count==0 ? null : _plans.ToArray() };
     // Survivors used to come back with 30% of their health restored. Days
     // already played in an older save replay that way; later days heal fully.
-    int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1, _matchupDay = 1;
+    int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1, _matchupDay = 1, _attrDay = 1;
 
     // Reconstruct old results with the exact rules that earned them. Migrate at
     // a recorded tick so a second save/reload follows the same path.
@@ -371,9 +401,12 @@ public sealed partial class Battle
             _compactDay=state.CompactDay==0 ? state.Day : state.CompactDay,
             _compactTick=state.CompactDay==0 ? state.Ticks : state.CompactTick,
             _healDay=state.HealDay is >= 1 ? state.HealDay : state.Day + 1,
-            _matchupDay=state.MatchupDay is >= 1 ? state.MatchupDay : state.Day + 1
+            _matchupDay=state.MatchupDay is >= 1 ? state.MatchupDay : state.Day + 1,
+            _attrDay=state.AttrDay is >= 1 ? state.AttrDay : state.Day + 1
         };
         battle.ReadPlans(state);
+        // Day one was populated before the save's rule days were known.
+        foreach (var f in battle.Fighters) f.AttrRules = Attributes && battle.Day >= battle._attrDay;
         battle._legacyRules=battle._compactDay>1 || battle._compactTick>0;
         void ReplayTo(int day, int tick)
         {
@@ -442,7 +475,7 @@ public sealed partial class Battle
     public const int SurvivalCap = 24;
     public static float LongBoost = 0;
     // Off only in balance runs, to compare against the untyped rules.
-    public static bool Matchups = true;
+    public static bool Matchups = true, Attributes = true;
     public bool MatchupsOn => Matchups && Day >= _matchupDay;
     int Price(float lead)
     {
@@ -538,6 +571,7 @@ public sealed partial class Battle
                 else if (Day >= _ruleDay && kind == LegendKind()) f.MakeLegend();
             }
             f.Enter(Slots[i], returning, _rng, Day >= _ruleDay ? 2 : Day >= _healDay ? 1 : 0);
+            f.AttrRules = Attributes && Day >= _attrDay;
             Fighters.Add(f);
             f.EnterPlan(Day,Royal,Coerced==kind,_seed);
             sum += f.Power;
@@ -938,7 +972,7 @@ public sealed partial class Battle
             return true;
         }
         if (g.Relic==RelicStart || g.Smoke > 0 || (f.Blind > 0 && _rng.NextSingle() < .4f) || (Storm && _rng.NextSingle() < .3f) ||
-            _rng.NextSingle() < g.Dodge + (g.Flag > 0 ? .15f : 0))
+            _rng.NextSingle() < g.Dodge + (!g.AttrRules && g.Flag > 0 ? .15f : 0))
         {
             if(g.Relic==RelicStart)g.Relic=-1;
             else g.Smoke = 0;
@@ -951,7 +985,7 @@ public sealed partial class Battle
         }
         if (f.Kind == 7 || (skill && f.Kind == 0)) return false;
         bool front = g.Target == f || Vector2.Dot(g.Target.Pos - g.Pos, dir) <= 0;
-        if (!front || _rng.NextSingle() >= g.Parry + (g.Guard ? .15f : 0) + (g.Flag > 0 ? .15f : 0)) return false;
+        if (!front || _rng.NextSingle() >= g.Parry + (!g.AttrRules && g.Guard ? .15f : 0) + (!g.AttrRules && g.Flag > 0 ? .15f : 0)) return false;
         ++g.Parries;
         Stagger(f, f.Kind == 4 ? .46f : .19f);
         OnEvent?.Invoke(g, f, "패링", 0);

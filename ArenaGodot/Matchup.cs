@@ -19,9 +19,9 @@ public partial class Game
 
     static readonly (string Strong,string Weak,Func<Fighter,float> Key)[] TagStats =
     {
-        ("한방","약한 공격",f=>f.Attack),("속공","느림",f=>f.Speed),("치명","",f=>f.Crit),
-        ("회피","",f=>f.Dodge),("패링","",f=>f.Parry),("단단함","무름",f=>f.Defense),
-        ("튼튼","허약",f=>f.MaxHp),("날렵","둔함",f=>f.MoveSpeed),("긴 팔","",f=>f.Reach)
+        ("한방","약한 공격",f=>f.Attack),("장사","약골",f=>f.Strength),("날렵","둔함",f=>f.Agility),
+        ("영리","우둔",f=>f.Intellect),("단단함","무름",f=>f.Defense),
+        ("튼튼","허약",f=>f.MaxHp)
     };
     (string[] Strong,string Weak) Tags(Fighter f)
     {
@@ -51,7 +51,7 @@ public partial class Game
             4 or 15 => ByRank(g=>g.Parry),
             5 => ByRank(g=>g.MaxHp*(100f+g.Defense)),
             6 => run.OddsQuarters(f)>=16?2:0,
-            7 => f.Speed>=1.1f?2:0,
+            7 => f.Agility>=25?2:0,
             8 => ByRank(g=>-g.Cooldown),
             10 => ByRank(g=>g.Attack),
             11 => f.Imbued?Math.Max(1,ByRank(g=>g.Speed)):0,
