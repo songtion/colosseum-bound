@@ -490,6 +490,7 @@ public partial class Game
             float fade=age<life?1:1-ClampFx((age-life)/Battle.ArtZone.Linger);
             float born=ClampFx(age/.2f);
             W at=Pos(z.Pos,.06f), d=FlatFx(z.Dir), side=d.Cross(Sky);
+            ZoneModelFx(z,age,life,fade,born,at,d,side,clock);
             switch(z.Id)
             {
                 case 33: // 축복 망치
@@ -747,6 +748,7 @@ public partial class Game
         {
             if(!f.Alive)continue;
             W foot=Pos(match.DisplayPos(f),.06f);
+            FlowModelFx(f,foot,clock);
             if(f.Fury>0)
             {
                 float a=ClampFx(f.Fury*2);

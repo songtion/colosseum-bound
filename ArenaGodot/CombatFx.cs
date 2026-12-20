@@ -28,6 +28,7 @@ public partial class Game
         public W ChainFrom;
         public bool Fire, Stained;
         public float Seed;
+        public bool Landed;
     }
 
     void ResetCombatFx()
@@ -40,6 +41,7 @@ public partial class Game
         spatterIndex=0;
         lensBlood.Clear();
         Array.Clear(lastArc);
+        ResetModels();
         trails?.ClearSurfaces();
         if (trails != null) return;
         trails = new ImmediateMesh();
@@ -94,6 +96,7 @@ public partial class Game
             ContactArt=contact, DamageElement=f.DamageElement, ChainFrom=lastArc[f.Kind]??a,
             Seed=key is "정타" or "지속 피해" or "처치" or "돌발" ? ++spatterIndex*2.39996f : 0
         });
+        if(contact>=0)Jolt(Math.Clamp(.02f+amount*.003f,.02f,.1f));
         if(contact==8 || (contact is 29 or 34 && lastArc[f.Kind]==null))lastArc[f.Kind]=b;
         // No blood on the lens: it spreads only over the arena floor.
     }
@@ -105,6 +108,7 @@ public partial class Game
         TickLensBlood(dt);
         trails.ClearSurfaces();
         drawingTrails = false;
+        BeginModels(dt);
         if(phase==Phase.Fight){ DrawActiveConditions(); DrawArtZones(); DrawArtFlows(); }
         if(arena.Visible)DrawEnchants(dt);
         if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);}
@@ -126,6 +130,7 @@ public partial class Game
             RenderCombatFx(e);
         }
         if(drawingTrails) trails.SurfaceEnd();
+        EndModels();
         if(bloodChanged)
         {
             // One persistent floor mesh, uploaded only when blood lands.
@@ -311,6 +316,7 @@ public partial class Game
                 if(!ult && e.Count==2)
                 {
                     ExtraArtFx(e,t,u,live,d,src,dst,prep);
+                    ArtModelFx(e,t,u,prep,live,d);
                     break;
                 }
                 if(t<0)
