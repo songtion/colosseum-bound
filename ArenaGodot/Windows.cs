@@ -92,7 +92,7 @@ public partial class Game
         const float K=.77f,w=688;
         bool enchanted=match.Royal==5 && f.HasArt;
         bool ordered=f.Pressured || f.Kind==match.Bribed;
-        float extra=(enchanted || ordered) ? 45 : 0,h=532+extra;
+        float extra=(enchanted || ordered) ? 45 : 0,h=476+extra;
         var p=actors[f.Kind].Base;
         float gap=56,x=Math.Clamp(p.X>800?p.X-w*K-gap:p.X+gap,10,1590-w*K),y=126-extra*K;
         V At(float px,float py)=>new(x+px*K,y+py*K);
@@ -115,39 +115,44 @@ public partial class Game
         Fill(259,109,354f*f.Hp/f.MaxHp,22,new Color("99212f"));
         Put($"HP {f.Hp} / {f.MaxHp}",436,120,17,White);
         Put($"({life}위)",w-21,120,19,RankColor(life),1,60);
+        // 공격력 and 방어력 sit under the health bar; the stat block shows only 힘/민첩/지능.
+        int atk=RankOf(f,g=>g.Attack),def=RankOf(f,g=>g.Defense);
+        Put("공격력",256,152,17,Soft,-1,60);
+        Put(f.Attack.ToString(),316,152,18,White,-1,44);
+        Put($"({atk}위)",352,152,17,RankColor(atk),-1,60);
+        Put("방어력",446,152,17,Soft,-1,60);
+        Put(f.Defense+"%",506,152,18,White,-1,44);
+        Put($"({def}위)",548,152,17,RankColor(def),-1,60);
         var tags=Tags(f);
         float tx=24;
         void Chip(string s,Color c)
         {
             float cw=24+s.Length*17;
-            Fill(tx,146,cw,30,new Color(c.R*.25f,c.G*.25f,c.B*.25f));
-            Fill(tx,146,cw,2,c);
-            Put(s,tx+cw/2,161,17,c,0,cw);
+            Fill(tx,172,cw,30,new Color(c.R*.25f,c.G*.25f,c.B*.25f));
+            Fill(tx,172,cw,2,c);
+            Put(s,tx+cw/2,187,17,c,0,cw);
             tx+=cw+10;
         }
         if(f.Legend)Chip("전설",LegendGold);
         foreach(var t in tags.Strong)Chip(t,RankGood);
         if(tags.Weak!=null)Chip(tags.Weak,RankBad);
         if(!f.Legend && tags.Strong.Length==0 && tags.Weak==null)Chip("평범",Soft);
-        pen.DrawLine(At(22,192),At(w-22,192),Bronze,2);
+        pen.DrawLine(At(22,218),At(w-22,218),Bronze,2);
         void Stat(int i,string key,string value,Func<Fighter,float> rank)
         {
-            float sx=i<4?24:w/2+14,sy=226+(i%4)*36;
+            float sx=24+i*222,sy=248;
             int r=RankOf(f,rank);
-            Put(key,sx,sy,18,Soft,-1,100);
-            Put(value,sx+186,sy,20,White,1,80);
-            Put($"({r}위)",sx+200,sy,18,RankColor(r),-1,70);
+            Put(key,sx,sy,19,Soft,-1,60);
+            Put(value,sx+112,sy,22,White,1,56);
+            Put($"({r}위)",sx+124,sy,18,RankColor(r),-1,70);
         }
-        Stat(0,"공격력",f.Attack.ToString(),g=>g.Attack);
-        Stat(1,"방어력",f.Defense+"%",g=>g.Defense);
-        Stat(2,"체력",f.MaxHp.ToString(),g=>g.MaxHp);
-        Stat(4,"힘",f.Strength.ToString(),g=>g.Strength);
-        Stat(5,"민첩",f.Agility.ToString(),g=>g.Agility);
-        Stat(6,"지능",f.Intellect.ToString(),g=>g.Intellect);
-        pen.DrawLine(At(22,334),At(w-22,334),Bronze,2);
+        Stat(0,"힘",f.Strength.ToString(),g=>g.Strength);
+        Stat(1,"민첩",f.Agility.ToString(),g=>g.Agility);
+        Stat(2,"지능",f.Intellect.ToString(),g=>g.Intellect);
+        pen.DrawLine(At(22,278),At(w-22,278),Bronze,2);
         void Ability(int i,string label,string name,string detail,Color tint)
         {
-            float sy=362+45*i;
+            float sy=306+45*i;
             Fill(16,sy-20,w-32,40,i%2==0?Ink:new Color("241916"));
             Fill(16,sy-19,4,38,tint);
             Put(label,31,sy,17,Soft,-1,74);
