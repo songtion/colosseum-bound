@@ -339,6 +339,7 @@ public partial class Game
                 if(badge)Text(((f.Legend?"★ 전설 ":"")+(f.Returning?Roman(f.Survived+1):"")).Trim(),x,y-58,22,f.Legend?LegendGold:Yellow);
                 if(f.Kind==run.Tip)Text("첫 탈락 예고",x,y-(badge?78:56),15,Red);
                 else if(run.Marked && f==run.Favorite)Text("살생부",x,y-(badge?78:56),15,Red);
+                DrawViewerPile(f,x,a.Base.Y-4);
             }
             if(phase!=Phase.Betting || f.Returning)
             {

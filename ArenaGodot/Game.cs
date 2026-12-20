@@ -85,7 +85,7 @@ public partial class Game : Node2D
 		arena.Visible=true;
 		recent=null;
 		effects.Clear(); coins.Clear();
-		ResetCards(); stakePulse=0; ClearSettle();
+		ResetCards(); stakePulse=0; ClearSettle(); ResetViewers();
 		comboTime=resultTime=startTime=messageTime=feedTime=0;
 		foreach(var f in match.Fighters) actors[f.Kind].Reset(f);
 		BeginEntry();
@@ -259,6 +259,7 @@ public partial class Game : Node2D
 			TickRewards(dt);
 			TickShow(dt);
 			TickEntry(dt);
+			TickViewers(dt);
 			MoveGaze(dt);
 			UpdateHand(dt);
 		}

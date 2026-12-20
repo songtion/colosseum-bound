@@ -159,6 +159,7 @@ public partial class Game
             }
         }
         DrawSettle(pick,alive);
+        DrawViewerWinners();
         Button(ResultBtn,"사채업자에게  ▶",Red,23);
         if(tip!=null)
         {
