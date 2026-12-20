@@ -204,7 +204,7 @@ public partial class Game
             a.Charge=f.Windup;
             if(key=="역전기" || (key=="스킬" && amount!=1))
             {
-                if(key=="스킬" && amount==2)a.Body.React(f.ArtMotion,f.Side,f.ArtFlowSpan);
+                if(key=="스킬" && amount==2)a.Body.React(f.ArtMotion,f.Side,f.ArtFlowSpan,true);
                 else if(f.Kind==5 && a.Block>0)a.Counter=.115f;
                 else if(a.Evade<=0)
                     a.Body.React(f.Kind switch {0 or 2=>"thrust",1=>key=="역전기"?"guard":"heavy",
