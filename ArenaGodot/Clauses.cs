@@ -59,17 +59,10 @@ public sealed partial class Run
     // A pot this large turns the nearest three on the pick, once a match.
     public int DoomLine => Math.Max(Principal/2,120);
     public Action OnDoom;
-    bool giftDue;
     void Lean()
     {
         var p=Pick;
         if(p==null || Match.Done) return;
-        if(giftDue)
-        {
-            giftDue=false;
-            var any=Match.Fighters.Find(f=>f.Alive);
-            if(any!=null) Match.Give(any,Battle.GiftOrder);
-        }
         if(!p.Alive) return;
         int now=Match.CurrentTick;
         // Back from the lip within three seconds.

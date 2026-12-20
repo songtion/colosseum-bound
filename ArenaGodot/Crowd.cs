@@ -29,14 +29,13 @@ public sealed partial class Run
         hypeTick=Match.CurrentTick;
         if(hype>=HypeGoal) Ignite();
     }
-    // The stands go wild: cards pay double for a while and gifts rain down.
+    // The stands go wild for a while.
     void Ignite()
     {
         if(Frenzy || Phase!=Phase.Fight) return;
         hype=0;
         FrenzyUntil=Match.CurrentTick+FrenzyTicks+(Trumpet?180:0);
         hypeTick=FrenzyUntil;
-        giftDue=true;
         OnFrenzy?.Invoke();
     }
 
