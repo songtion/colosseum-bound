@@ -20,17 +20,21 @@ public partial class Game
         if(callTime>.5f && rank<callRank)return;
         callText=text;callTint=tint;callTime=seconds;callRank=rank;
     }
+    bool ShowingCall=>callTime>0 && messageTime<=0 && ultTime<=0 &&
+        (phase==Phase.Fight || phase==Phase.Result && resultTime<=.6f);
+    Rect2 CallPlate()
+    {
+        float w=Math.Min(900,font.GetStringSize(callText,HorizontalAlignment.Left,-1,20).X);
+        return new(800-w/2-20,86,w+40,34);
+    }
     void DrawCall()
     {
-        if(callTime<=0 || messageTime>0 || phase is not (Phase.Fight or Phase.Result) ||
-           phase==Phase.Result && resultTime>.6f || ultTime>0)return;
+        if(!ShowingCall)return;
         float fade=Math.Min(1,callTime*3);
-        float w=Math.Min(900,font.GetStringSize(callText,HorizontalAlignment.Left,-1,20).X);
-        var box=new Rect2(800-w/2-20,86,w+40,34);
+        var box=CallPlate();
         Slab(box.Grow(1),new Color(callTint,.55f*fade),7);
         Slab(box,new Color(.05f,.025f,.03f,.9f*fade),6);
         Text(callText,800,103,20,new Color(callTint,fade),0,900);
-        occupied.Add(box);
     }
 
     // ---- Fighters' lines ----
@@ -141,10 +145,18 @@ public partial class Game
         struck=h;strikeAge=0;
         sound.Play(h.Kind==Battle.HazardKind.Shower?"drop":"kill",.8f);
     }
+    int announcedLinks,revaluedGold;
+    float ChainGlow=>Mathf.Clamp(1-(now-comboAt)/.75f,0,1);
     void ComboFx(Run.Payment p)
     {
+        // Repeated payouts keep their multiplier without interrupting the action.
+        if(run.ChainLength<=announcedLinks)return;
+        announcedLinks=run.ChainLength;
+        revaluedGold=p.Revalued;
+        sound.Play("combo",.84f+.1f*announcedLinks);
+        RevalueTrail(p);
         Pop(p.Who,p.Combo+"!",Cyan,25,1f,92);
-        Call($"{p.Who.Name}, {p.Combo}!  수당 ×{p.Factor}",Cyan,1.6f,2);
+        Call($"{p.Who.Name}, {p.Combo}!  누적 수당 전체 ×{p.Factor}",Cyan,1.6f,2);
         // Turn the stake panel to the chain table and light the row that paid.
         if(panelTab==0){panelTab=1;autoTab=true;}
         comboRow=Array.IndexOf(Run.Combos,p.Combo);comboAt=now;
@@ -152,6 +164,9 @@ public partial class Game
     void ResetShow()
     {
         bubbles.Clear();
+        // Resuming a match must not announce an already activated tier again.
+        announcedLinks=run.ChainLength;
+        comboRow=-1;comboAt=-9;revaluedGold=0;
         Array.Clear(wounds);Array.Clear(vowed);
         firstBlood=lowShown=false;
         callTime=0;callRank=0;

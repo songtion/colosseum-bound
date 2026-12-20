@@ -138,6 +138,10 @@ public partial class Game
     void DrawRewardTags()
     {
         if(phase==Phase.Betting || phase==Phase.Result && resultTime>.6f)return;
+        // Reserve the announcer's space now. Its overlay is painted after the
+        // battle and would otherwise cover a payout above the back row.
+        if(ShowingCall)occupied.Add(CallPlate().Grow(4));
+        if(messageTime>0)occupied.Add(new(478,83,644,52));
         foreach(var r in rewards)
         {
             if(r==null)continue;
@@ -157,16 +161,18 @@ public partial class Game
             float y=Math.Clamp(anchor.Y-73-23*r.Age,99,488);
             // Resolve nameplate collisions before ordinary damage numbers.
             var tag=new Rect2(x-w/2,y-21,w,42);
-            for(int j=0;j<5;j++)
+            float side=x>=800?1:-1;
+            for(int j=0;j<12;j++)
             {
+                int column=j%3;
+                float dx=column==0?0:(column==1?side:-side)*(w+20);
+                float dy=(j/3) switch{0=>0,1=>-43,2=>43,_=>-86};
+                var next=new Rect2(x-w/2+dx,y-21+dy,w,42);
+                if(next.Position.Y<77 || next.End.Y>=542 || next.Position.X<10 || next.End.X>1590)continue;
                 bool clash=false;
-                foreach(var taken in occupied) if(taken.Intersects(tag)){clash=true;break;}
-                if(!clash)break;
-                if(tag.Position.Y>127)tag.Position-=new V(0,31);
-                else
-                {
-                    tag.Position=new V(Math.Clamp(x-w/2+(j%2==0?-1:1)*(w+26),12,1588-w),y-21);
-                }
+                foreach(var taken in occupied)if(taken.Intersects(next)){clash=true;break;}
+                if(clash)continue;
+                tag=next;break;
             }
             x=tag.GetCenter().X;y=tag.GetCenter().Y;
             var gold=new Color(Yellow,opacity);

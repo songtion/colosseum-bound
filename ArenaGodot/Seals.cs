@@ -31,7 +31,7 @@ public partial class Game
         if(run.SealCard>=0)
             list.Add(new(2,new("c9a227"),"재발동 인장",Run.Traits[run.SealCard].Name+": 경기마다 처음 세 번의 발동이 두 배",1));
         if(run.Signed>=0)
-            list.Add(new(0,new("1f6f6a"),"전속 계약",run.SignedName+"을(를) 지목한 경기는 모든 카드 ×1.5 · 죽으면 끝",1));
+            list.Add(new(0,new("1f6f6a"),"전속 계약",run.SignedName+" 재지목 시 전투 카드 +50% · 죽으면 끝",1));
         // Clauses of the pact in force, in the lender's red.
         (Run.Oath Id,string Name,string Detail)[] oaths=
         {
@@ -41,7 +41,7 @@ public partial class Game
             (Run.Oath.BeastNight,"맹수의 밤","매 경기 맹수 난입 · 맹수를 잡으면 60G"),
             (Run.Oath.Bloodbath,"피바다 조항","모든 카드 ×1.5 · 생존자 한 명 감소"),
             (Run.Oath.Rebond,"되빚","경기마다 남은 빚 +12%"),
-            (Run.Oath.Leash,"목줄","첫 경기 배당 ×3 · 전투력 4~6위만 지목")
+            (Run.Oath.Leash,"목줄","첫 경기 4~6위 배당 ×3 · 탈락 시 판돈만큼 빚 증가")
         };
         foreach(var o in oaths)
             if(run.Sworn(o.Id))list.Add(new(4,new("8e1414"),o.Name,o.Detail,1));

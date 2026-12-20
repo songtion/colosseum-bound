@@ -44,11 +44,13 @@ public partial class Game
         {
             int good=c-ItemCases;
             run=Run.Restore(new Run(seed).Capture() with
-                {Gold=300,Cards=new[]{23,33,50,57},CardLevels=new[]{1,1,1,1},Brands=null,Pocket=new[]{good}});
+                {Gold=300,Cards=new[]{23,33,50,57},CardLevels=new[]{1,1,1,1},Brands=null,Pocket=new[]{good},
+                 Fingers=good is Run.Painkiller or Run.FingerJar?1:0,Oaths=good==Run.Truce?(int)Run.Oath.Bloodbath:0});
         }
         BindRun();Hook();
         foreach(var f in match.Fighters)actors[f.Kind].Reset(f);
-        run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());
+        if(c<ItemCases || !Run.SharedBottle(c-ItemCases))
+            run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());
         GD.Print($"CASE {c} begin");
     }
 
@@ -151,13 +153,14 @@ public partial class Game
         {
             case 0 when caseClock>.2f:
             {
-                goalBefore=match.Goal;oddsBefore=run.OddsQuarters(run.Pick);
+                goalBefore=match.Goal;oddsBefore=run.OddsQuarters(run.Pick??match.Fighters.OrderByDescending(f=>f.Power).First());
                 levelBefore=run.CardLevels[0];cardsBefore=run.Cards.Count;
                 hazardsSeen.Clear();
                 var hazard=run.OnHazard;
                 run.OnHazard=(h,strike)=>{if(strike)hazardsSeen.Add(h.Name);hazard?.Invoke(h,strike);};
                 bool card=Run.Goods[good].Card;
-                if(good==Run.Brand)UseGood(0,1,0);
+                if(Run.SharedBottle(good)){OfferBottle(0);run.Bet(match.Fighters.OrderByDescending(f=>f.Power).First());}
+                else if(good==Run.Brand)UseGood(0,1,0);
                 else UseGood(0,card?0:-1,-1);
                 if(run.Pocket.Count!=0){NextCase($"GOOD {good} {name} FAIL still in pocket: {message}");return;}
                 step++;caseClock=0;break;

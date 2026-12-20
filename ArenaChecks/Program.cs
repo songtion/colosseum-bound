@@ -1,7 +1,9 @@
-// dotnet run --project ArenaChecks -c Release -- [sample count] [debts] [trait price %]
+// dotnet run --project ArenaChecks -c Release -- [sample count] [debts] [ticket price %]
 // Tests use production sources. Alternate debt amounts live only in this process.
 using System.Text.Json;
 
+if (args.FirstOrDefault() == "payouts") { PayoutChecks.RunAll(); return; }
+if (args.FirstOrDefault() == "chains") { ChainSample.Compare(600); return; }
 if (args.FirstOrDefault() == "demo") { Econ.Demo(); return; }
 
 static void Check(bool valid, string message)
@@ -9,6 +11,10 @@ static void Check(bool valid, string message)
     if (!valid) throw new InvalidOperationException(message);
 }
 
+
+// A dead fighter's poison or burn can still receive kill/assist and record credit.
+static bool Posthumous(string key) => key is "지속 피해" or "처치" or "도움" or "병사" or
+    "연속 처치" or "거인 사냥" or "현상금" or "왕관" or "퍼스트킬";
 
 static void TestCombat()
 {
@@ -19,16 +25,17 @@ static void TestCombat()
         Battle a = new(seed), b = new(seed);
         a.OnEvent = (who, target, key, _) =>
         {
-            Check((who.Alive || key is "지속 피해" or "처치" or "도움") &&
-                (key is "방패" or "화염검" or "회복" or "패시브" or "돌발" || who != target), "invalid actor");
+            Check((who.Alive || Posthumous(key)) &&
+                (key is "방패" or "화염검" or "회복" or "패시브" or "돌발" or "줍기" or "엄지" || who != target), $"invalid actor {key} alive={who.Alive} self={who==target}");
             Check(a.Alive >= a.Goal && a.Alive == a.Fighters.Count(f => f.Alive), "over-elimination");
         };
         for (int day = 1; day <= 6; ++day)
         {
             Check(a.Day == day && a.Time == 0 && a.Alive == 8 && a.Fighters.Count == 8, "new round");
             Check(a.Fighters.Select(x => x.Kind).Distinct().Count() == 8, "duplicate class");
-            if(day==1) Check(a.Fighters.Any(f=>f.Species=="오크") && a.Fighters.Any(f=>f.Species=="엘프"), "opening cast");
-            Check(a.Goal == (day % 2 == 0 ? 2 : 3), "survivor count");
+            Check(a.Fighters.All(f=>!string.IsNullOrWhiteSpace(f.Species)), "missing species");
+            var entry = a.Fighters.ToDictionary(f => f.Kind, f => f.Hp);
+            Check(a.Goal == (day == 1 ? 4 : a.GoalOn(day)) && a.Goal is >= 1 and <= 4, "survivor count");
             var ranks = a.Fighters.OrderByDescending(f => f.Power).ToArray();
             foreach (var f in ranks)
             {
@@ -97,8 +104,8 @@ static void TestCombat()
                     Check(f.Name != old.Name && f.Hp == f.MaxHp, "incorrect newcomer");
                 else
                 {
-                    int heal = (old.MaxHp * 3 + 5) / 10;
-                    Check(f.Hp == Math.Min(old.MaxHp, old.Hp + heal), "overnight healing");
+                    int heal = (Math.Max(0, entry[f.Kind] - old.Hp) * 3 + 3) / 4;
+                    Check(f.Hp == Math.Min(old.MaxHp, Math.Max(old.Hp + heal, (old.MaxHp + 1) / 2)), "overnight healing");
                     Check(f.Species==old.Species,"survivor species changed");
                     Check((f.ArtId, f.Element, f.PassiveId, f.HasArt, f.HasFinisher) ==
                         (old.ArtId, old.Element, old.PassiveId, old.HasArt, old.HasFinisher), "survivor loadout changed");
@@ -138,7 +145,7 @@ static void TestReversals()
             bool expectKill = false;
             b.OnEvent = (actor, target, key, value) =>
             {
-                Check((actor.Alive || key is "지속 피해" or "처치" or "도움") && b.Alive >= b.Goal, "kill beyond survivor limit");
+                Check((actor.Alive || Posthumous(key)) && b.Alive >= b.Goal, $"kill beyond survivor limit {key} alive={actor.Alive} {b.Alive}/{b.Goal}");
                 if (expectKill)
                 {
                     Check(key == "처치" && actor == source && target == pushed, "missing ring-out kill");
@@ -248,7 +255,7 @@ static void TestConditions()
             ++combos[(f.HasArt ? 2 : 0) + (f.HasFinisher ? 1 : 0)];
         }
         var prices = fighters.Select(f => (f.Power, f.Chip)).ToArray();
-        // One card per event, each with its own tag: status 6G, passive 20G, skill 4G.
+        // One card per event, each with its own tag: status 12G, passive 20G, skill 4G.
         run.Cards.AddRange(new[] { 11, 12, 8 });
         run.CardLevels.AddRange(new[] { 1, 1, 1 });
         run.Bet(fighters[seed % 8]);
@@ -303,13 +310,13 @@ static void TestConditions()
         int potBase = 0, potGold = 0, extras = 0;
         run.OnPayment = p =>
         {
-            // Card money waits in the pot. A frenzy doubles it on top of what the events predict.
+            // Card money waits in the pot. A frenzy only boosts cards with a fan perk.
             if (!p.Pending) { if (p.Key != "생존") extras += p.Gold; return; }
-            potBase += (p.Frenzy ? p.Gold / 2 : p.Gold) / p.Factor;
+            potBase += p.Base;
             potGold += p.Gold;
             if (p.Key == "스킬")
             {
-                Check(p.Mask == 4 && p.Gold == Run.Traits[8].Gain * p.Factor * (p.Frenzy ? 2 : 1), "incorrect skill card");
+                Check(p.Mask == 4 && p.Gold == Run.Traits[8].Gain * p.Factor + p.Revalued, "incorrect skill card");
                 ++skillPayments[p.Who.Kind];
             }
             if (p.Key is "상태이상" or "패시브")
@@ -317,7 +324,7 @@ static void TestConditions()
                 Check(p.Mask == (p.Key == "상태이상" ? 1 : 2), "wrong condition trait");
                 if (p.Key == "패시브")
                 {
-                    Check(p.Gold == Run.Traits[12].Gain * p.Factor * (p.Frenzy ? 2 : 1), "wrong passive payment");
+                    Check(p.Gold == Run.Traits[12].Gain * p.Factor + p.Revalued, "wrong passive payment");
                     ++passivePayments[p.Who.Kind];
                     if (p.Who.HasFinisher) ++finishersPaid;
                     else ++genericPaid;
@@ -350,7 +357,7 @@ static void TestConditions()
                 skillPayments[f.Kind] == (backed ? f.Casts : 0), "missing or duplicate ability payment");
         }
         Check(potBase == expected, "duplicate status or passive income");
-        Check(run.Pot == 0 && run.Actions == (run.Pick.Alive ? potGold : 0) + extras &&
+        Check(run.Pot == 0 && run.Actions == extras && run.BankedPot == (run.Pick.Alive ? potGold : 0) &&
             run.Forfeit <= potGold && (run.Pick.Alive ? run.Forfeit == 0 : run.Forfeit > 0 || potGold == 0),
             "the pot follows the pick");
     }
@@ -428,13 +435,13 @@ static void TestFireSword()
                 f.Element == original[f.Kind].Element && f.Attack == (original[f.Kind].Attack * 14 + 5) / 10,
                 "enchantment display, natural element or attack changed");
         }
-        int procs = 0, frenzyBonus = 0;
+        int procs = 0, chainBonus = 0;
         int potGold = 0, extras = 0;
         r.OnPayment = p =>
         {
             if (!p.Pending) { if (p.Key != "생존") extras += p.Gold; return; }
             potGold += p.Gold;
-            frenzyBonus += p.Gold - (p.Frenzy ? p.Gold / 2 : p.Gold) / p.Factor;
+            chainBonus += p.Gold - p.Base;
         };
         r.OnEvent = (source, victim, key, value) =>
         {
@@ -465,7 +472,7 @@ static void TestFireSword()
                 for (int i = 0; i < f.Buildup.Length; ++i)
                     Check(i == 3 || f.Buildup[i] == 0, "hidden elemental buildup under fire sword");
         }
-        Check(b.Done && potGold == procs * Run.Traits[11].Gain + frenzyBonus && r.Actions == (pick.Alive ? potGold : 0) + extras, "burn income counted ticks as procs");
+        Check(b.Done && potGold == procs * Run.Traits[11].Gain + chainBonus && r.Actions == extras && r.BankedPot == (pick.Alive ? potGold : 0), "burn income counted ticks as procs");
         paid += procs;
         b.NextDay();
         foreach (var f in b.Fighters.Where(f => f.Returning))
@@ -478,15 +485,14 @@ static void TestFireSword()
 }
 
 int n = args.Length > 0 ? int.Parse(args[0]) : 64;
-if (args.Length > 1)
-{
-    var schedule = args[1].Split(',').Select(int.Parse).ToArray();
-    Check(schedule.Length == Run.Debts.Length && schedule.All(x => x > 0), "invalid schedule");
-    schedule.CopyTo(Run.Debts, 0);
-}
 // ARENA_ECONOMY_ONLY=1 skips the rule checks while tuning prices.
 if (Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY") == null)
 {
+    WagerChecks.RunAll();
+    PayoutChecks.RunAll();
+    StarterChecks.RunAll();
+    CoopChecks.RunAll();
+    Console.WriteLine("Co-op OK | shared fight, synchronized orders, restored results and locked odds");
     TestCombat();
     TestReversals();
     TestConditions();
@@ -497,23 +503,28 @@ if (Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY") == null)
     Econ.TestDebt();
     Econ.TestSavedContract();
     Econ.TestAgreements();
-Extra.TestGoods();
-Extra.TestCrowd();
-Extra.TestCombos();
-Extra.TestFortune();
-Extra.TestPot();
-Extra.TestNotes();
-Extra.TestSavings();
-Extra.TestThinning();
-Extra.TestHazards();
+    Extra.TestGoods();
+    Extra.TestCrowd();
+    Extra.TestCombos();
+    Extra.TestFortune();
+    Extra.TestPot();
+    Extra.TestNotes();
+    Extra.TestSavings();
+    Extra.TestThinning();
+    Extra.TestHazards();
 }
 if (n > 0)
 {
     int prices = args.Length > 2 ? int.Parse(args[2]) : 100;
     Check(prices is >= 1 and <= 1000, "invalid card price percentage");
-    for (int i = 0; i < Run.Traits.Length; ++i)
-        Run.Traits[i] = Run.Traits[i] with {Price = Math.Max(1, (Run.Traits[i].Price * prices + 50) / 100)};
+    // Apply trial values after the regression checks against production defaults.
+    if (args.Length > 1)
+    {
+        var schedule = args[1].Split(',').Select(int.Parse).ToArray();
+        Check(schedule.Length == Run.Debts.Length && schedule.All(x => x > 0), "invalid schedule");
+        schedule.CopyTo(Run.Debts, 0);
+    }
     Console.WriteLine($"Economy | {n} seeds each, card prices {prices}%, no throws | {string.Join(" / ", Run.Debts)}");
-    Console.WriteLine("Strategy   | cumulative repayment rate | median gross per contract | mean cards, levels, paid rerolls | mean added stake | mean days skipped, credit purchases");
-    foreach (string strategy in Econ.Strategies) Econ.Estimate(strategy, n);
+    Console.WriteLine("Strategy   | cumulative repayment rate | median gross per contract | mean cards, levels, paid rerolls | mean stake | mean days skipped, notes");
+    foreach (string strategy in Econ.Strategies) Econ.Estimate(strategy, n, prices);
 }

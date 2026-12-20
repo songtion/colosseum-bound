@@ -1,0 +1,131 @@
+using Godot;
+using System.Linq;
+
+// --proof=<folder> --checkpoint-probe=throw-input. All pickups and releases
+// enter through the same input router as mouse clicks and hotkeys in play.
+public partial class Game
+{
+    void CheckThrowInput()
+    {
+        const int crown=18,fan=25,bouquet=26;
+        void Left(Vector2 at,bool down)
+        {
+            using var e=new InputEventMouseButton{ButtonIndex=MouseButton.Left,Position=at,Pressed=down};
+            HandlePlayInput(e);
+        }
+        void Move(Vector2 at)
+        {
+            using var e=new InputEventMouseMotion{Position=at,ButtonMask=MouseButtonMask.Left};
+            HandlePlayInput(e);
+        }
+        void SlotClick(int slot)
+        {
+            var point=SupplyBtn(slot).GetCenter();
+            Left(point,true);Left(point,false);
+        }
+        void Press(Key code)
+        {
+            using var e=new InputEventKey{Keycode=code,Pressed=true};
+            HandlePlayInput(e);
+            e.Pressed=false;
+            HandlePlayInput(e);
+        }
+        void ResumeFlights()
+        {
+            var expected=shots.Select(s=>(s.Item,s.Pos,s.Time)).ToArray();
+            Verify(SaveNow(),"throw input save");
+            ReadProgress();
+            Verify(restored!=null && saved!=null,"throw input reload");
+            LoadContract();
+            Verify(phase==Phase.Fight && paused && aim<0 && !charging &&
+                shots.Select(s=>(s.Item,s.Pos,s.Time)).SequenceEqual(expected),"resume each flight exactly once");
+            Press(Key.Space);
+            Verify(!paused,"resume battle by keyboard");
+        }
+
+        var target=new Vector2(704,320);
+        var outside=new Vector2(473,724);
+        switch(step)
+        {
+            case -1:
+                Verify(IsCheck && checkName=="throw-input" &&
+                    savePath==ProjectSettings.GlobalizePath("user://smoke-test-throw-input.json"),"isolated throw input save");
+                title=false;mouse=Vector2.Zero;
+                var inv=new int[Run.Items.Length];
+                inv[crown]=inv[fan]=inv[bouquet]=1;
+                run=Run.Restore(new Run(347).Capture() with {Inventory=inv,ItemBonus=1});
+                BindRun();FinishEntry();speed=1;
+                run.Bet(match.Fighters.MaxBy(f=>f.Power));
+                step=0;clock=0;break;
+            case 0 when clock>.35f:
+                Press(Key.Space);
+                Verify(phase==Phase.Fight && run.ItemSlot(0)==crown && run.ItemSlot(1)==fan &&
+                    run.ItemSlot(2)==bouquet,"three stocked hotkeys");
+                step++;break;
+            case 1 when match.Time>.4f:
+                SlotClick(0);
+                Verify(aim==crown && hand.Visible && !charging && shots.Count==0,"click picks up the crown");
+                Left(target,true);
+                Verify(charging,"start charging over the arena");
+                step++;break;
+            case 2 when charge>.16f:
+                StopCharge(); // Same callback as losing window focus while held.
+                Left(target,false);
+                Verify(!charging && charge==0 && aim==crown && hand.Visible && run.Inventory[crown]==1 &&
+                    shots.Count==0,"focus loss cancels power only, late release is harmless");
+                Left(target,true);
+                Verify(charging,"retry without reselecting the crown");
+                step++;break;
+            case 3 when charge>.55f:
+                var adjusted=new Vector2(908,295);
+                Move(adjusted);
+                Verify(sightLine==adjusted,"motion updates aim after charging starts");
+                var plan=PlanThrow();
+                Move(outside);
+                Verify(sightLine==adjusted,"moving over the panel preserves the last arena point");
+                SnapshotView("01-retry");
+                Left(outside,false);
+                Left(outside,false);
+                Verify(!charging && aim<0 && shots.Count==1 && shots[0].Item==crown && shots[0].Pos==plan.Pos &&
+                    run.Inventory[crown]==0,"release below arena launches once at the last valid aim");
+                Verify(run.ItemSlot(0)<0 && run.ItemSlot(1)==fan && run.ItemSlot(2)==bouquet,
+                    "remaining hotkeys do not shift");
+                ResumeFlights();
+                Verify(run.ItemSlot(0)<0 && run.ItemSlot(1)==fan && run.ItemSlot(2)==bouquet,
+                    "empty slot survives reload");
+                Press(Key.Key1);SlotClick(0);
+                Verify(aim<0 && run.Inventory[fan]==1 && shots.Count==1,"empty first slot cannot consume the fan");
+                Press(Key.Key2);
+                Verify(aim==fan && hand.Visible && !charging,"second hotkey still equips fan");
+                Left(target,true);
+                step++;break;
+            case 4 when charge>.35f:
+                SnapshotView("02-second-hotkey");
+                Left(target,false);
+                Verify(shots.Count(s=>s.Item==fan)==1 && run.Inventory[fan]==0 && run.ItemSlot(2)==bouquet,
+                    "fan released and third slot stable");
+                // Equip immediately, before the previous hand animation finishes.
+                Press(Key.Key3);
+                Verify(aim==bouquet && hand.Visible,"third hotkey interrupts follow-through");
+                Left(target,true);
+                step++;break;
+            case 5 when charge>.20f:
+                Left(target,false);
+                Verify(shots.Count(s=>s.Item==fan)==1 && shots.Count(s=>s.Item==bouquet)==1 &&
+                    run.Inventory.Sum()==0,"two simultaneous projectiles, each item spent once");
+                ResumeFlights();
+                int count=shots.Count;
+                Press(Key.Key2);SlotClick(2);Left(target,true);Left(target,false);
+                Verify(aim<0 && !charging && shots.Count==count && run.Inventory.Sum()==0,
+                    "empty hotkeys and clicks cannot manufacture throws");
+                step++;clock=0;break;
+            case 6 when clock>.15f:
+                Verify(shots.Any(s=>s.Item==bouquet && s.Time>0),"restored projectile advances");
+                SnapshotView("03-resumed");
+                Verify(Forget(),"remove isolated throw input save");
+                GD.Print("THROW INPUT OK");
+                step++;GetTree().Quit();break;
+        }
+        Verify(clock<15,"throw input timeout at step "+step);
+    }
+}

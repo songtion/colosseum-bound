@@ -5,14 +5,14 @@ using V=Godot.Vector2;
 
 public partial class Game
 {
-    Texture2D oaths,seals;
+    Texture2D oaths,seals,stakes;
 
-    // The same 5x5 plate supplies the shelf, the hand and the enlarged inspection.
-    // The plate holds the first 23 cards. The rest wear a stand-in until they are drawn.
+    // The shelf, hand and inspection share the original plate and a 2×2 wager plate.
     const int Etched=23;
     void DrawEtching(int id,Rect2 frame,Color trim)
     {
         if(id<Etched)DrawPrint(oaths,5,id,frame,trim);
+        else if(IsStakeCard(id))DrawPrint(stakes??=GD.Load<Texture2D>("res://Art/Stakes.png"),2,id-Run.HighRoller,frame,trim);
         else DrawStandIn(id,frame,trim);
     }
     void DrawSeal(int id,Rect2 frame,Color trim)=>DrawPrint(seals,3,id,frame,trim);
@@ -41,25 +41,149 @@ public partial class Game
                 { CardPopup(run.Sale[i],SaleBtn(i),true);return; }
         for(int i=0;i<run.Cards.Count;i++)
             if(CardBtn(i).HasPoint(mouse))
-            { CardPopup(run.Cards[i],CardBtn(i),false);return; }
+            { CardPopup(run.Cards[i],CardBtn(i));return; }
     }
-    void CardPopup(int id,Rect2 anchor,bool shop)
+    static string StarterAction(int id,bool shortForm=false) => id switch
+    {
+        0=>shortForm?"이후 스킬":"세 번째 정타 → 이후 스킬",
+        1=>shortForm?"이후 정타":"회피 → 이후 정타",
+        3=>shortForm?"이후 정타":"처치 → 경기 종료 전 정타",
+        4=>shortForm?"이후 반격":"패링 → 같은 상대에게 첫 반격 적중",
+        _=>""
+    };
+    string LastAction(int id)
+    {
+        var f=run.Pick;
+        if(f==null)return "";
+        string action=id switch
+        {
+            0=>$"정타 {f.Hits}회",1=>$"회피 {f.Dodges}회",
+            3=>$"처치 {f.Kills}회",4=>$"패링 {f.Parries}회",_=>""
+        };
+        return $"직전 경기   {f.Name} · {action}";
+    }
+    void DrawCardGuide()
+    {
+        if(run.Selection>=0 || goodAim>=0)return;
+        string guide=null;
+        if(run.StarterOffer(0) || run.StarterOffer(1))
+            guide="시작 두 칸 중 먼저 산 한 장만  ·  다음 경기 첫 연계에 팟 +8G";
+        else if(run.FirstPurchase is {Card:var id} && run.StarterReady(id))
+            guide=$"{Run.Traits[id].Name}  ·  {StarterAction(id)}  ·  다음 경기 1회 +8G";
+        else if(run.PartnerOf(run.SuggestedCard) is >=0 and var partner)
+            guide=$"연계 추천   {Run.Traits[partner].Name} + {Run.Traits[run.SuggestedCard].Name}  ·  한 경기에서 둘 다 발동";
+        if(guide!=null)Text(guide,790,585,20,Yellow,0,716);
+    }
+    static bool IsStakeCard(int id) => id is >=Run.HighRoller and <=Run.Cautious;
+    string StakeEffect(int id,int level) => id switch
+    {
+        Run.HeadPrice=>level==1?"판돈 10%":$"10% ×{Run.LevelRate(level)}",
+        Run.AllFunds=>$"연계 +{run.StakeBoost(id,level)}",
+        Run.Cautious=>$"첫 ×{run.StakeBoost(id,level)}",
+        _=>$"×{run.StakeBoost(id,level):0.##}"
+    };
+    string CardUpgrade(int id,int level) => IsStakeCard(id)
+        ? $"Lv{level} 강화  ·  {StakeEffect(id,level)}"
+        : $"Lv{level} 강화  ·  수당 ×{Run.LevelRate(level)}";
+
+    // Conditions are live while wagering and locked to the opening purse in combat.
+    (string,Color) StakeCondition(int id)
+    {
+        if(phase==Phase.Betting && !run.CanStartStake)return ("보험료 부족",Red);
+        if(run.StakeActive(id))
+        {
+            if(id==Run.HeadPrice)return ("처치마다 지급",Cyan);
+            if(id==Run.Cautious && run.RawPot>0)return ("첫 수당 지급됨",Soft);
+            return (phase==Phase.Betting?"조건 충족":id==Run.Cautious?"첫 수당 대기":"적용 중",Cyan);
+        }
+        if(phase!=Phase.Betting)return ("조건 미달",Soft);
+        int half=(int)((run.Gold+1L)/2);
+        return id switch
+        {
+            Run.HighRoller=>half>run.StakeLimit?("판돈 한도 부족",Soft):($"{half}G 이상",Soft),
+            Run.AllFunds=>run.Insured?("보험 가입 중",Soft):run.Gold>run.StakeLimit?("올인 불가",Soft):($"{run.Gold}G 올인",Soft),
+            _=>($"최소 {run.StakeFloor}G",Soft)
+        };
+    }
+
+    void StakeCardTip(int id,Rect2 r,int owned,bool buying)
+    {
+        int current=owned<0?0:run.CardLevels[owned];
+        int level=Math.Clamp(current+(buying?1:0),1,Run.MaxCardLevel);
+        string rarity=Run.Traits[id].Rarity switch {2=>"희귀",1=>"고급",_=>"일반"};
+        string status=buying && current>0 && level>current?$"Lv{current} → Lv{level}":$"{rarity} · Lv{level}";
+        string boost=StakeEffect(id,level);
+        string line=id switch
+        {
+            Run.HighRoller=>$"보유금의 절반 이상을 걸면 수당 {boost}",
+            Run.HeadPrice=>"처치마다 판돈의 10% 지급  ·  최소 1G",
+            Run.AllFunds=>$"올인하면 연계 배수 +{run.StakeBoost(id,level)}",
+            _=>$"최소 판돈을 걸면 첫 수당 ×{run.StakeBoost(id,level)}"
+        };
+        string note=id switch
+        {
+            Run.HighRoller=>"경기 중 보유금이 바뀌어도 유지",
+            Run.HeadPrice=>level==1?"1G 단위로 반올림  ·  판돈 15G면 기본 2G":$"반올림 후 레벨 배수 ×{Run.LevelRate(level)} 적용",
+            Run.AllFunds=>"보유금을 전부 걸면 첫 수당부터 적용",
+            _=>"동시에 터진 첫 수당은 모두 적용"
+        };
+        float x=r.Position.X,y=r.Position.Y;
+        Text(status,x+519,y+34,19,Cyan,1,171);
+        Text(line,x+163,y+82,19,White,-1,354);
+        Text(note,x+163,y+112,17,Soft,-1,354);
+        pen.DrawLine(new(x+15,y+155),new(x+520,y+155),Bronze);
+        bool head=id==Run.HeadPrice;
+        string link=head?"연계에 포함":"연계 카드 수는 그대로";
+        if(phase==Phase.Shop)
+        {
+            string offer=buying && current>0?$"{StakeEffect(id,current)} → {boost}":boost;
+            Text($"{offer}  ·  {link}",x+270,y+176,17,Yellow,0,506);
+            return;
+        }
+        var (state,tint)=StakeCondition(id);
+        string result=head && owned>=0?$"처치마다 {run.CardValue(owned)}G":state;
+        Text($"판돈 {run.Stake}G  ·  {result}  ·  {link}",x+270,y+176,17,tint,0,506);
+    }
+
+    void CardPopup(int id,Rect2 anchor,bool shop=false)
     {
         var c=Run.Traits[id];
         float cx=anchor.GetCenter().X;
+        int saleSlot=shop && station==Station.Machine ? Array.IndexOf(run.Sale,id) : -1;
+        bool offer=run.StarterOffer(saleSlot), lesson=offer || !shop && run.StarterReady(id);
+        bool example=lesson && phase==Phase.Shop;
+        int partner=saleSlot>=0?run.PartnerOf(id):-1;
+        float height=IsStakeCard(id)?198:lesson?226:partner>=0?192:159;
         // Keep the formula and the source card visible even during a payout.
-        // At the machine the card opens beside the cursor.
-        var r=phase==Phase.Shop ? PopupNear(new V(540,159))
-            : new Rect2(Math.Clamp(cx-270,18,1042),377,540,159);
+        // Put the shelf inspection to the right of the glass so all prices
+        // and the other two cards remain visible when comparing them.
+        var r=saleSlot>=0 ? new Rect2(1038,106,540,height)
+            : phase==Phase.Shop ? PopupNear(new V(540,height))
+            : new Rect2(Math.Clamp(cx-270,18,1042),536-height,540,height);
         float x=r.Position.X, y=r.Position.Y;
         Slab(new Rect2(r.Position+new V(5,6),r.Size).Grow(5),new Color(0,0,0,.6f));
         Box(r,new Color("1c1411"),Brass);
         DrawEtching(id,new(x+14,y+14,131,131),Bronze);
         int owned=run.Cards.IndexOf(id);
-        string status=owned>=0?$"Lv{run.CardLevels[owned]}"+(run.CardLevels[owned]>1?$" (수당 ×{Run.LevelRate(run.CardLevels[owned])})":""):(Run.Rare(id)?"희귀":"");
         Text(c.Name,x+163,y+34,25,White,-1,177);
-        Text(status,x+519,y+34,19,Cyan,1,171);
         pen.DrawLine(new(x+162,y+58),new(x+520,y+58),Bronze,2);
+        if(IsStakeCard(id)){StakeCardTip(id,r,owned,saleSlot>=0);return;}
+        string status=owned>=0?$"Lv{run.CardLevels[owned]}"+(run.CardLevels[owned]>1?$" (수당 ×{Run.LevelRate(run.CardLevels[owned])})":""):(Run.Rare(id)?"희귀":"");
+        if(offer)status=$"시작 · {c.Tag} · 티켓 2장";
+        Text(status,x+519,y+34,19,Cyan,1,171);
+        if(lesson)
+        {
+            if(example)Text(LastAction(id),x+163,y+82,18,Soft,-1,356);
+            Text(c.Explain,x+163,y+(example?111:86),18,White,-1,356);
+            Text(StarterAction(id),x+163,y+(example?139:116),18,Yellow,-1,356);
+            pen.DrawLine(new(x+15,r.End.Y-68),new(x+521,r.End.Y-68),Bronze);
+            Text((example?"다음":"이번")+" 경기 1회만  ·  팟 +8G에 생존 배당만 적용",x+270,r.End.Y-46,18,Cyan,0,505);
+            string note=id==3?"마지막 처치로 경기가 끝나면 추가금 없음":
+                offer?"시작 두 칸 중 먼저 산 한 장에만 적용":"일반 카드 수당은 계속 지급";
+            Text(note,x+270,r.End.Y-20,16,Soft,0,505);
+            return;
+        }
+        if(partner>=0)Text($"연계 추천  ·  {Run.Traits[partner].Name}와 같은 경기에서 발동",x+270,r.End.Y-24,18,Cyan,0,510);
         string text=c.Explain;
         const int size=19;
         float Width(string str)=>font.GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
@@ -169,7 +293,8 @@ public partial class Game
             DrawOrnament(new(x+side*52,y+141),trim);
         }
         int level=run.CardLevels[i];
-        string badge=trait.Gain>0?run.CardValue(i)+"G":trait.Badge;
+        bool fixedAmount=trait.Gain>0 || (id==Run.HeadPrice && phase!=Phase.Shop);
+        string badge=fixedAmount?run.CardValue(i)+"G":IsStakeCard(id)?StakeEffect(id,level):trait.Badge;
         Text(badge,x,y+141,22,pulse>0?White:Yellow,0,66);
         if(run.TwinCard==id)Text("쌍둥이 ×2",x,y+12,14,Cyan,0,110);
         if(level>1)
@@ -178,9 +303,17 @@ public partial class Game
             var tab=new Rect2(r.End.X-74,y-9,80,24);
             Slab(tab.Grow(1),Ink,5);
             Slab(tab,level>=Run.MaxCardLevel?Yellow:Brass,4);
-            Text("Lv"+level+"  ×"+Run.LevelRate(level),tab.GetCenter().X,tab.GetCenter().Y,15,Ink,0,72);
+            string rank=IsStakeCard(id) && id!=Run.HeadPrice?"Lv"+level:"Lv"+level+"  ×"+Run.LevelRate(level);
+            Text(rank,tab.GetCenter().X,tab.GetCenter().Y,15,Ink,0,72);
         }
         Text(trait.Name,x,y+164,19,White,0,118);
+        if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
+        {
+            var (state,tint)=StakeCondition(id);
+            Text(state,x,y+185,15,tint,0,121);
+        }
+        else if(run.StarterReady(id))
+            Text(StarterAction(id,true)+" +8G",x,y+185,15,Cyan,0,121);
         if(pulse<=0)return;
         pen.DrawSetTransform(V.Zero);
         if(flare<=0)return;

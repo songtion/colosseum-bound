@@ -246,7 +246,9 @@ public sealed partial class Battle
 
     public List<Fighter> Fighters { get; } = new(8);
     public int Day { get; private set; } = 1;
-    public int Goal => Math.Clamp(GoalOn(Day) + _goalShift, 1, 4);
+    // Prices use the advertised count even if a bottle changes the cutoff at the gate.
+    public int OpeningGoal { get; private set; }
+    public int Goal => Math.Clamp(OpeningGoal + _goalShift, 1, 4);
     // How many walk out is drawn per day from the seed: 4 at 39%, 3 at 33%,
     // 2 at 22%, 1 at 6% (the owner's 35/30/20/5, scaled to a whole). The
     // first day always lets four out.
@@ -471,6 +473,8 @@ public sealed partial class Battle
         _pending = _ticks = _strikeId = 0;
         Zones.Clear();
         ResetRecords();
+        OpeningGoal = GoalOn(Day);
+        _inbox.Clear();
         if (Day != 1) _rng.Shuffle(_order);
         var tiers = Day >= _tierDay ? DayTiers(previous) : null;
         int sum = 0;
@@ -517,6 +521,7 @@ public sealed partial class Battle
     {
         if (Done || _ticks != 0 || f == null || !Fighters.Contains(f) || f.Luck > 0 || points <= 0) return;
         points = Math.Min(points, MaxFavor);
+        if (Outbox != null) { Outbox(f.Kind, FavorItem + points); return; }
         _pickups.Add(new Pickup(Day, 0, f.Kind, FavorItem + points));
         f.Favor(points);
     }
@@ -524,9 +529,15 @@ public sealed partial class Battle
     public void Give(Fighter f, int item)
     {
         if (Done || f == null || !f.Alive || !Fighters.Contains(f) || item is < 0 or >= OrderKinds) return;
+        if (Outbox != null) { Outbox(f.Kind, item); return; }
         _pickups.Add(new Pickup(Day, _ticks, f.Kind, item));
-        if (item < ItemKinds) ++Picked[f.Kind];
+        if (item < ItemKinds)
+        {
+            ++Picked[f.Kind];
+            OnDelivery?.Invoke(f, item, thrower, true);
+        }
         Supply(f, item);
+        if (item < ItemKinds) OnDelivery?.Invoke(f, item, thrower, false);
     }
 
     // The effect alone. The arena's own item shower is not a recorded pickup.
@@ -557,8 +568,51 @@ public sealed partial class Battle
         _pending += (double)dt * 60;
         while (!Done && _pending >= 1 - TickTolerance)
         {
+            // Waiting on the host must not bank an extra tick or produce an invalid checkpoint.
+            if (_ticks >= TickLimit) { _pending = 0; break; }
             --_pending;
-            Advance();
+            for (int i = 0; i < _inbox.Count; ++i)
+            {
+                var order = _inbox[i];
+                if (order.Tick > _ticks) continue;
+                _inbox.RemoveAt(i--);
+                Apply(order.Kind, order.Item, order.Mine, order.Sender);
+            }
+            // A scheduled shove can already have dropped the last casualty over the edge.
+            if (!Done) Advance();
+        }
+    }
+
+    // Online co-op: every machine runs the same seeded fight. Orders made here go out
+    // through Outbox, and everyone's orders come back to land on one agreed tick.
+    public Action<int, int> Outbox;
+    public int TickLimit = int.MaxValue;
+    readonly List<(int Tick, int Kind, int Item, bool Mine, int Sender)> _inbox = new();
+    // Only a confirmed arena pickup has a recipient. Neither local aim nor a
+    // delayed network order can predict who was alive at the landing tick.
+    internal Action<Fighter, int, int, bool> OnDelivery { get; set; }
+    int thrower;
+    // Everyone sees the same effects, but a card that pays its thrower is personal.
+    internal bool IsRemoteThrow { get; private set; }
+    public void Schedule(int tick, int kind, int item, bool mine = true, int sender = 0) => _inbox.Add((tick, kind, item, mine, sender));
+    public void ClearOrders() => _inbox.Clear();
+    public void Apply(int kind, int item, bool mine = true, int sender = 0)
+    {
+        var f = Fighters.Find(g => g.Kind == kind);
+        var box = Outbox;
+        Outbox = null;
+        IsRemoteThrow = !mine;
+        thrower = sender;
+        try
+        {
+            if (item > FavorItem) Bless(f, item - FavorItem);
+            else Give(f, item);
+        }
+        finally
+        {
+            IsRemoteThrow = false;
+            thrower = 0;
+            Outbox = box;
         }
     }
 

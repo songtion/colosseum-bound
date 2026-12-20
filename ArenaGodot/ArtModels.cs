@@ -18,7 +18,7 @@ public partial class Game
     const float ScarLife = 6f;
     static readonly W SunFx = new W(-.4f, .8f, .45f).Normalized();
     static readonly Color Steel = new("c9d3dc"), DarkRock = new("4d3b34"), Coal = new("2b2224"), IceSolid = new("bfe9ff"),
-        Wood = new("6b4a2f"), Gilt = new("e8b84a"), Scale = new("8f2a17"), Spore = new("4f6b2a"), Gore = new("8c1418");
+        Wood = new("6b4a2f"), Gilt = new("e8b84a"), ScaleTone = new("8f2a17"), Spore = new("4f6b2a"), Gore = new("8c1418");
 
     void ResetModels()
     {
@@ -665,12 +665,12 @@ public partial class Game
                     {
                         float s = k / 5f;
                         W p = root + Sky * (1.6f * s * up) + RadialFx(clock * 3.2f + i * 2.1f + s * 2.5f) * (.2f * s) + look * (.25f * s * s);
-                        Frustum(prev, p - prev, (.16f - .07f * (s - .2f)) * up, (.16f - .07f * s) * up, k % 2 == 0 ? Scale : Coal, 5);
+                        Frustum(prev, p - prev, (.16f - .07f * (s - .2f)) * up, (.16f - .07f * s) * up, k % 2 == 0 ? ScaleTone : Coal, 5);
                         prev = p;
                     }
-                    Rock(prev + look * .12f, .17f * up, i, Scale);
+                    Rock(prev + look * .12f, .17f * up, i, ScaleTone);
                     W jaw = look.Cross(Sky) * .07f;
-                    Spike(prev + look * .1f + Sky * .05f, prev + look * .5f * up + Sky * .09f, .07f * up, Scale, 4);
+                    Spike(prev + look * .1f + Sky * .05f, prev + look * .5f * up + Sky * .09f, .07f * up, ScaleTone, 4);
                     Spike(prev + look * .1f - Sky * .07f, prev + look * .45f * up - Sky * .12f, .06f * up, Coal, 4);
                     Rock(prev + jaw + Sky * .1f, .035f * up, 1, Ember);
                     Rock(prev - jaw + Sky * .1f, .035f * up, 2, Ember);

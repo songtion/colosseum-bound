@@ -41,7 +41,7 @@ public sealed partial class Battle
     // on a big pot, the patron goads, the crowd throws gifts, and bottles drunk
     // before the gate opens change the day.
     public const int MarkBig = 30, MarkShort = 31, GoadOrder = 32, GiftOrder = 33, FewerOrder = 34, MoreOrder = 35,
-        PlankOrder = 36, StirOrder = 40; // StirOrder + hazard kind
+        PlankOrder = 36, TwoFewerOrder = 37, ResetGoalOrder = 38, StirOrder = 40; // StirOrder + hazard kind
     public const int OrderKinds = 48;
 
     // By fighter kind, for today's match.
@@ -253,6 +253,8 @@ public sealed partial class Battle
                 return true;
             case FewerOrder: if (_ticks == 0) _goalShift = -1; return true;
             case MoreOrder: if (_ticks == 0) _goalShift = 1; return true;
+            case TwoFewerOrder: if (_ticks == 0) _goalShift = -2; return true;
+            case ResetGoalOrder: if (_ticks == 0) _goalShift = 0; return true;
             case PlankOrder: f.Unsteady = true; return true;
             default:
                 if (item < StirOrder || item >= OrderKinds) return item is > 26 and < OrderKinds;

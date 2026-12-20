@@ -53,7 +53,15 @@ public sealed partial class Run
     // The terms of the pact about to be signed.
     int NextRound => Math.Min(Round+1,Debts.Length-1);
     // Usury is retired: savings interest was removed. Its ID stays for old saves.
-    bool DealValid(int id) => id!=Usury && id!=TicketLoan && (id!=BloodCard || BloodTarget().Id>=0);
+    static bool KillCard(int id) => id is 3 or 13 or ContractKill or 32 or Spree or Keg or 35 or Deathbed or Bottom;
+    bool DealValid(int id) => id switch
+    {
+        Usury or TicketLoan => false,
+        BloodCard => BloodTarget().Id>=0,
+        Unbeaten => NextRound<Debts.Length-1,
+        BloodPact => Cards.Any(KillCard),
+        _ => true
+    };
     // The red note of this renewal, or -1. It does not change when the desk is visited again.
     public int DealOffer => Offers.FirstOrDefault(o=>o.Red)?.Arg ?? -1;
     int DealDraw()
@@ -92,11 +100,11 @@ public sealed partial class Run
         BloodCard=>BloodTarget() is var t && t.Slot<0 ? $"희귀 카드 {Traits[t.Id].Name} 한 장"
             : $"{Traits[t.Id].Name}  Lv{CardLevels[t.Slot]} → Lv{CardLevels[t.Slot]+1}",
         FirstBet=>$"다음 계약 동안 내 선수가 퍼스트킬을 따낼 때마다 {FirstBetGain[NextRound]}G",
-        Unbeaten=>"다음 계약 세 경기를 모두 치르고 한 번도 안 죽으면 그다음 계약 빚 −15%",
+        Unbeaten=>$"3경기 전부 생존 시 그다음 빚 −{Debts[Math.Min(NextRound+1,Debts.Length-1)]*15/100}G (15%)",
         LongShot=>"다음 계약 동안 생존 배당 ×1.5",
         BeastNight=>"다음 계약 동안 매 경기 맹수 난입, 내 선수가 맹수를 잡으면 60G",
         Bloodbath=>"다음 계약 동안 모든 카드 ×1.5",
-        Rebond=>"다음 계약 빚 −20%",
+        Rebond=>$"다음 계약 빚 −{Debts[NextRound]/5}G (20%)",
         TicketLoan=>"서명할 때 티켓 6장",
         Leash=>"다음 계약 첫 경기의 생존 배당 ×3",
         DoubleLife=>"다음 계약 첫 경기의 생존 보상 ×2",
@@ -109,18 +117,18 @@ public sealed partial class Run
     {
         QuickCash=>$"다음 계약 빚 +{CashDebt[NextRound]}G",
         BloodCard=>$"다음 계약 빚 +{BloodDebt[NextRound]}G",
-        DoubleLife=>"지목 선수가 죽으면 빚 + 판돈의 50%",
+        DoubleLife=>$"탈락 시 빚 +판돈의 50% · {OpeningStake}G면 +{OpeningStake/2}G",
         HitList=>$"1위가 살아남으면 빚 +{HitDebt[NextRound]}G",
         BloodPact=>$"다음 계약 빚 +{PactDebt[NextRound]}G",
         Extension=>$"다음 계약 빚 +{ExtendDebt[NextRound]}G",
         FirstBet=>$"남이 따낼 때마다 빚 +{FirstBetDebt[NextRound]}G",
-        Unbeaten=>"지목 선수가 죽을 때마다 빚 +10%",
-        LongShot=>"전투력 5위 이하만 지목, 죽을 때마다 빚 +10%",
+        Unbeaten=>$"탈락할 때마다 빚 +{(Debts[NextRound]+9)/10}G (10%)",
+        LongShot=>$"전투력 5위 이하만 지목 · 탈락마다 빚 +{(Debts[NextRound]+9)/10}G",
         BeastNight=>"맹수는 내 선수도 문다",
         Bloodbath=>"매 경기 생존자가 한 명 줄어든다",
         Rebond=>"경기마다 남은 빚 +12%",
         TicketLoan=>$"다음 계약 빚 +{TicketDebt[NextRound]}G",
-        Leash=>"첫 경기는 전투력 4~6위만 지목, 죽으면 빚 + 판돈 전액",
+        Leash=>$"4~6위만 지목 · 탈락 시 빚 +판돈 전액 ({OpeningStake}G면 +{OpeningStake}G)",
         _=>$"다음 계약 빚 +{UsuryDebt[NextRound]}G"
     };
 

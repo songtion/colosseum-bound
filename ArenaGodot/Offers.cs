@@ -10,7 +10,7 @@ public sealed partial class Run
     public static readonly string[] Combos = {"2줄 연계","3줄 연계","4줄 연계","5줄 연계","대이변"};
     public static readonly string[] ComboInfo =
     {
-        "카드 2장이 연속으로 터짐","카드 3장이 연속으로 터짐","카드 4장이 연속으로 터짐","카드 5장이 연속으로 터짐",
+        "한 경기에서 서로 다른 카드 2장 발동","한 경기에서 서로 다른 카드 3장 발동","한 경기에서 서로 다른 카드 4장 발동","한 경기에서 서로 다른 카드 5장 발동",
         "그날 전투력 꼴찌인 지목 선수가 생존 · 경기 카드 수익 전체에"
     };
     public static readonly int[] ComboStart = {2,3,4,6,2};
@@ -39,7 +39,8 @@ public sealed partial class Run
     // its place in PerkNotes), 8 the repeat seal on a card, 9 a fighter signed to the house.
     public record Offer(int Kind,int Arg,string Name,string Gain,string Cost,bool Red)
     {
-        public string Label => Kind switch
+        public string Direction { get; init; }
+        public string Label => Direction ?? Kind switch
         {
             0=>"카드 강화",1=>"연계",2=>"주머니",4=>"이변 수치",5=>"판돈",6=>"후원품",7=>"대접",8=>"인장",9=>"전속",
             _=>"붉은 쪽지 · 다음 계약 특약"
@@ -72,8 +73,7 @@ public sealed partial class Run
     Random OfferDice(int salt) =>
         new(unchecked(seed ^ ((Round+1)*0x1b873593) ^ (Redials*0x632be5ab) ^ salt));
 
-    // Every note on the desk at this renewal, taken ones included. Two white
-    // notes, one red, and the wager limit beside them until the all-in is open.
+    // Every note on the desk at this renewal, including the selected note.
     Offer[] deskCache;
     int deskKey=-1;
     Offer[] Desk()
@@ -85,6 +85,39 @@ public sealed partial class Run
         deskKey=key;
         return deskCache=DrawDesk();
     }
+    static bool CombatPayout(int id) => Traits[id].Gain>0 && id is not
+        (Upset or GroupSurvival or Narrow or Monopoly or Throne or Butcher or Supporting or FreeRide or Medals or Obituary or Junker);
+    static int Family(Offer o) => o.Kind switch
+    {
+        1 or 8 => 1, 2 or 6 => 2, 4 => 3, 9 => 4,
+        7 => PerkNotes[o.Arg].Id switch
+        {
+            Perk.Tolerance or Perk.Regular => 2, Perk.Underdog => 3,
+            Perk.Keepsake or Perk.Condolence => 5, Perk.Scribe or Perk.MedalPay => 6,
+            _=>10+o.Arg
+        },
+        _=>0
+    };
+    bool SuitsRun(Offer o) => o.Kind switch
+    {
+        1 => Cards.Count>=2, 8 => true,
+        9 => Cards.Any(CombatPayout) || Pick?.Returning==true,
+        2 => Pocket.Count>=PocketCap, 6=>ItemKindsHeld>=ItemCap || Cards.Any(c=>c is 17 or Betrayal or 29 or Trapper),
+        4 => Cards.Any(c=>Traits[c].Tag=="반격" || c==2),
+        7 => PerkNotes[o.Arg].Id switch
+        {
+            Perk.Underdog => Pick!=null && BaseOdds(Pick)>=UnderdogOdds,
+            Perk.Tamer => Cards.Contains(Mayhem),
+            Perk.Tolerance => Drinks>0 || Pocket.Any(Bottle),
+            Perk.BloodBounty => Cards.Any(KillCard),
+            Perk.Fans => Cards.Contains(Encore) || Trumpet,
+            Perk.Keepsake or Perk.Condolence => Forfeit>0,
+            Perk.MedalPay or Perk.Scribe => BoardTitles>=2 || Cards.Any(c=>Traits[c].Tag=="기록"),
+            _=>false
+        },
+        _=>false
+    };
+
     Offer[] DrawDesk()
     {
         var rng=OfferDice(0x52dce729);
@@ -100,7 +133,7 @@ public sealed partial class Run
             if(!Has(PerkNotes[i].Id) && PerkNotes[i].Id is not (Perk.Agitator or Perk.BigSpender or Perk.FourthTier)) white.Add(new(7,i,PerkNotes[i].Name,PerkNotes[i].Gain,null,false));
         if(SealCard<0 && Cards.Count>0)
         {
-            var paying=Enumerable.Range(0,Cards.Count).Where(i=>Traits[Cards[i]].Gain>0).ToArray();
+            var paying=Enumerable.Range(0,Cards.Count).Where(i=>CombatPayout(Cards[i])).ToArray();
             if(paying.Length>0)
             {
                 int slot=paying[rng.Next(paying.Length)];
@@ -108,15 +141,20 @@ public sealed partial class Run
             }
         }
         var last=Pick;
-        if(last is {Alive:true} && !SignedTo(last))
-            white.Add(new(9,last.Kind,"전속 계약",$"{last.Name}에게 도장을 찍는다. 이 선수를 지목한 경기는 모든 카드 ×1.5",null,false));
+        if(last is {Alive:true} && Signed<0)
+            white.Add(new(9,last.Kind,"전속 계약",$"{last.Name}에게 도장을 찍는다. 재지목 시 전투 중 카드 지급액 +50%",null,false));
         var notes=new System.Collections.Generic.List<Offer>();
-        for(int n=0;n<2 && white.Count>0;n++)
-        {
-            int at=rng.Next(white.Count);
-            notes.Add(white[at]);
-            white.RemoveAt(at);
-        }
+        // Offer one continuation and one different direction. Never force a card
+        // multiplier onto a rack whose cards can only pay at settlement.
+        var suited=white.Where(SuitsRun).ToArray();
+        var current=suited.Length>0 ? suited[rng.Next(suited.Length)] : white[rng.Next(white.Count)];
+        white.Remove(current);
+        var different=white.Where(o=>!SuitsRun(o) && Family(o)!=Family(current)).ToArray();
+        if(different.Length==0) different=white.Where(o=>Family(o)!=Family(current)).ToArray();
+        var alternative=different.Length>0 ? different[rng.Next(different.Length)] : white[rng.Next(white.Count)];
+        white.Remove(alternative);
+        notes.Add(suited.Length>0 ? current with { Direction="전략 유지" } : current);
+        notes.Add(suited.Length>0 ? alternative with { Direction="방향 전환" } : alternative);
         int deal=DealDraw();
         if(deal>=0) notes.Add(new Offer(3,deal,Deals[deal].Name,DealGain(deal),DealCost(deal),true));
         else if(white.Count>0) notes.Add(white[rng.Next(white.Count)]);

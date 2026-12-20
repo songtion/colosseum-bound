@@ -19,6 +19,7 @@ public partial class Game
     };
     void ShowTitle()
     {
+        CloseViewerRoom();
         title=true;help=pauseMenu=paused=leaving=false;
         ClearThrows();prompt=Prompt.None;
         CaptureMouse(false);
@@ -49,12 +50,13 @@ public partial class Game
         pauseMenu=false;help=false;
         if(phase==Phase.Shop && station==Station.Walk)CaptureMouse(!IsCheck);
     }
-    void BeginNew()
+    void BeginNew(Run.RetryChoice retry=null)
     {
         title=pauseMenu=false;
         restored=null;saved=null;saveBroken=false;lastJson=null;
         speed=1;
         Reset();
+        run.BeginRetry(retry);
         SaveNow();
         sound.Play("start");
     }

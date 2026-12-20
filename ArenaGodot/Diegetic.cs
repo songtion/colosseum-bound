@@ -178,7 +178,9 @@ public partial class Game
                     DrawEtching(id,new Rect2(card.Position.X+16,card.Position.Y+8,124,112),chosen||hot?Yellow:Bronze);
                     var c=Run.Traits[id];
                     Text(c.Name,px/2,card.Position.Y+136,19,White,0,146);
-                    if(Run.Rare(id))Text("희귀",px/2,card.Position.Y+160,15,Yellow,0,146);
+                    if(run.StarterOffer(i))Text($"시작 · {c.Tag} +8G",px/2,card.Position.Y+160,15,Cyan,0,146);
+                    else if(run.PartnerOf(id)>=0)Text(Run.Rare(id)?"희귀 · 연계 추천":"연계 추천",px/2,card.Position.Y+160,15,Cyan,0,146);
+                    else if(Run.Rare(id))Text("희귀",px/2,card.Position.Y+160,15,Yellow,0,146);
                 }
             }
             if(slide<=0)
@@ -196,7 +198,7 @@ public partial class Game
             if(hot && !ShredBtn(i).HasPoint(mouse))
             {
                 var c=Run.Traits[id];int level=run.LevelOf(id);
-                tip=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}":"새 카드  ·  눌러서 구매";
+                tip=level>=Run.MaxCardLevel?"최대 레벨":level>0?CardUpgrade(id,level+1):"새 카드  ·  눌러서 구매";
             }
         }
         // Gifts and traps.
@@ -237,10 +239,10 @@ public partial class Game
             var g=Run.Goods[id];
             GoodBottle(id,new V(px*.27f,178+(hot?-6:0)),150);
             Text(g.Name,px*.62f,70,21,White,0,px*.66f);
-            Text(g.Anytime?"언제든 사용":"베팅 때 사용",px*.62f,104,15,Soft,0,px*.66f);
+            Text(Run.SharedBottle(id)?"지목 전 선택":g.Anytime?"언제든 사용":"베팅 때 사용",px*.62f,104,15,Soft,0,px*.66f);
             EndPage();
             PriceTag(0,j,run.GoodCost(id),run.Gold>=run.GoodCost(id) && run.Pocket.Count<run.PocketCap,gold:true);
-            if(hot)tip=g.Detail+(g.Anytime?"":"  ·  베팅 화면에서 사용")+(run.Pocket.Count>=run.PocketCap?"  ·  주머니가 가득":"");
+            if(hot)tip=run.GoodOffer(id)+(run.Pocket.Count>=run.PocketCap?"  ·  주머니가 가득":"");
         }
         // The side panel: a counter and the reroll button.
         Page(ScreenXf);
@@ -266,6 +268,7 @@ public partial class Game
         EndPage();
         if(rollHot)tip="버튼을 누르면 카드 칸 3장이 한꺼번에 바뀐다.";
         DrawCabinet();
+        DrawCardGuide();
         DrawSellTags();
         // The tray at the bottom catches whatever was bought.
         foreach(var d in drops)
@@ -370,7 +373,7 @@ public partial class Game
             Text(t.Name,row.Position.X+64,row.Position.Y+17,18,White,-1,170);
             if(Run.Rare(id))Text("희귀",row.Position.X+64,row.Position.Y+40,14,Yellow,-1,90);
             Text("Lv"+level+(level>=Run.MaxCardLevel?" 최대":""),row.Position.X+250,row.Position.Y+17,16,level>=Run.MaxCardLevel?Yellow:White,-1,90);
-            Text(run.CardValue(i)+"G",row.Position.X+250,row.Position.Y+40,14,Soft,-1,90);
+            Text(IsStakeCard(id)?StakeEffect(id,level):run.CardValue(i)+"G",row.Position.X+250,row.Position.Y+40,14,Soft,-1,90);
             if(same)Text(level>=Run.MaxCardLevel?"더 못 올림":$"사면 Lv{level+1}",row.End.X-104,row.GetCenter().Y,16,Yellow,1,110);
             var sb=SellBtn(i);
             bool can=run.CanSell(i), hot=sb.HasPoint(mouse) && !handShown, armed=sellPick==i;
@@ -409,7 +412,6 @@ public partial class Game
     const int PLedger=0,PBundle=1,PBox=2,PNote=3,PCard=4,PSlip=5,PContract=6;
     readonly Dictionary<int,float> lifts=new();
     int hotProp=-1;
-    (string Text,bool Live) propLabel;
     static int PropKey(DeskProp p)=>p.Kind*16+p.Index;
     void DeskCamera()
     {
@@ -683,14 +685,10 @@ public partial class Game
         // The bundle itself is modelled; only a highlight and a slip of a tag are drawn.
         if(hot)pen.DrawRect(new Rect2(0,0,240,168),Yellow,false,6);
         else if(live)pen.DrawRect(new Rect2(0,0,240,168),new Color(Yellow,.35f+.25f*MathF.Sin(now*4)),false,4);
-        string label=desk==Desk.Notes?(run.CanRedial?$"다시 받기 티켓 {Run.RedialFee}장":"다시 받기 끝"):run.OffersOpen?"재계약 쪽지":run.CanRenew?"쪽지 골랐음":"재계약 때";
-        propLabel=(label,live);
     }
     void DrawPawnBox(bool hot)
     {
-        bool live=run.Due>0 && run.Cards.Count>0 || desk==Desk.Pawn;
         if(hot)pen.DrawRect(new Rect2(0,0,240,175),Yellow,false,6);
-        propLabel=(desk==Desk.Pawn?"닫기":"카드 맡기기",live);
     }
     void DrawNote(int i,bool hot)
     {

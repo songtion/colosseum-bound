@@ -1,7 +1,6 @@
 using Godot;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using V=Godot.Vector2;
 
 // The result sheet counts the money out step by step: what the cards left on
@@ -9,31 +8,42 @@ using V=Godot.Vector2;
 // last the odds stamped on the sum. A click or Space jumps to the end.
 public partial class Game
 {
-    // Payments made while the gates close, in order. Empty after a restore,
-    // in which case the sheet shows the finished count at once.
+    // Currency is settled exactly once, by Run. Only the reveal is timed.
     readonly List<Run.Payment> settle=new();
+    readonly List<Run.Payment> PotLines=new();
+    int recordedLines;
     bool settleSkip;
     float settleShake;
     int settleFired;
 
-    void ClearSettle(){settle.Clear();settleSkip=false;settleShake=0;settleFired=0;sparks.Clear();settleTick=0;}
+    void ClearSettle()
+    {
+        settle.Clear();PotLines.Clear();recordedLines=0;
+        settleSkip=false;settleShake=0;settleFired=0;sparks.Clear();settleTick=0;ClearRecap();
+    }
 
-    // Lines that went onto the table at the end (cards, titles, records, pot multiplier).
-    List<Run.Payment> PotLines=>settle.Where(p=>p.Pending).ToList();
-    // Paid beside the table: upsets, papers.
-    List<Run.Payment> SideLines=>settle.Where(p=>!p.Pending && p.Key!="생존").ToList();
+    // Closing cards are counted before applying the chain to all wages.
+    // The flat bonuses are already booked separately by the rules.
+    void CollectSettledCards()
+    {
+        while(recordedLines<settle.Count)
+        {
+            var p=settle[recordedLines++];
+            if(p.Pending && p.Mask!=0 && p.Key!="판 곱")PotLines.Add(p);
+            else if(p.Key=="판 곱" && p.Mask!=0)TriggerCards(p);
+        }
+    }
 
-    const float SettleStart=.9f;
-    float SettleT=>settleSkip || settle.Count==0 ? 99 : resultTime-SettleStart;
-    // Each line comes a little sooner than the one before, like a chain catching.
-    static float LineAt(int i){float t=.45f;for(int k=0;k<i;k++)t+=Math.Max(.16f,.42f-.06f*k);return t;}
-    float LinesEnd=>LineAt(PotLines.Count);
-    float SumAt=>LinesEnd+.2f;
+    const float SettleStart=.75f;
+    float SettleT=>settleSkip ? 99 : resultTime-SettleStart;
+    static float LineAt(int i){float t=.33f;for(int k=0;k<i;k++)t+=Math.Max(.15f,.36f-.06f*k);return t;}
+    float MultiplyAt=>LineAt(PotLines.Count);
+    float SumAt=>MultiplyAt+(run.RawPot>0?.58f:.14f);
     // Longer odds hold the breath a little longer before the stamp.
     float OddsHeat=>run.Pick is {} p ? Math.Clamp(MathF.Log2(run.OddsQuarters(p)/4f),0,4)/4 : 0;
     float StampAt=>SumAt+.75f+.45f*OddsHeat;
     float RollTime=>Math.Clamp(.45f+.18f*MathF.Log10(Math.Max(10,run.Actions+run.Survival)),.6f,1.4f);
-    float SettleEnd=>StampAt+RollTime+.5f;
+    float SettleEnd=>run.Pick is {Alive:true}?StampAt+RollTime+.5f:1.85f;
     float settleTick;
     // Burst sparks thrown off by the stamp.
     readonly List<(V Dir,float Speed,float Size)> sparks=new();
@@ -44,15 +54,15 @@ public partial class Game
     void TickSettle(float dt)
     {
         settleShake=Math.Max(0,settleShake-dt);
-        if(phase!=Phase.Result || settle.Count==0 || settleSkip)return;
+        if(phase!=Phase.Result || settleSkip || run.Pick is not {Alive:true})return;
+        CollectSettledCards();
         float t=SettleT;
         var lines=PotLines;
-        bool alive=run.Pick is {Alive:true};
-        // Steps: 0 opening, 1..n the lines, n+1 the sum, n+2 the stamp.
+        // Reveal the closing wages, final chain, stake and odds in that order.
         while(true)
         {
             int k=settleFired;
-            float at=k==0?0:k<=lines.Count?LineAt(k-1):k==lines.Count+1?SumAt:k==lines.Count+2?StampAt:float.MaxValue;
+            float at=k==0?0:k<=lines.Count?LineAt(k-1):k==lines.Count+1?MultiplyAt:k==lines.Count+2?SumAt:k==lines.Count+3?StampAt:float.MaxValue;
             if(t<at)break;
             if(k>=1 && k<=lines.Count)
             {
@@ -62,8 +72,13 @@ public partial class Game
                 sound.Play(p.Mask!=0?"combo":"gold",MathF.Pow(2,(k-1)/12f));
                 settleShake=Math.Max(settleShake,.08f+.03f*Math.Min(k,6));
             }
-            else if(k==lines.Count+1 && alive){sound.Play("select",.8f);sound.Play("drop",.7f);}
-            else if(k==lines.Count+2 && alive)
+            else if(k==lines.Count+1 && run.RawPot>0)
+            {
+                sound.Play("combo",1+.05f*Math.Min(run.ChainFactor,8));
+                settleShake=run.ChainFactor>1?.2f:.08f;
+            }
+            else if(k==lines.Count+2){sound.Play("select",.8f);sound.Play("drop",.7f);}
+            else if(k==lines.Count+3)
             {
                 sound.Play("metal",.62f-.1f*OddsHeat);sound.Play("combo",.8f);sound.Play("kill",.9f);
                 settleShake=.3f+.25f*OddsHeat;
@@ -77,9 +92,9 @@ public partial class Game
                 }
             }
             settleFired++;
-            if(settleFired>lines.Count+2)break;
+            if(settleFired>lines.Count+3)break;
         }
-        if(alive && t>StampAt+.1f && t<StampAt+.1f+RollTime)
+        if(t>StampAt+.1f && t<StampAt+.1f+RollTime)
         {
             settleTick-=dt;
             if(settleTick<=0)
@@ -99,12 +114,12 @@ public partial class Game
         var lines=PotLines;
         var shake=settleShake>0?new V(MathF.Sin(now*90)*7*settleShake/.3f,MathF.Cos(now*77)*4*settleShake/.3f):V.Zero;
         pen.DrawLine(new(270,356),new(1330,356),Bronze,2);
-        pen.DrawLine(new(800,366),new(800,438),new Color(Bronze,.6f),1);
+        if(!Settling){DrawReceipt(pick,alive);return;}
 
-        // Left: the table. What the match left on it, then each closing line.
         int rest=run.Actions;
         if(!alive)
         {
+            pen.DrawLine(new(800,366),new(800,438),new Color(Bronze,.6f),1);
             // The pick fell: the table burns, only papers are left.
             int lost=run.Forfeit;
             float burn=Ease(t/.9f);
@@ -123,115 +138,110 @@ public partial class Game
             }
             if(t>.8f)Text("몰수",300,404,16,Red,-1);
             float y=430;
-            if(t>1.3f && rest>0)Text($"죽어도 건진 돈  +{rest}G",300,y,16,Cyan,-1,460);
+            if(t>1.3f && rest>0)Text(CashDetail(),300,y-3,16,Cyan,-1,460);
             Text($"{pick?.Name} 탈락",1060,380,22,Red,0,460);
             if(t>.5f)Text($"판돈 {run.TotalStake}G 몰수",1060,410,18,Red,0,460);
-            if(t>1.4f || settle.Count==0)Text("+"+(run.Actions+run.Survival)+"G",1180,478,36,run.Actions>0?Yellow:Soft);
+
             return;
         }
 
-        int banked=run.BankedPot;
-        int added=lines.Sum(p=>p.Gold);
-        int start=settle.Count==0?banked:Math.Max(0,banked-added);
-        // The running pot: everything shown so far.
-        double shown=start;
+        int pot=run.SettledPot;
+        long sum=(long)pot+run.TotalStake;
+        double raw=run.RawPot;
+        float lastHit=0;
         int visible=0;
-        float punch=0;
         for(int i=0;i<lines.Count;i++)
         {
             float age=t-LineAt(i);
-            if(age<0)break;
-            shown+=lines[i].Gold*Ease(age/.2f);
-            visible++;
-            punch=Math.Max(punch,1-age/.25f);
+            raw-=lines[i].Base*(1d-Ease(age/.17f));
+            if(age>=0){visible++;lastHit=Math.Max(lastHit,1-age/.22f);}
         }
-        if(t>=SumAt)shown=banked;
-        Text("판 위의 돈",300,374,17,Soft,-1);
-        Text((int)Math.Round(shown)+"G",770,374,(int)(24*(1+.4f*punch)),punch>0?White.Lerp(Cyan,1-punch):Cyan,1,260);
-        if(visible>0 && t<SumAt)
+        int wages=(int)Math.Max(0,Math.Round(raw));
+        float mul=MultiplyAt,add=SumAt,stamp=StampAt;
+        string odds=Run.FormatOdds(run.OddsQuarters(pick));
+        bool showLink=run.RawPot>0;
+        // The four slots are replaced in place by the four accounting totals
+        // when the stamp lands. Keep the final receipt hidden until the roll.
+        void Slot(int col,string label,string amount,Color ink,float at,float hit=0)
         {
-            float age=t-LineAt(visible-1);
-            if(age<.6f)Text("+"+lines[visible-1].Gold+"G",690,352-30*Ease(age/.6f),(int)(20+8*(1-age/.6f)),new Color(Yellow,1-age/.6f),1,200);
+            float x=404+264*col;
+            if(col>0)pen.DrawLine(new(x-132,267),new(x-132,339),Bronze,1);
+            float age=t-at;
+            bool active=age>=0;
+            float pop=Math.Max(hit,active?Math.Max(0,1-age/.23f):0);
+            if(pop>0)Slab(new Rect2(x-124,263,248,80),new Color(ink,.17f*pop));
+            Text(label,x,279,17,active?Soft:Bronze);
+            var offset=shake*pop;
+            Text(active?amount:"· · ·",x+offset.X,318+offset.Y,(int)(31+12*pop),
+                active?ink.Lerp(White,pop):Bronze,0,228);
         }
-        Text($"경기 중 번 돈  {start}G",300,398,15,Soft,-1,330);
-        // The last few lines that arrived, newest at the bottom.
-        int from=Math.Max(0,visible-2);
-        for(int i=from;i<visible;i++)
+        Slot(0,"특성 수당",wages+"G",White,0,lastHit);
+        Slot(1,"최종 연계",showLink?"×"+run.ChainFactor:"—",Cyan,mul);
+        Slot(2,"판돈","+"+run.TotalStake+"G",Brass,add);
+        if(t<stamp)
         {
-            var p=lines[i];
-            float age=t-LineAt(i);
-            float y=420+(i-from)*20-8*(1-Ease(age/.25f));
-            var c=new Color(p.Key=="판 곱"?Yellow:White,Ease(age/.2f));
-            string label=p.Key=="판 곱"?"판 곱":p.Key;
-            Text($"+ {label}",300,y,15,c,-1,120);
-            Text($"+{p.Gold}G",770,y,15,c,1,140);
-        }
-
-        // Right: the stake and the table come together, then the odds land.
-        int quarters=run.OddsQuarters(pick);
-        string odds=Run.FormatOdds(quarters);
-        int sum=(int)Math.Min(int.MaxValue,(long)run.TotalStake+banked);
-        float slide=Ease((t-SumAt)/.45f);
-        if(t<SumAt)
-        {
-            Text($"판돈 {run.TotalStake}G",1060,380,20,Yellow,0,460);
-            Text($"배당 {odds}",1060,408,17,Soft,0,460);
+            Slot(3,"생존 배당",odds,Yellow,stamp);
+            if(t>add)
+            {
+                float fill=(t-add)/(stamp-add);
+                pen.DrawArc(new(1184,318),26,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*fill,36,Yellow,3);
+            }
         }
         else
         {
-            // "판돈" from the right, "판 위" from the left, meeting in the middle.
-            var o=shake;
-            float gap=40*(1-slide);
-            Text($"판돈 {run.TotalStake}G",960-gap+o.X,380+o.Y,19,Yellow,1,200);
-            Text("+",970+o.X,380+o.Y,19,White);
-            Text($"판 위 {banked}G",980+gap+o.X,380+o.Y,19,Cyan,-1,200);
-            if(slide>.6f)
-            {
-                float throb=t<StampAt && t>SumAt+.45f?.5f+.5f*MathF.Sin((t-SumAt)*(14+10*OddsHeat)):0;
-                Text($"= {sum}G",1060+o.X,408+o.Y,(int)(20+3*throb),new Color(White.Lerp(Yellow,throb),(slide-.6f)/.4f),0,300);
-            }
-            if(t<StampAt && t>SumAt+.45f)
-            {
-                float w=(t-SumAt-.45f)/Math.Max(.01f,StampAt-SumAt-.45f);
-                var at=new V(1240,394)+new V(MathF.Sin(now*60)*3*w,0);
-                pen.DrawArc(at,34,-Mathf.Pi/2,-Mathf.Pi/2+Mathf.Tau*w,32,new Color(Yellow,.7f),3);
-                Text("×?",at.X,at.Y,22,new Color(Soft,.6f+.4f*w),0,140);
-            }
-        }
-        if(t>=StampAt)
-        {
-            float s=t-StampAt;
-            float pop=s<.18f?2.6f+OddsHeat-(1.6f+OddsHeat)*(s/.18f):1;
-            var at=new V(1240,394)+shake;
+            float s=t-stamp;
+            float pop=1+(1.3f+OddsHeat)*(1-Ease(s/.28f));
+            V center=new V(1184,303)+shake;
             foreach(var sp in sparks)
             {
-                float life=1-s/.7f;
+                float life=1-s/.61f;
                 if(life<=0)break;
-                var head=new V(1240,394)+sp.Dir*sp.Speed*Ease(s/.7f);
+                var head=center+sp.Dir*(sp.Speed*.54f)*Ease(s/.61f);
+                // Keep sparks off the side sheets and the tab buttons.
+                if(head.X>1335 || head.Y<145)continue;
                 pen.DrawLine(head-sp.Dir*sp.Size*4*life,head,new Color(Yellow.Lerp(White,life),life),sp.Size);
             }
-            pen.DrawCircle(at,34*pop,new Color("5a1d10",Math.Min(1,s*6)));
-            pen.DrawArc(at,34*pop,0,Mathf.Tau,32,Yellow,3);
-            Text(odds,at.X,at.Y,(int)(26*pop),Yellow,0,140);
-            if(s<.12f)pen.DrawRect(new Rect2(246,74,1108,468),new Color(1,.85f,.5f,.25f*(1-s/.12f)));
+            float radius=43*pop;
+            pen.DrawCircle(center,radius,new Color("5a1d10",Math.Min(1,s*10)));
+            pen.DrawArc(center,radius,0,Mathf.Tau,44,Yellow,3);
+            pen.DrawArc(center,radius-5,0,Mathf.Tau,44,Brass,1);
+            Text(odds,center.X,center.Y,(int)(25*pop),Yellow,0,radius*1.7f);
+            if(s<.12f)pen.DrawRect(new Rect2(246,74,1108,468),new Color(1,.85f,.5f,.22f*(1-s/.12f)));
         }
-        // The final number rolls up from the sum to the payout.
-        int final=run.Actions+run.Survival;
-        if(t>=StampAt)
+
+        string detail=t<mul ? visible>0?$"{lines[visible-1].Key}   ·   수당 +{lines[visible-1].Base}G"
+                :showLink?"특성 수당 합산":"판돈 정산"
+            :showLink || run.FlatPot>0?$"{PotDetail(wages)}  =  팟 {pot}G":$"팟 {pot}G";
+        Text(detail,289,380,20,Cyan,-1,642);
+        if(t>=add)
+            Text($"팟 {pot}G + 판돈 {run.TotalStake}G"+(t>=stamp?$"    →    {sum}G {odds}  =  {run.Survival}G":$"  =  {sum}G"),
+                289,417,19,White,-1,642);
+        if(rest>0 && t>=stamp)Text(CashDetail(),1304,430,15,Cyan,1,352);
+        if(t<0)return;
+        // Carry the same subtotal through the chain and the wager before
+        // rolling the survival return. Extras are added after the odds.
+        long value=wages;
+        string caption="특성 수당";
+        if(t>=mul)
         {
-            float roll=Ease((t-StampAt-.1f)/RollTime);
-            int value=(int)(sum+(final-sum)*(double)roll);
-            bool done=roll>=1;
-            float land=done?Math.Max(0,1-(t-StampAt-.1f-RollTime)/.25f):0;
-            int size=36+(int)(10*settleShake/.3f)+(int)(12*land);
-            Text("+"+value+"G",1180+shake.X,478+shake.Y,size,land>0?White.Lerp(Yellow,1-land):Yellow);
-            if(t>StampAt+.1f+RollTime*.6f)
-            {
-                float y=438;
-                if(rest>0)Text($"그 밖의 돈  +{rest}G",300,y+22,15,Cyan,-1,460);
-            }
+            value=wages+(long)Math.Round((pot-wages)*(double)Ease((t-mul)/.36f));
+            caption="최종 팟";
         }
-        else Text("정산 중…",1180,478,20,Soft);
-        if(run.BoardTitles>0 && t<SumAt)Text($"칭호 {run.BoardTitles}개  ·  기록 카드는 여기서 터진다",1060,432,14,Soft,0,460);
+        if(t>=add)
+        {
+            value=pot+(long)Math.Round(run.TotalStake*(double)Ease((t-add)/.37f));
+            caption="배당 전";
+        }
+        if(t>=stamp)
+        {
+            float roll=Ease((t-stamp-.08f)/RollTime);
+            value=sum+(long)Math.Round((run.Survival-sum)*(double)roll);
+            caption="생존 수령";
+            if(roll>=1){value+=rest;caption="총수령";}
+        }
+        float hit=Math.Max(0,1-Math.Abs(t-(stamp+.08f+RollTime))/.23f);
+        Text(caption,1026,400,17,Soft,0,144);
+        Text(value+"G",1304+shake.X,398+shake.Y,36+(int)(10*hit+17*settleShake),
+            Yellow.Lerp(White,hit),1,203);
     }
 }

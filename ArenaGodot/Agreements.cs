@@ -16,7 +16,9 @@ public sealed partial class Run
     public bool CanRenew => Phase==Phase.Shop && Due==0 && Round<Debts.Length-1;
     public const int Term=3;
     public int RepayTickets => RoundTickets;
-    public int Principal => Debts[Round];
+    // Keep the face value on a first contract signed before the new opening target.
+    int openingPrincipal=Debts[0];
+    public int Principal => Round==0 ? openingPrincipal : Debts[Round];
     public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due;
 
     // A full rack must give up a card for a new bonus card. An owned one levels up.

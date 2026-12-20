@@ -78,12 +78,12 @@ public partial class Game
             pen.DrawLine(new(x+14,y+137),new(r.End.X-14,y+137),Bronze);
             Paragraph(c.Explain,x+16,y+162,17,229,White,3,25);
             // What the purchase changes for this rack.
-            string note=level>=Run.MaxCardLevel?"최대 레벨":level>0?$"Lv{level+1} 강화  ·  수당 ×{Run.LevelRate(level+1)}":"새 카드";
+            string note=level>=Run.MaxCardLevel?"최대 레벨":level>0?CardUpgrade(id,level+1):"새 카드";
             pen.DrawRect(new(x+10,r.End.Y-41,165,31),new Color("241916"));
             Text(note,x+92,r.End.Y-26,16,level>0?Yellow:Soft,0,157);
             Button(ShredBtn(i),run.ShredPrice==0?"분쇄":"분쇄 "+run.ShredPrice+"장",new Color("7d7468"),14,run.CanShred(i) && run.Tickets>=run.ShredPrice);
         }
-        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":"카드가 연속으로 터지면 곱해지고, 같은 카드는 레벨이 올라";
+        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":"한 경기에서 서로 다른 카드가 터지면 연계가 올라. 같은 카드를 사면 레벨이 올라";
         DrawGoodsRow(ref tip);
         Text(tip,1152,575,18,run.Selection>=0 || goodAim>=0?Yellow:Soft,0,790);
     }
@@ -92,7 +92,7 @@ public partial class Game
         // Laid out on a 688×510 sheet, then drawn at K so it covers less of the arena.
         const float K=.77f,w=688,h=510;
         var p=actors[f.Kind].Base;
-        float gap=56,x=p.X>800?p.X-w*K-gap:p.X+gap,y=140;
+        float gap=56,x=Math.Clamp(p.X>800?p.X-w*K-gap:p.X+gap,10,1590-w*K),y=140;
         V At(float px,float py)=>new(x+px*K,y+py*K);
         void Fill(float px,float py,float pw,float ph,Color c)=>pen.DrawRect(new(At(px,py),new V(pw,ph)*K),c);
         void Put(string s,float px,float py,int size,Color c,int anchor=0,float max=1000)
@@ -181,15 +181,15 @@ public partial class Game
             "검투사 위에 마우스를 올려 기술을 확인해. 지목한 선수가 죽이거나 죽을 때 화면이 다가가며 느려져.",
             "전투력은 스킬과 성격을 빼고 계산해. 약할수록 배당이 높아.",
             $"계약마다 사채업자가 밑천을 빌려줘. 한 명만 지목해. 판돈은 최소 5G·가진 돈의 {Run.FloorOfPurse}% 중 큰 쪽, 최대 가진 돈의 {Run.StakeShares[0]}%와 빚의 {Run.BaseShare}% 중 큰 쪽(가진 돈 전부·빚의 {Run.TableShares[0]}%를 넘지 못함).  5G 미만이면 사채업자가 손가락 하나를 담보로 자르고 빚의 {Run.RushShare}%를 급전으로 줘(빚은 1.5배). 손가락이 잘리면 던질 때 포물선이 앞쪽 절반만 보여.",
-            "살아남는 게 전부야. 카드로 번 돈은 판 위에 쌓이고, 살아남으면 (판돈 + 판 위의 돈) × 배당을 받아. 죽으면 둘 다 잃어.",
-            "판 위의 돈에도 배당이 곱해져. 배당 높은 약한 선수가 카드를 많이 터뜨리고 살아남으면 크게 불어나.",
-            "같은 카드를 또 사면 레벨이 올라. 레벨마다 수당이 2배씩 더 붙어서 Lv2는 3배, Lv6은 11배야. 필요 없는 내 카드는 자판기에서 팔 수 있어.",
+            "생존하면 (판돈 + 특성 수당 합 × 최종 연계 + 고정 보너스) × 배당을 받아. 탈락하면 판돈과 팟을 잃어.",
+            "첫 상점의 두 시작 카드 중 먼저 산 한 장은 다음 경기에서 표시된 동작을 잇는 순간 8G를 한 번 더 쌓아.",
+            "같은 카드를 또 사면 레벨이 올라. 큰손·전 재산·소심한 도박꾼은 판돈에 따라 배수를 올려. 목숨값은 처치할 때마다 연계 수당을 더해.",
             "관중 열기가 가득 차면 열광이 터져. 앵콜 같은 열광 카드와 조항이 이때 돈을 벌어.",
             "경기가 끝나면 점수판에서 기록 카드가 터져. 칭호는 관련 카드나 조항이 있을 때만 돈이 돼.",
             "빚을 다 갚고 재계약할 때 쪽지를 하나 골라. 티켓은 빚을 갚을 때 1장 받고, 일찍 갚으면 건너뛴 날마다 1장을 더 받아. 진열대 다시 뽑기는 골드로 내고, 쓸 때마다 1.2배씩 비싸져. 재계약하면 값이 조금 올라. 티켓은 돈으로 살 수 없어. 붉은 쪽지는 다음 계약에 붙는 특약이야.",
-            "카드가 연속으로 터지면 곱해져. 3초 동안 안 터지면 다시 처음부터야. 이변은 지목 선수의 운이야.",
-            "자판기 암거래 물건은 주머니에 넣었다가 베팅 화면에서 써. 안 살 카드는 분쇄할 수 있어.",
-            "후원품은 칸마다 하나, 처음 2칸이고 쪽지로 4칸까지 늘어. 숫자키나 칸으로 집고, 떨어뜨릴 곳을 좌클릭으로 길게 눌렀다 떼. 붉은 함정은 떨어진 곳 주변 선수에게 걸려.",
+            "한 경기에서 서로 다른 수당이 터지면 ×2 → ×3 → ×4 → ×6. 먼저 쌓은 수당까지 전부 새 배수를 받아. 다음 경기부터 다시 시작해.",
+            "공용주는 지목 전에 골라. 협동은 과반이 동의해야 해. 폭탄주를 낸 사람은 맞히면 병값에도 배당을 받아.",
+            "첫 경기는 연막 구슬과 돌풍 부채 중 하나가 무료야. 숫자키나 칸으로 집고 경기장에서 길게 눌렀다 떼.",
             "지하실에서 WASD로 이동하고 E로 책상, 자판기, 철문을 이용해. 책상에 카드를 맡겨 빚을 깔 수도 있어.",
             "돈이 모자라면 마감 전 한 번 외상으로 후원품과 술을 살 수 있어. 정가의 1.5배가 빚에 더해져.",
             "완납 후 남은 경기를 건너뛰면 압류품을 받아. 계약을 갱신하면 새 돈을 빌려 다음 판으로 가.",

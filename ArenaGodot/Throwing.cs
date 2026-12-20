@@ -134,10 +134,21 @@ public partial class Game
         bursts.Clear();
         CancelAim();
     }
+    static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <548;
+    void TrackAim(V point)
+    {
+        if(OnPitch(point))sightLine=point+DrunkSway;
+    }
+    // Losing focus is not a throw. Drop the charge, leaving the item in hand.
+    void StopCharge()
+    {
+        charging=false;
+        charge=0;
+    }
     void CancelAim()
     {
         aim=tossedItem=-1;
-        charging=false;charge=toss=0;
+        StopCharge();toss=0;
         if(hand!=null)hand.Visible=false;
     }
     void ReadyThrow(int item)
@@ -152,15 +163,19 @@ public partial class Game
 
     void StartCharge()
     {
-        if(aim<0 || phase!=Phase.Fight || charging)return;
-        charging=true;charge=0;sightLine=mouse+DrunkSway;
+        if(aim<0 || phase!=Phase.Fight || !OnPitch(mouse))return;
+        if(run.Inventory[aim]<=0){CancelAim();return;}
+        // A new press is also a safe retry if the last mouse-up was lost.
+        paused=false;
+        charging=true;charge=0;TrackAim(mouse);
     }
 
     void UpdateHand(float dt)
     {
         if(aim>=0)
         {
-            if(mouse.Y is >68 and <548)sightLine=mouse+DrunkSway;
+            if(run.Inventory[aim]<=0){CancelAim();return;}
+            TrackAim(mouse);
             if(charging)charge=Math.Min(1,charge+dt/ChargeSeconds);
             hand.ShowItem(aim,charge,0,dt,cam.Fov);
         }
@@ -221,11 +236,13 @@ public partial class Game
     }
     void ReleaseThrow()
     {
-        if(aim<0 || phase!=Phase.Fight || !charging || run.Inventory[aim]<=0)return;
-        // Dragged from the item slot and let go over the panel: keep holding it.
-        if(mouse.Y is <=68 or >=548){charging=false;charge=0;return;}
-        sightLine=mouse+DrunkSway;
+        if(!charging)return;
+        if(aim<0 || phase!=Phase.Fight || run.Inventory[aim]<=0){CancelAim();return;}
+        // Only a press inside the arena can charge. Keep its last valid aim
+        // through a release over the HUD, exactly where the guide remained.
+        TrackAim(mouse);
         var shot=PlanThrow();
+        LogThrow(shot.Item);
         SpawnShot(shot);
         run.Inventory[aim]--;
         releasePower=charge;
@@ -288,7 +305,12 @@ public partial class Game
                 if(mode==2)
                 {
                     // Bursts where it comes to rest, over everyone inside the ring.
-                    if(arrival){foreach(var g in near)match.Give(g,s.Item);Burst(s);}
+                    if(arrival)
+                    {
+                        foreach(var g in near)match.Give(g,s.Item);
+                        if(near.Count==0)LogMiss(s.Item,"범위 안에 선수가 없었어");
+                        Burst(s);
+                    }
                     if(s.Time<s.Rest+.25f)continue;
                 }
                 else if(near.Count>0 && !(mode==3 && !arrival))
@@ -296,14 +318,19 @@ public partial class Game
                     match.Give(near[0],s.Item);
                     if(mode!=0)Burst(s);
                 }
-                else if(mode==3){if(arrival)Burst(s);if(s.Time<s.Rest+.25f)continue;}
+                else if(mode==3)
+                {
+                    if(arrival){LogMiss(s.Item,"사거리 밖");Burst(s);}
+                    if(s.Time<s.Rest+.25f)continue;
+                }
                 // A trap lies armed on the stone for twelve seconds.
                 else if(s.Time<s.Rest+(mode==1?12:6))continue;
+                else LogMiss(s.Item,mode==1?"밟은 선수가 없어 해제":"아무도 줍지 않아 소멸");
             }
             else
             {
                 // Thrown wide or rolled over the lip: it drops into the pit.
-                if(!s.Fell){s.Fell=true;Say(s.Time<s.Duration+.05f?"후원품이 낭떠러지로 떨어졌다.":"굴러가던 후원품이 낭떠러지로 떨어졌다.");}
+                if(!s.Fell){s.Fell=true;LogMiss(s.Item,s.Time<s.Duration+.05f?"장외":"굴러서 장외");}
                 if(s.Place(s.Time).Y>-6)continue;
             }
             s.Model.QueueFree();shots.RemoveAt(i);

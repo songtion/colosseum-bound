@@ -41,7 +41,7 @@ public partial class Game
                 flights.Add(new CashFlight{
                     Impact=source.Pos,Spread=side*(random.Next(94,121)+14*(j/2)),
                     Start=new V(side*random.Next(12,23),random.Next(-7,8)),
-                    End=new(random.Next(1244,1538),704),
+                    End=new(random.Next(1244,1538),phase==Phase.Fight?778:704),
                     Size=random.Next(8,12),Arc=random.Next(57,96),Flip=random.NextSingle()*Mathf.Tau,
                     Time=-.013f*j,Span=.56f+.11f*random.NextSingle()});
             }
@@ -52,7 +52,7 @@ public partial class Game
         for(int j=0;j<count && flights.Count<56;j++)
             flights.Add(new CashFlight{
                 Start=p+new V(random.Next(-18,19),random.Next(-12,13)),
-                End=new(random.Next(1244,1538),705),
+                End=new(random.Next(1244,1538),phase==Phase.Fight?778:705),
                 Size=random.Next(8,14),Arc=random.Next(79,151),
                 Time=-.022f*j,Span=.39f+random.NextSingle()*.095f});
     }
@@ -114,9 +114,28 @@ public partial class Game
         Text(CashNumber+"G",x+CashKick*MathF.Cos(81*cashAge)*4,y+CashKick*MathF.Sin(61*cashAge)*6,
             27+(int)(10*CashKick),CashHue,1,126);
     }
-    void DrawCash()
+    // The old earnings are enhanced too. The additional coins visibly leave
+    // the cards which already paid, independently of the fighter's new wage.
+    void RevalueTrail(Run.Payment payment)
     {
-        if(cashAge>1.07f && flights.Count==0)return;
+        if(payment.Revalued<=0)return;
+        int old=run.FiredMask & ~payment.Mask;
+        for(int i=0;i<run.Cards.Count;i++)
+        {
+            if((old & 1<<i)==0)continue;
+            var card=CardBtn(i);
+            int count=Math.Clamp((int)MathF.Sqrt(payment.Revalued),1,4);
+            for(int k=0;k<count && flights.Count<56;k++)
+                flights.Add(new CashFlight{
+                    Start=new(card.GetCenter().X+(k%2==0?27:-27),727),
+                    End=new(1264+((41*i+79*k)%251),782),
+                    Size=9+k,Arc=140+22*k,Flip=i+k*.58f,
+                    Time=-.034f*(i+k),Span=.43f+.03f*k
+                });
+        }
+    }
+    void DrawCashFlights()
+    {
         foreach(var f in flights)
         {
             if(f.Time<0)continue;
@@ -166,15 +185,21 @@ public partial class Game
                 }
             }
         }
+    }
+    void DrawCash()
+    {
+        if(phase!=Phase.Fight)DrawCashFlights();
         if(cashAge>=1.07f || cashChange==0)return;
         bool spent=cashChange<0;
-        V pos=arena.Visible?new(380,PurseY+20):station==Station.Machine?new(515,177):new(380,PurseY+20);
+        // The result sheet starts at y=74. Keep its date unobscured.
+        bool result=phase==Phase.Result;
+        V pos=result?new(424,41):!arena.Visible && station==Station.Machine?new(515,177):new(380,PurseY+20);
         float fade=Math.Min(1,(1.07f-cashAge)*3.4f);
-        pos.Y-=Math.Min(18,16*cashAge);
+        pos.Y-=Math.Min(result?10:18,16*cashAge);
         var color=spent?Red:Yellow;
         float kick=CashKick;
         if(spent)pen.DrawRect(new(0,0,1600,900),new Color(.64f,.03f,.01f,kick*.085f));
-        pen.DrawSetTransform(pos,kick*.12f*MathF.Sin(60*cashAge),V.One*(1+kick*.33f));
+        pen.DrawSetTransform(pos,kick*(result?.03f:.12f)*MathF.Sin(60*cashAge),V.One*(1+kick*.33f));
         pen.DrawRect(new(-81,-21,162,44),new Color(Ink,.85f*fade));
         pen.DrawRect(new(-80,-20,160,41),new Color(color,fade*.7f),false,2);
         Text((spent?"":"+")+cashChange+"G",0,0,30,new Color(color,fade),0,150);

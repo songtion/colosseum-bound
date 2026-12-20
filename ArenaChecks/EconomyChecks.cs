@@ -66,28 +66,33 @@ static class Econ
 
     public static void Demo()
     {
-        // Seeds for UI captures: the berserker is a long shot, survives day one
-        // and the first shelf leaves a partial repayment after two cards and a potion.
+        // Match ProofRun, including its legacy tier flag and ticket fixture.
         int found = 0;
-        for (int seed = 0; found < 16 && seed < 100000; ++seed)
+        for (int seed = 0; found < 16 && seed < 2000; ++seed)
         {
-            var r = new Run(seed);
+            var state = new Run(seed).Capture();
+            var r = Run.Restore(state with
+            {
+                Gold = Run.OpeningStake, StakeCap = 2, StakeLevel = 2,
+                Battle = state.Battle with { TierDay = 99 }
+            });
             var f = r.Match.Fighters.Single(f => f.Kind == 6);
-            if (f.Chip < 14) continue;
             r.Bet(f);
             r.Start();
-            bool fall = false, passive = false, finisher = false;
+            bool fall = false, passive = false, finisher = false, art = false, status = false;
             r.OnEvent = (a, b, k, v) =>
             {
-                fall |= k == "낙사" && a == f && r.Match.Time > 4.7f;
+                fall |= k == "낙사" && r.Match.Time > 4.7f;
                 passive |= k == "패시브";
                 finisher |= k == "역전기";
+                art |= k == "스킬" && v == 2;
+                status |= k == "상태이상";
             };
-            r.Step(100);
-            if (!f.Alive || !fall || !passive || !finisher) continue;
+            r.Step(120);
+            if (!f.Alive || !fall || !passive || !finisher || !art || !status || r.Gold<51 || r.Actions!=0) continue;
             r.OpenShop();
-            int left = r.Gold - r.CardPrice(r.Sale[0]) - r.CardPrice(r.Sale[2]) - Run.ItemPrice[0];
-            if (left <= 0 || left >= r.Due) continue;
+            int left = r.Gold - r.ItemCost(r.ItemStock[0]);
+            if (left <= 0 || left >= r.Due || r.CardPrice(r.Sale[0]) + r.CardPrice(r.Sale[2]) > 12) continue;
             Console.WriteLine($"{seed} {f.Name} {f.Species} | {r.Gold}G {string.Join(", ", r.Sale.Select(i => Run.Traits[i].Name))} rem={left}G");
             ++found;
         }
@@ -98,10 +103,10 @@ static class Econ
         var r = Resume(new Run(4643));
         Check(r.Phase == Phase.Betting && r.Gold == Run.Loans[0] && r.Loan == Run.Loans[0] && r.Due == Run.Debts[0] &&
             r.Cards.Count == 0 && r.Bets.Count == 0 && r.Inventory.All(v => v == 0) && r.Rush == 0 && !r.Rushed &&
-            r.Stake == Run.OpeningStake && r.TotalStake == Run.OpeningStake && r.Tier == 1, "opening loan");
-        Check(Run.Loans.Zip(Run.Debts).All(p => p.Second > p.First), "a contract that lends more than it collects");
-        Check(!r.SetStake(Run.OpeningStake) && r.SetStake(0) && r.Stake == Run.MinStake && !r.RaiseStake(-5) &&
-            r.SetStake(500) && r.Stake == r.Gold && !r.RaiseStake(5) && r.SetStake(Run.OpeningStake), "wager limits");
+            r.Stake == Run.OpeningStake && r.TotalStake == Run.OpeningStake && r.StakeCap == 0, "opening loan");
+        Check(Run.Loans.Zip(Run.Debts).All(p => p.Second >= p.First), "a contract that lends more than it collects");
+        Check(!r.SetStake(Run.OpeningStake) && r.SetStake(0) && r.Stake == r.StakeFloor && !r.RaiseStake(-5) &&
+            r.SetStake(500) && r.Stake == 40 && !r.RaiseStake(5) && r.SetStake(Run.OpeningStake), "wager limits");
         r.Start();
         Check(r.Phase == Phase.Betting, "match started without a pick");
         r.Bet(r.Match.Fighters[0]);
@@ -110,8 +115,10 @@ static class Econ
         r.Undo();
         Check(r.Pick == null, "undo");
 
-        Check(Run.TierOf(Run.TierFloor[1] - 1) == 1 && Run.TierOf(Run.TierFloor[1]) == 2 &&
-            Run.TierOf(Run.TierFloor[2] - 1) == 2 && Run.TierOf(Run.TierFloor[2]) == 3, "tier thresholds");
+        Check(r.StakeLimit == 40 && r.StakeFloor == 5, "opening table");
+        var raised = Run.Restore(r.Capture() with { StakeCap = 1 });
+        var full = Run.Restore(r.Capture() with { StakeCap = 2 });
+        Check(raised.StakeLimit==60 && full.AllIn && full.StakeLimit==r.Gold, "raised stake limits");
         Check(Run.FormatOdds(6) == "×1.5" && Run.FormatOdds(9) == "×2.25" && Run.FormatOdds(8) == "×2" &&
             Run.FormatOdds(11) == "×2.75" && Run.FormatOdds(100) == "×25", "odds text");
 
@@ -119,17 +126,17 @@ static class Econ
         var preview = new Battle(4643);
         preview.Step(100);
         int winner = preview.Fighters.FindIndex(f => f.Alive), loser = preview.Fighters.FindIndex(f => !f.Alive);
-        var lost = Begin(4643, loser, 40, 30);
-        Check(lost.Gold == 10 && lost.Stake == 30 && lost.TotalStake == 30 && lost.Tier == Run.TierOf(30) &&
+        var lost = Begin(4643, loser, 30, 20);
+        Check(lost.Gold == 10 && lost.Stake == 20 && lost.TotalStake == 20 &&
             !lost.SetStake(5) && !lost.RaiseStake(5), "escrow or wager change after the start");
         lost.Step(100);
         Check(lost.Phase == Phase.Result && lost.Gold == 10 && lost.Survival == 0 && lost.Actions == 0,
             "a dead pick returned the wager");
 
-        var won = Begin(4643, winner, 40, 30);
+        var won = Begin(4643, winner, 30, 20);
         var pick = won.Pick;
         int quarters = won.OddsQuarters(pick);
-        int expected = 30 * quarters / 4, paid = 0;
+        int expected = 20 * quarters / 4, paid = 0;
         Check(won.SurvivalReturn(pick) == expected, "quoted return");
         won = Resume(won);
         won.OnPayment = p =>
@@ -143,62 +150,64 @@ static class Econ
             "stake × odds settlement");
         won.OpenShop();
         won.Advance();
-        Check(won.Phase == Phase.Betting && won.Stake == 30 && won.Bets.Count == 0 && won.Survival == 0 && !won.Rushed,
+        Check(won.Phase == Phase.Betting && won.Stake == Math.Clamp(20, won.StakeFloor, won.StakeLimit) && won.Bets.Count == 0 && won.Survival == 0 && !won.Rushed,
             "last wager not kept as the next default");
         var spent = Run.Restore(won.Capture() with { Gold = 12, Stake = 12 });
         Check(!spent.SetStake(500) && spent.Stake == 12 && spent.SetStake(5) && spent.TotalStake == 5,
             "wager above the balance");
         Reject(won.Capture() with { Stake = won.Gold + 1 }, "wager above the balance");
-        Reject(won.Capture() with { Stake = 0 }, "no wager with money in hand");
+        Check(Run.Restore(won.Capture() with { Stake = 0 }).Stake == won.StakeFloor, "clamp obsolete low wager");
 
         // An empty purse gets an emergency advance before the next match, at a price.
-        var broke = Begin(4643, loser, 30, 30);
+        var broke = Begin(4643, loser, 20, 20);
         broke.Step(100);
         broke.OpenShop();
         int owed = broke.Due;
         Check(broke.Gold == 0 && broke.Rush == 0, "broke fixture");
         broke.Advance();
-        Check(broke.Phase == Phase.Betting && broke.Rushed && broke.Rush == 1 && broke.Gold == Run.RushGold &&
-            broke.Due == owed + Run.RushCost && broke.Stake == Run.RushGold && broke.RushDebt == Run.RushCost, "emergency advance");
+        Check(broke.Phase == Phase.Betting && broke.Rushed && broke.Rush == 1 && broke.Gold == broke.RushGold &&
+            broke.Due == owed + broke.RushCost && broke.Stake == broke.RushGold && broke.RushDebt == broke.RushCost, "emergency advance");
         broke = Resume(broke);
-        Check(broke.Rush == 1 && broke.Due == owed + Run.RushCost, "advance lost on restore");
-        Reject(broke.Capture() with { Due = owed + Run.RushCost + 1 }, "debt above every advance");
+        Check(broke.Rush == 1 && broke.Due == owed + broke.RushCost, "advance lost on restore");
+        Reject(broke.Capture() with { Due = int.MaxValue }, "debt outside the save range");
         Reject(broke.Capture() with { Rush = -1 }, "negative advances");
-        var solvent = Begin(4643, loser, 35, 30);
+        var solvent = Begin(4643, loser, 25, 20);
         solvent.Step(100);
         solvent.OpenShop();
         solvent.Advance();
         Check(!solvent.Rushed && solvent.Rush == 0 && solvent.Gold == 5 && solvent.Stake == 5 && solvent.Due == owed,
             "advance with a wager still in hand");
 
-        // Odds grow with weakness, and two survivors pay more than three.
+        // Measured survival price, visible rank and goal are all reflected in the quote.
         for (int seed = 0; seed < 40; ++seed)
         {
             var run = new Run(seed);
             for (int day = 1; day <= 2; ++day)
             {
-                var ranks = run.Match.Fighters.OrderByDescending(f => f.Power).ToArray();
-                for (int i = 1; i < ranks.Length; ++i)
-                    Check(run.BaseOdds(ranks[i]) >= run.BaseOdds(ranks[i - 1]), "inverse odds");
-                Check(ranks.All(f => run.BaseOdds(f) >= (day == 1 ? 6 : 9)), "odds below the table");
+                foreach (var fighter in run.Match.Fighters)
+                {
+                    int price = Math.Min(Run.MaxOdds,(int)Math.Round(run.SurvivalOdds(fighter) *
+                        Run.RankBoost[run.Match.PowerRank(fighter)-1] * Run.GoalBoost[run.Match.Goal-1]));
+                    Check(run.BaseOdds(fighter)==price && run.OddsQuarters(fighter)==price && price>=4, "incorrect quote");
+                }
                 if (day == 1) { PlayToShop(run); run.Advance(); }
             }
         }
 
         var plain = Second(-1);
-        Check(plain.Loan == Run.Loans[1] && plain.Gold == plain.Loan + Run.BonusGold && plain.Rush == 0 &&
+        Check(plain.Loan == Run.Loans[1] && plain.Gold == plain.Loan && plain.Rush == 0 &&
             plain.Due == Run.Debts[1] && plain.Principal == Run.Debts[1], "second loan");
-        Console.WriteLine("Stake OK | opening loan, emergency advance, single pick, escrow, stake × odds, tiers, second loan");
+        Console.WriteLine("Stake OK | opening loan, emergency advance, single pick, escrow, stake × odds, caps, second loan");
     }
 
     public static void TestCards()
     {
-        Check(Run.Traits.Length == 23 && Run.Traits.Select(t => t.Name).SequenceEqual(new[]
-            {"삼연격","연막","독니","사형 선고","반사경","배수진","이변","쌍날","공명","추격자","나락의 손","병든 성배",
+        Check(Run.Traits.Length == 70 && Run.Traits.Take(23).Select(t=>t.Name).SequenceEqual(new[]
+            {"삼연격","연막","급소","사형 선고","반사경","배수진","대역전","쌍날","공명","추격자","나락의 손","병든 성배",
              "두 번째 심장","외줄타기","곡예사","카운터 잭팟","독촉장","불장난","배신의 값","청부 살인","동반 입상","유언장","마지막 숨"}),
             "changed card IDs");
         Check(Run.Traits.All(t => Run.Tags.Contains(t.Tag) && t.Explain.Length > 0 && t.Badge.Length > 0 &&
-            t.Price > 0 && (t.Gain > 0 || t.Name == "유언장")), "card text, tag or price");
+            t.Price > 0 && t.Gain >= 0 && t.Rarity is >=0 and <=2), "card text, tag or price");
         Check(Run.Tags.All(tag => Run.Traits.Count(t => t.Tag == tag) >= 2), "tag without a partner");
 
         var payments = new List<Run.Payment>();
@@ -206,8 +215,8 @@ static class Econ
         {
             Check(payments.Count == 1, $"expected one payment for {key}, got {payments.Count}");
             var p = payments[0];
-            // Combinations and a frenzy multiply on top. They have their own checks.
-            Check(p.Key == key && p.Gold == amount * p.Factor * (p.Frenzy ? 2 : 1) && p.Mask == mask && !string.IsNullOrEmpty(p.Expression),
+            // Combinations multiply on top. They have their own checks.
+            Check(p.Key == key && p.Base == amount && p.Gold == amount * p.Factor + p.Revalued && p.Mask == mask && !string.IsNullOrEmpty(p.Expression),
                 $"wrong payout {p.Key} {p.Gold} mask {p.Mask}, expected {key} {amount} mask {mask}");
             payments.Clear();
         }
@@ -216,21 +225,22 @@ static class Econ
             Check(payments.Count == 0, "unexpected payment: " + what);
         }
 
-        // Cards pay their own amount. Lines of one tag multiply through Factor. Levels and tiers stack on top.
+        // The same event may pay multiple cards at once regardless of their positions.
         int seed = 0, slot = -1;
         for (; seed < 2000 && slot < 0; ++seed)
-            slot = new Run(seed).Match.Fighters.FindIndex(x => Run.Traits[2].When(x, "정타") && Run.Traits[7].When(x, "정타"));
+            slot = new Run(seed).Match.Fighters.FindIndex(x => x.Speed >= 1.1f);
         --seed;
         Check(slot >= 0, "no fast critical fighter");
         var r = Begin(seed, slot, 0, 0, 0, 2, 7, 3, 4);
         r.OnPayment = payments.Add;
         var f = r.Pick;
         int other = slot == 0 ? 1 : 0;
-        Check(r.LineOf(1) == (0, 3) && r.LineOf(3) == (3, 1) && r.CardValue(0) == 2 && r.CardValue(1) == 1, "lines and card values");
+        Check(r.FiredMask == 0 && r.CardValue(0) == 2 && r.CardValue(1) == 5, "lines and card values");
         f.Hits = 1;
-        Emit(r, slot, other, "정타"); Expect("정타", 1 + 1, 6);
-        f.Hits = 3;
-        Emit(r, slot, other, "정타"); Expect("정타", 2 + 1 + 1, 7);
+        Emit(r, slot, other, "정타"); Silent("first hit");
+        Emit(r, slot, other, "치명타"); Expect("치명타", 5, 2);
+        f.Hits = 60;
+        Emit(r, slot, other, "정타"); Expect("정타", 2 + 15, 5);
         Emit(r, slot, other, "처치"); Expect("처치", 10, 8);
         Emit(r, slot, other, "패링"); Expect("패링", 10, 16);
         Emit(r, other, slot, "정타"); Silent("another fighter's hit");
@@ -244,19 +254,20 @@ static class Econ
         var rich = Begin(seed, slot, 120, 120, 0, 3);
         rich.OnPayment = payments.Add;
         rich.Pick.Hits = 3;
-        Check(rich.Tier == 3, "top tier");
-        Emit(rich, slot, other, "정타"); Expect("정타", 2 * 3, 1);
-        Emit(rich, slot, other, "처치"); Expect("처치", 30, 2);
+        Check(rich.Stake == 60, "large wager limit");
+        Emit(rich, slot, other, "정타"); Expect("정타", 2, 1);
+        Emit(rich, slot, other, "처치"); Expect("처치", 10, 2);
         var blood = Second(40);
+        blood.Advance();
         blood = Run.Restore(blood.Capture() with { Cards = new[] { 3, 0 }, Brands = null, CardLevels = Ones(2), Bloody = true });
         blood.Bet(blood.Match.Fighters[0]);
         blood.SetStake(40);
         blood.Start();
         blood.OnPayment = payments.Add;
         blood.Pick.Hits = 3;
-        Check(blood.Tier == 2, "second tier");
-        Emit(blood, 0, 1, "처치"); Expect("처치", 10 * 2 * 2, 1);
-        Emit(blood, 0, 1, "정타"); Expect("정타", 2 * 2, 2);
+        Check(blood.Stake == Math.Min(40, blood.BaseLimit), "second contract minimum limit");
+        Emit(blood, 0, 1, "처치"); Expect("처치", 10 * 2, 1);
+        Emit(blood, 0, 1, "정타"); Expect("정타", 2, 2);
 
         // Timed windows: dodge then hit, parry then counter, passive then four seconds.
         r = Begin(347, 0, 0, 0, 14, 15, 22, 13, 1);
@@ -301,10 +312,10 @@ static class Econ
         f.Pos = default;
         Emit(r, 0, 1, "정타"); Silent("last breath after four seconds");
         f.Pos = Battle.ArenaBounds * new System.Numerics.Vector2(.79f, 0);
-        Emit(r, 0, 1, "패링"); Silent("inside the rim");
+        Emit(r, 0, 1, "처치"); Silent("inside the rim");
         f.Pos = Battle.ArenaBounds * new System.Numerics.Vector2(.8f, 0);
-        Emit(r, 0, 1, "패링"); Expect("패링", 3, 8);
-        Emit(r, 0, 1, "회피"); Expect("회피", 3 + 6, 24);
+        Emit(r, 0, 1, "처치"); Expect("처치", 25, 8);
+        Emit(r, 0, 1, "회피"); Expect("회피", 6, 16);
 
         // Status cards. Bleed is not a damage over time payout.
         r = Begin(347, 0, 0, 0, 16, 11, 17, 18, 19);
@@ -333,19 +344,19 @@ static class Econ
         Emit(r, 0, weak, "처치"); Silent("contract on a weaker fighter");
         if (top >= 0) { Emit(r, 0, top, "처치"); Expect("처치", 80, 16); }
 
-        // The will pays half of the pick's card income per level, once, without multipliers.
+        // The will salvages 30 percent plus 10 per extra level without applying the odds.
         r = Begin(347, 0, 50, 50, 21, 3);
         r.OnPayment = payments.Add;
-        Check(r.Tier == 2, "will fixture tier");
-        Emit(r, 0, 2, "처치"); Expect("처치", 10 * 2, 2);
+        Check(r.Stake == 25, "will fixture stake");
+        Emit(r, 0, 2, "처치"); Expect("처치", 10, 2);
         r.CardLevels[0] = 2;
-        Emit(r, 3, 0, "처치"); Expect("유언장", 20, 1);
-        Check(r.Actions == 20 && r.Gold == 20 && r.Forfeit == 20 && r.Pot == 0, "the pot dies with the pick, the will saves its share");
+        Emit(r, 3, 0, "처치"); Expect("유언장", 4, 1);
+        Check(r.Actions == 4 && r.Gold == 29 && r.Forfeit == 10 && r.Pot == 0, "the pot dies with the pick, the will saves its share");
         r = Begin(347, 0, 0, 0, 21);
         r.OnPayment = payments.Add;
         Emit(r, 3, 0, "처치"); Silent("will without income");
 
-        // Survival cards settle after the wager.
+        // Survival cards land in the pot before the odds are applied.
         var preview = new Battle(347);
         preview.Step(100);
         int winner = preview.Fighters.FindIndex(x => x.Alive), loser = preview.Fighters.FindIndex(x => !x.Alive);
@@ -353,12 +364,13 @@ static class Econ
         r.OnPayment = payments.Add;
         r.Step(100);
         bool upset = r.BaseOdds(r.Pick) >= Run.UpsetOdds;
-        int together = (20 * (r.Match.Goal - 1) + (upset ? 60 : 0)) * (r.Frenzy ? 2 : 1);
+        int together = (20 * (r.Match.Goal - 1) + (upset ? 60 : 0)) * (upset ? Run.ComboStart[0] : 1);
         bool weakest = r.Pick.Power == r.Match.Fighters.Min(x => x.Power);
-        Check(payments.Count == (weakest ? 3 : 2) && payments[0].Key == "생존" && payments[1].Key == "생존 카드" &&
-            payments[1].Gold == together && payments[1].Mask == (upset ? 3 : 1) && payments[1].Pending &&
-            (!weakest || (payments[2].Key == "대이변" && payments[2].Gold == together)) &&
-            r.Pot == 0 && r.Actions == together * (weakest ? 2 : 1) && r.Survival == r.SurvivalReturn(r.Pick), "survival cards");
+        Check(payments.Count == (weakest ? 3 : 2) && payments[^1].Key == "생존" && payments[0].Key == "생존 카드" &&
+            payments[0].Gold == together && payments[0].Mask == (upset ? 3 : 1) && payments[0].Pending &&
+            (!weakest || (payments[1].Key == "대이변" && payments[1].Gold == together)) &&
+            r.Pot == 0 && r.Actions == (weakest ? together : 0) &&
+            r.Survival == (20 + together) * r.OddsQuarters(r.Pick)/4, "survival cards");
         payments.Clear();
         r = Begin(347, loser, 0, 0, 20, 6);
         r.OnPayment = payments.Add;
@@ -369,7 +381,8 @@ static class Econ
         {
             // A long shot carries its own fortune, so the match is played with the pick in place.
             bool lived = false;
-            foreach (int long_ in Enumerable.Range(0, 8).Where(i => new Battle(s).Fighters[i].Chip >= 13))
+            var trial = new Run(s);
+            foreach (int long_ in Enumerable.Range(0, 8).Where(i => trial.BaseOdds(trial.Match.Fighters[i]) >= Run.UpsetOdds))
             {
                 r = Begin(s, long_, 0, 0, 6);
                 payments.Clear();
@@ -379,9 +392,9 @@ static class Econ
             }
             if (!lived) continue;
             var card = payments.Single(p => p.Key == "생존 카드");
-            // The last blow can land in a frenzy. The weakest survivor is paid everything twice.
-            Check(card.Gold == 60 * (card.Frenzy ? 2 : 1) && r.Actions == card.Gold *
-                (r.Pick.Power == r.Match.Fighters.Min(x => x.Power) ? Run.ComboStart[Run.Upheaval] : 1),
+            // The lowest-power survivor earns the additional upset payment.
+            Check(card.Gold == 60 && r.BankedPot == card.Gold && r.Actions == card.Gold *
+                (r.Pick.Power == r.Match.Fighters.Min(x => x.Power) ? Run.ComboStart[Run.Upheaval]-1 : 0),
                 "upset card on a long shot");
             payments.Clear();
             ++upsets;
@@ -403,18 +416,20 @@ static class Econ
         r.OnEvent = (who, _, key, _) => { if (who == r.Pick && key == "낙사") ++falls; };
         r.OnPayment = p =>
         {
-            if (p.Key == "낙사") { ++fallPay; Check(p.Gold == 60 * p.Factor * (p.Frenzy ? 2 : 1) && p.Mask == 1, "ring-out card"); }
-            if (p.Key == "처치") { ++killPay; Check(p.Gold == 10 * p.Factor * (p.Frenzy ? 2 : 1) && p.Mask == 2, "kill card after a ring-out"); }
+            if (p.Key == "낙사") { ++fallPay; Check(p.Gold == 60 * p.Factor + p.Revalued && p.Mask == 1, "ring-out card"); }
+            if (p.Key == "처치") { ++killPay; Check(p.Gold == 10 * p.Factor + p.Revalued && p.Mask == 2, "kill card after a ring-out"); }
         };
         r.Step(100);
         Check(falls > 0 && fallPay == falls && killPay == r.Pick.Kills && killPay >= falls, "missing fall payment");
 
         var triggers = new int[Run.Traits.Length];
-        var decks = new[] { new[] {0,1,2,3,4}, new[] {5,6,7,8,9}, new[] {10,11,12,13,14}, new[] {15,16,17,18,19}, new[] {20,21,22,0,3} };
+        var decks = Enumerable.Range(0,Run.Traits.Length).Chunk(Run.MaxCards);
+        var covered = new HashSet<int>();
         int reloads = 0;
         foreach (var deck in decks)
         for (seed = 0; seed < 60; ++seed)
         {
+            covered.UnionWith(deck);
             r = Begin(seed, seed % 8, 40, 40, deck);
             if (deck[0] == 15)
                 foreach (var fighter in r.Match.Fighters)
@@ -435,12 +450,15 @@ static class Econ
             r.Step(90);
             saved.Step(90);
             Check(control.SequenceEqual(replay) && r.Gold == saved.Gold && r.Survival == saved.Survival &&
-                r.Actions == saved.Actions, "card replay diverged");
+                r.Actions == saved.Actions && r.Tickets == saved.Tickets && r.Due == saved.Due &&
+                r.Memo.SequenceEqual(saved.Memo) && r.Cards.SequenceEqual(saved.Cards), $"card replay diverged, deck {deck[0]}, seed {seed}");
             ++reloads;
         }
-        int unused = Array.IndexOf(triggers, 0);
+        Check(covered.Count == Run.Traits.Length, "incomplete catalogue replay coverage");
+        // The original 23 all pay on combat events. Later cards also include passive and shop-only effects.
+        int unused = Array.IndexOf(triggers, 0, 0, 23);
         Check(unused < 0, "card never triggered in combat: " + (unused < 0 ? "" : Run.Traits[unused].Name));
-        Console.WriteLine($"Cards OK | tags, levels, tiers, windows, {reloads} combat reloads | triggers {string.Join('/', triggers)}");
+        Console.WriteLine($"Cards OK | {covered.Count} cards, levels, timing windows, {reloads} combat reloads | {triggers.Count(n=>n>0)} triggered in combat");
     }
 
     public static void TestShop()
@@ -458,10 +476,10 @@ static class Econ
             Check(Resume(r).Sale.SequenceEqual(stock), "stock changed after reopening");
             foreach (int id in stock) ++counts[id];
             ++shelves;
-            int fee = r.Reroll, gold = r.Gold;
-            Check(fee == 5 * (i + 1) && r.Shuffle() && r.Gold == gold - fee, "reroll price");
+            int fee = r.ShufflePrice, gold = r.Gold;
+            Check(fee == (int)Math.Ceiling(4 * Math.Pow(1.2,i)) && r.Shuffle() && r.Gold == gold - fee, "reroll price");
         }
-        for (int seed = 0; seed < 300; ++seed)
+        for (int seed = 0; seed < 1000; ++seed)
         {
             var s = new Run(seed);
             PlayToShop(s);
@@ -473,33 +491,33 @@ static class Econ
         // Buy, level up, fill the rack and exchange.
         r = new Run(12);
         PlayToShop(r);
-        var poor = Run.Restore(r.Capture() with { Gold = r.CardPrice(r.Sale[0]) - 1 });
+        var poor = Run.Restore(r.Capture() with { Tickets = r.CardPrice(r.Sale[0]) - 1 });
         Check(!poor.BuyTrait(0) && poor.Cards.Count == 0, "card below its price without credit");
         int first = r.Sale[0], second = r.Sale[1];
-        r = Run.Restore(r.Capture() with { Gold = 1000 });
-        int cash = r.Gold;
-        Check(r.BuyTrait(0) && r.Gold == cash - r.CardPrice(first) && r.Sale[0] == -1 &&
+        r = Run.Restore(r.Capture() with { Gold = 1000, Tickets = 20 });
+        int cash = r.Gold, tickets = r.Tickets;
+        Check(r.BuyTrait(0) && r.Gold == cash && r.Tickets == tickets - r.CardPrice(first) && r.Sale[0] == -1 &&
             r.Cards.SequenceEqual(new[] { first }) && r.LevelOf(first) == 1 && !r.BuyTrait(0), "first card");
         Check(r.BuyItem(0) && r.BuyItem(2) && r.Inventory[0] == 1 && r.Inventory[2] == 1 &&
-            r.Gold == cash - r.CardPrice(first) - Run.ItemPrice[0] - Run.ItemPrice[2], "items");
+            r.Gold == cash - Run.ItemPrice[0] - Run.ItemPrice[2], "items");
         // A duplicate on the shelf raises the level and keeps the slot count.
         r = Run.Restore(r.Capture() with { Sale = new[] { first, second, -1 } });
-        cash = r.Gold;
+        cash = r.Gold; tickets = r.Tickets;
         Check(!r.NeedsExchange(0) && r.BuyTrait(0) && r.Cards.Count == 1 && r.LevelOf(first) == 2 &&
-            r.Gold == cash - r.CardPrice(first), "level up");
+            r.Gold == cash && r.Tickets == tickets - r.CardPrice(first), "level up");
         var rack = Enumerable.Range(0, Run.Traits.Length).Where(id => id != second).Take(5).ToArray();
-        r = Run.Restore(r.Capture() with { Cards = rack, Brands = null, CardLevels = new[] { 3, 1, 2, 1, 1 }, Sale = new[] { rack[0], second, rack[2] } });
-        cash = r.Gold;
-        Check(!r.BuyTrait(0) && r.LevelOf(rack[0]) == 3 && r.Gold == cash, "level above the cap");
+        r = Run.Restore(r.Capture() with { Cards = rack, Brands = null, CardLevels = new[] { Run.MaxCardLevel, 1, Run.MaxCardLevel-1, 1, 1 }, Sale = new[] { rack[0], second, rack[2] } });
+        cash = r.Gold; tickets = r.Tickets;
+        Check(!r.BuyTrait(0) && r.LevelOf(rack[0]) == Run.MaxCardLevel && r.Gold == cash, "level above the cap");
         r = Run.Restore(r.Capture() with { Gold = cash, Sale = new[] { -1, second, rack[2] } });
-        Check(!r.NeedsExchange(2) && r.BuyTrait(2) && r.Cards.Count == 5 && r.LevelOf(rack[2]) == 3, "level up in a full rack");
-        cash = r.Gold;
+        Check(!r.NeedsExchange(2) && r.BuyTrait(2) && r.Cards.Count == 5 && r.LevelOf(rack[2]) == Run.MaxCardLevel, "level up in a full rack");
+        cash = r.Gold; tickets = r.Tickets;
         Check(r.NeedsExchange(1) && r.BuyTrait(1) && r.Selection == 1 && r.Gold == cash && r.Cards.SequenceEqual(rack),
             "full rack must ask for an exchange");
         Check(!r.Replace(7) && r.Replace(3) && r.Cards[3] == second && r.CardLevels[3] == 1 && r.Selection == -1 &&
-            r.Gold == cash - r.CardPrice(second) && r.Sale[1] == -1, "exchange");
+            r.Gold == cash && r.Tickets == tickets - r.CardPrice(second) && r.Sale[1] == -1, "exchange");
         r = Resume(r);
-        Check(r.Cards[3] == second && r.CardLevels.SequenceEqual(new[] { 3, 1, 3, 1, 1 }), "rack after restore");
+        Check(r.Cards[3] == second && r.CardLevels.SequenceEqual(new[] { Run.MaxCardLevel, 1, Run.MaxCardLevel, 1, 1 }), "rack after restore");
         // Maxed cards leave the shelf.
         r.Advance();
         for (int day = 0; day < 2; ++day)
@@ -563,7 +581,8 @@ static class Econ
             {
                 Check(win.Phase == Phase.Shop && win.Match.Day == day && win.Round == round,
                     "mandatory renewal bypassed");
-                Check(win.Renew(), "regular renewal");
+                Check(win.Renew() && win.Phase == Phase.Shop, "regular renewal");
+                win.Advance();
             }
         }
         Check(win.Phase == Phase.Won, "last payment");
@@ -583,11 +602,12 @@ static class Econ
                 x.SetStake(35);
             }
             b = Resume(b); ++restores;
-            Check(b.Stake == 35 && b.Pick.Kind == a.Pick.Kind, "wager before the match");
+            Check(b.Stake == 30 && b.Pick.Kind == a.Pick.Kind, "wager before the match");
             a.Start(); b.Start();
             var first = new List<string>();
             var second = new List<string>();
             a.OnPayment = p => first.Add(p.Key + p.Gold);
+            b.OnPayment = p => second.Add(p.Key + p.Gold);
             for (int i = 0; i < 400 && b.Phase == Phase.Fight; ++i)
             {
                 a.Step(.25f);
@@ -599,7 +619,7 @@ static class Econ
                 b.OnPayment = p => second.Add(p.Key + p.Gold);
             }
             Check(a.Phase == Phase.Result && b.Phase == Phase.Result && a.Gold == b.Gold &&
-                a.Actions == b.Actions && a.Survival == b.Survival, "interrupted fight changed the result");
+                a.Actions == b.Actions && a.Survival == b.Survival && first.SequenceEqual(second), "interrupted fight changed the result");
             compared += first.Count;
             b = Resume(b); ++restores;
             a.OpenShop(); b.OpenShop();
@@ -616,17 +636,17 @@ static class Econ
         Bad(state with { Stake = 41 }, "wager above the balance");
         Bad(state with { Stake = -1 }, "negative wager");
         Bad(state with { Cards = new[] { 0, 0 } }, "duplicate card");
-        Bad(state with { Cards = new[] { 0, 23 } }, "unknown card");
+        Bad(state with { Cards = new[] { 0, Run.Traits.Length } }, "unknown card");
         Bad(state with { Brands = null, CardLevels = new[] { 1 } }, "level count");
         Bad(state with { Brands = null, CardLevels = new[] { 0, 1 } }, "level zero");
-        Bad(state with { Brands = null, CardLevels = new[] { 1, 6 } }, "level above the cap");
+        Bad(state with { Brands = null, CardLevels = new[] { 1, Run.MaxCardLevel + 1 } }, "level above the cap");
         Bad(state with { Cards = new[] { 0, 1, 2, 3, 4, 5 }, Brands = null, CardLevels = Ones(6) }, "six cards");
         Bad(state with { Sale = new[] { 1, 1, 2 } }, "duplicate stock");
         Bad(state with { Sale = new[] { 1, 2 } }, "short shelf");
         Bad(state with { Gold = -1 }, "negative gold");
         Bad(state with { Phase = Phase.Fight }, "fight without a pick");
         Bad(state with { Deadline = 5 }, "deadline beyond the pact");
-        Bad(state with { Due = Run.Debts[0] + 1 }, "debt above the principal");
+        Bad(state with { Due = -1 }, "negative debt");
         Bad(state with { Inventory = new[] { 0, 0 } }, "inventory size");
         Bad(state with { Round = 4 }, "round");
         Console.WriteLine($"Contract OK | {restores} JSON restores, {compared} matching payments, {rejected} invalid saves rejected");
@@ -634,7 +654,7 @@ static class Econ
 
     public static void TestAgreements()
     {
-        // Early closing: gold for one skipped match, plus a card for two.
+        // Early closing: tickets per skipped match, plus a card for two.
         var r = new Run(71);
         PlayToShop(r);
         Check(!r.CanRenew && !r.Renew(), "renewal before repayment");
@@ -643,18 +663,20 @@ static class Econ
         Check(Resume(r).BonusTrait == bonus, "bonus card changed after restore");
         Check(r.Repay() && r.CanRenew && r.Remaining == 2 && !r.Renew(0) && !r.Renew(-2), "renewal arguments");
         var late = Resume(r);
-        Check(r.Renew() && r.Round == 1 && r.Match.Day == 2 && r.Phase == Phase.Betting && r.Gold == 3 + Run.BonusGold + r.Loan && r.Loan == Run.Loans[1] &&
+        Check(r.Renew() && r.Round == 1 && r.Match.Day == 1 && r.Phase == Phase.Shop && r.Gold == 3 + r.Loan && r.Loan == Run.Loans[1] &&
             r.Cards.SequenceEqual(new[] { bonus }) && r.LevelOf(bonus) == 1 &&
-            r.Due == r.Principal && r.CreditDebt == 0 && r.Remaining == Run.Term - 1, "two skipped matches");
+            r.Due == r.Principal && r.CreditDebt == 0 && r.Remaining == Run.Term && r.Tickets == late.Tickets + Run.RoundTickets + 2*Run.EarlyTickets, "two skipped matches");
+        r.Advance();
+        Check(r.Match.Day==2 && r.Phase==Phase.Betting && r.Remaining==Run.Term-1, "leave the cellar after signing");
         // A paid contract still charges for an empty purse.
         var empty = Resume(late);
         empty.Advance();
-        Check(empty.Rushed && empty.Due == Run.RushCost && !empty.CanRenew && empty.Prepaid == empty.Principal, "advance after repayment");
+        Check(empty.Rushed && empty.Due == empty.RushCost && !empty.CanRenew && empty.Prepaid == empty.Principal, "advance after repayment");
         late = Run.Restore(late.Capture() with { Gold = 10 });
         late.Advance();
         PlayToShop(late);
         int held = late.Gold;
-        Check(late.Remaining == 1 && late.Renew() && late.Gold == held + Run.BonusGold + late.Loan &&
+        Check(late.Remaining == 1 && late.Renew() && late.Gold == held + late.Loan &&
             late.Cards.Count == 0, "one skipped match");
         var due = new Run(71);
         for (int day = 1; day <= 3; ++day) { PlayToShop(due); if (day < 3) due.Advance(); }
@@ -668,8 +690,8 @@ static class Econ
         full = Run.Restore(full.Capture() with { Gold = full.Due, Cards = rack, Brands = null, CardLevels = Ones(5) });
         Check(full.Repay() && full.BonusNeedsExchange && !full.Renew() && !full.Renew(5), "exchange required");
         var declined = Resume(full);
-        Check(full.Renew(2) && full.Cards[2] == bonus && full.Cards.Count == 5 && full.Gold == Run.BonusGold + full.Loan, "exchange");
-        Check(declined.Renew(-2) && declined.Cards.SequenceEqual(rack) && declined.Gold == Run.BonusGold + declined.Loan, "declined card");
+        Check(full.Renew(2) && full.Cards[2] == bonus && full.Cards.Count == 5 && full.Gold == full.Loan, "exchange");
+        Check(declined.Renew(-2) && declined.Cards.SequenceEqual(rack) && declined.Gold == declined.Loan, "declined card");
         var owned = new Run(71);
         PlayToShop(owned);
         rack[4] = bonus;
@@ -678,16 +700,17 @@ static class Econ
             owned.Cards.Count == 5, "owned bonus card");
 
         // One purchase on credit per contract, at 150% rounded up.
-        Check(Run.CreditCost(12) == 18 && Run.CreditCost(9) == 14 && Run.CreditCost(25) == 38, "credit price");
+        Check(Run.CreditCost(12,true) == 18 && Run.CreditCost(9,true) == 14 && Run.CreditCost(25,true) == 38, "credit price");
         var c = new Run(9);
         PlayToShop(c);
-        c = Run.Restore(c.Capture() with { Gold = 3 });
-        int card = c.Sale[0], price = c.CardPrice(card), owed = c.Due;
-        Check(c.CanCredit && !c.BuyTrait(0) && c.BuyTrait(0, true) && c.Gold == 3 && c.LevelOf(card) == 1 &&
-            c.CreditDebt == Run.CreditCost(price) && c.Due == owed + c.CreditDebt, "card on credit");
+        c = Run.Restore(c.Capture() with { Gold = 3, Tickets=0 });
+        int card = c.Sale[0], price = c.ItemCost(1), owed = c.Due;
+        Check(c.CanCredit && !c.BuyTrait(0) && !c.BuyTrait(0, true) && c.LevelOf(card)==0 &&
+            c.BuyItem(1,true) && c.Gold == 3 && c.Inventory[1]==1 &&
+            c.CreditDebt == Run.CreditCost(price,true) && c.Due == owed + c.CreditDebt, "only gold goods on credit");
         Check(!c.CanCredit && !c.BuyItem(0, true) && !c.BuyTrait(1, true), "second credit in one contract");
         c = Resume(c);
-        Check(c.CreditDebt == Run.CreditCost(price) && !c.CanCredit, "credit after restore");
+        Check(c.CreditDebt == Run.CreditCost(price,true) && !c.CanCredit, "credit after restore");
         var rich = new Run(9);
         PlayToShop(rich);
         rich = Run.Restore(rich.Capture() with { Gold = 500 });
@@ -697,21 +720,21 @@ static class Econ
         last = Run.Restore(last.Capture() with { Gold = 0 });
         Check(!last.CanCredit && !last.BuyItem(0, true), "credit on the deadline");
 
-        // Rerolls always cost, five more each time.
+        // Restocks cost 20 percent more each time.
         var shop = new Run(9);
         PlayToShop(shop);
         shop = Run.Restore(shop.Capture() with { Gold = 20 });
-        Check(shop.ShufflePrice == 5 && shop.Shuffle() && shop.Gold == 15 && shop.ShufflePrice == 10, "reroll price");
+        Check(shop.ShufflePrice == 4 && shop.Shuffle() && shop.Gold == 16 && shop.ShufflePrice == 5, "reroll price");
         Console.WriteLine("Agreements OK | early and required renewals, exchange, level-up bonus, credit, rerolls");
     }
 
     // Unattended play with pre-match information only. No item throws.
-    public static void Estimate(string strategy, int samples)
+    public static void Estimate(string strategy, int samples, int prices)
     {
         int rounds = Run.Debts.Length;
         var records = Enumerable.Range(0, rounds).Select(_ => new List<int>()).ToArray();
         var cleared = new int[rounds];
-        long cards = 0, levels = 0, rerolls = 0, staked = 0, bets = 0, skipped = 0, credits = 0, offers = 0;
+        long cards = 0, levels = 0, rerolls = 0, staked = 0, bets = 0, skipped = 0, offers = 0;
         bool early = strategy == "early";
         bool builder = early || strategy == "builder";
         for (int seed = 0; seed < samples; seed++)
@@ -734,7 +757,8 @@ static class Econ
                         double rate = id switch
                         {
                             0 or 9 or 17 or 18 => f.Speed * 4,
-                            2 or 7 => Run.Traits[id].When(f, "정타") ? f.Speed * 6 : 0,
+                            2 => f.Speed * 6 * f.Crit,
+                            7 => f.Speed >= 1.1f ? f.Speed * .3 : 0,
                             1 or 14 => f.Dodge * 20,
                             4 or 15 => f.Parry * 20,
                             3 or 19 => f.Attack * f.Speed / 12,
@@ -763,8 +787,7 @@ static class Econ
                     "favorite" => free / 2,
                     "longshot" => free / 5,
                     "all-in" => free,
-                    _ => free >= 2 * Run.TierFloor[2] ? Run.TierFloor[2] :
-                         free >= 2 * Run.TierFloor[1] ? Run.TierFloor[1] : Run.OpeningStake
+                    _ => Math.Max(Run.OpeningStake, free / 3)
                 };
                 // Short on the deadline: everything goes in.
                 if (r.Remaining == 0 && r.Gold < r.Due) stake = r.Gold;
@@ -798,15 +821,15 @@ static class Econ
                     int note = 0;
                     if (builder)
                     {
-                        // A stronger card first, then a longer chain.
-                        note = Array.FindIndex(notes, o => o.Kind == 0);
+                        // Repeat seal first, then chain multipliers.
+                        note = Array.FindIndex(notes, o => o.Kind == 8);
                         if (note < 0) note = Array.FindIndex(notes, o => o.Kind == 1);
                         if (note < 0) note = 0;
                     }
                     Check(r.TakeOffer(note) && !r.OffersOpen, "strategy offer");
                     ++offers;
                 }
-                // Money that already covers the debt is not spent on cards.
+                // Card purchases cost tickets. Protect the repayment balance when rerolling.
                 int Reserve() => r.Remaining == 1 || r.Gold >= r.Due ? r.Due : 0;
                 bool Want(int id) => !builder || r.Cards.Count == 0 || r.Cards.Contains(id) ||
                     r.Cards.Any(c => Run.Traits[c].Tag == Run.Traits[id].Tag) || r.Cards.Count < 2;
@@ -816,31 +839,23 @@ static class Econ
                     for (int slot = 0; slot < r.Sale.Length; ++slot)
                     {
                         int id = r.Sale[slot];
-                        if (id < 0 || r.NeedsExchange(slot) || !Want(id) || r.CardPrice(id) > r.Gold - Reserve()) continue;
-                        if (strategy == "casual" && r.Gold - r.CardPrice(id) < 10) continue;
-                        Check(r.BuyTrait(slot), "strategy purchase");
+                        if (id < 0 || r.NeedsExchange(slot) || !Want(id)) continue;
+                        int cost = Math.Max(1, (r.CardPrice(id)*prices + 50) / 100);
+                        if (cost > r.Tickets) continue;
+                        if (strategy == "casual" && r.Tickets - cost < 1) continue;
+                        int before = r.Tickets;
+                        r.ApplyTrialDiscount(r.CardPrice(id) - cost);
+                        Check(r.BuyTrait(slot) && r.Tickets == before - cost, "strategy purchase");
                     }
-                    if (tries == limit || r.Gold - Reserve() < r.ShufflePrice + 20) break;
-                    ++rerolls;
+                    if (tries == limit || r.Tickets < 2 || r.Gold - Reserve() < r.ShuffleCost + 20) break;
+                    if (r.ShuffleCost > 0) ++rerolls;
                     Check(r.Shuffle(), "strategy reroll");
-                }
-                // Builders keep cards of one tag side by side so they chain.
-                if (builder)
-                    for (int i = 1; i < r.Cards.Count; ++i)
-                    {
-                        int mate = Enumerable.Range(i, r.Cards.Count - i).FirstOrDefault(j => r.SlotTag(j) == r.SlotTag(i - 1), -1);
-                        if (mate > i) Check(r.SwapCards(i, mate), "strategy order");
-                    }
-                if (builder && r.CanCredit && r.Cards.Count == 0 && r.Sale[0] >= 0 && r.Gold < r.CardPrice(r.Sale[0]))
-                {
-                    Check(r.BuyTrait(0, true), "credit card");
-                    ++credits;
                 }
                 if (r.Due == 0)
                 {
                     Check(r.Renew(r.Remaining >= 2 && r.BonusNeedsExchange ? -2 : -1), "economy renewal");
                 }
-                else r.Advance();
+                r.Advance();
             }
             Check(r.Phase is Phase.Won or Phase.Lost, "economy stopped without settlement");
             cards += r.Cards.Count;
@@ -850,6 +865,13 @@ static class Econ
         Console.WriteLine($"{strategy,-10} | {string.Join(" / ", cleared.Select(n => $"{100d * n / samples:F0}%"))}" +
             $" | {string.Join(" / ", records.Select(Median))} | {(double)cards / samples:F1}, {(double)levels / samples:F1}, {(double)rerolls / samples:F1}" +
             $" | {(double)staked / Math.Max(1, bets):F0}G" +
-            $" | {(double)skipped / samples:F2}, {(double)credits / samples:F2}");
+            $" | {(double)skipped / samples:F2}, {(double)offers / samples:F2}");
     }
+}
+
+// Only the economy experiment compiles this method. A non-default ticket price
+// adjusts the test wallet before the real shop handles ownership and upgrades.
+public sealed partial class Run
+{
+    internal void ApplyTrialDiscount(int difference) => Tickets += difference;
 }

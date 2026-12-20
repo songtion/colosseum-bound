@@ -13,8 +13,8 @@ public sealed partial class Run
     {
         new("뇌물주",25,"오늘 지목 선수의 배당 ×1.5"),
         new("예언주",12,"지금 지목대로라면 오늘 가장 먼저 쓰러질 선수를 알려 준다"),
-        new("배짱주",18,"오늘 모든 카드 ×+0.5"),
-        new("보험 증서",15,"오늘 지목 선수가 죽으면 판돈의 50% 환급"),
+        new("배짱주",18,"오늘 전투 중 카드 수당 ×+0.5"),
+        new("보험 증서",0,"개전 전 판돈 25% 올림 지불 · 탈락 시 낸 보험료 + 판돈 25% 내림 반환"),
         new("쌍둥이 인장",22,"오늘 고른 카드 1장의 수당 ×2",Card:true),
         new("금박 도장",32,"고른 카드 1장의 레벨 +1",Card:true,Anytime:true),
         new("장물 꾸러미",16,"무작위 새 카드 1장 · 빈 칸 필요",Anytime:true),
@@ -22,12 +22,12 @@ public sealed partial class Run
         new("낙인 인두",34,"카드 1장의 태그를 다른 내 카드의 태그로 바꾼다 · 카드당 한 번",Card:true,Anytime:true),
         new("행운주",14,"오늘 지목 선수의 이변 수치 +10 · 회피·패링·치명타 +5%p"),
         new("선혈주",16,"오늘 내 선수가 퍼스트킬을 따내면 45G, 따내는 순간 관중이 열광한다"),
-        new("폭탄주",20,"오늘 살아 나가는 선수가 한 명 줄어든다 (최소 1명) · 배당은 그대로"),
-        new("화해주",20,"오늘 살아 나가는 선수가 한 명 늘어난다 (최대 4명) · 배당은 그대로"),
-        new("소동주",15,"오늘 돌발 이변이 반드시 터진다"),
+        new("폭탄주",20,"생존 1명 감소 · 배당 유지 · 적중 시 보너스와 병값 수령"),
+        new("화해주",20,"생존 1명 추가 · 배당 유지 · 추가금 없음"),
+        new("소동주",15,"이변이 없는 날에만 돌발 이변을 일으킨다"),
         new("기록원의 잔",16,"오늘 점수판 배수 +1"),
         new("진통주",12,"오늘 잘린 손가락의 아픔을 잊는다 · 투척 포물선이 끝까지 보인다"),
-        new("손가락주",20,"잘린 손가락 1개마다 오늘 모든 카드 ×+0.2 · 손가락이 없으면 그냥 독한 술")
+        new("손가락주",20,"잘린 손가락 1개마다 오늘 전투 중 카드 수당 ×+0.2")
     };
     public const int Bloodwine_=10, Bomb=11, Truce=12, Riot=13, Cup=14, Painkiller=15, FingerJar=16;
     public bool Numb { get; private set; }
@@ -40,7 +40,12 @@ public sealed partial class Run
     public bool ScribeCup { get; private set; }
     public bool Stirred { get; private set; }
     public int GoalShift { get; private set; }
-    public int GoodCost(int id) { int p=StagePrice(Goods[id].Price); return Has(Perk.Regular) ? (p*7+9)/10 : p; }
+    public int GoodCost(int id)
+    {
+        if(Goods[id].Price==0)return 0;
+        int p=StagePrice(Goods[id].Price);
+        return Has(Perk.Regular) ? (p*7+9)/10 : p;
+    }
     // Goods are priced in gold; the shred fee and the rare card in tickets.
     public const int PocketSize=2, ShredFee=1, MinPool=24, RareTickets=4;
     public readonly List<int> Pocket = new();
@@ -81,10 +86,22 @@ public sealed partial class Run
         for(int i=0;i<GoodsSale.Length;i++) GoodsSale[i]=pool[i];
     }
 
+    // A receipt stays with its own pocket slot across discounts and contract changes.
+    // Gifts and bottles from older saves have no purchase record.
+    readonly List<int> pocketPrices=new();
+    public int PocketPrice(int index)=>index>=0 && index<pocketPrices.Count ? pocketPrices[index] : 0;
+    void RemoveGood(int index)
+    {
+        Pocket.RemoveAt(index);
+        if(index<pocketPrices.Count)pocketPrices.RemoveAt(index);
+    }
     public bool BuyGood(int slot,bool credit=false)
     {
-        if(slot<0 || slot>=GoodsSale.Length || GoodsSale[slot]<0 || Pocket.Count>=PocketCap ||
-           !Spend(GoodCost(GoodsSale[slot]),credit,gold:true)) return false;
+        if(slot<0 || slot>=GoodsSale.Length || GoodsSale[slot]<0 || Pocket.Count>=PocketCap)return false;
+        int price=GoodCost(GoodsSale[slot]);
+        if(!Spend(price,credit,gold:true))return false;
+        while(pocketPrices.Count<Pocket.Count)pocketPrices.Add(0);
+        pocketPrices.Add(price);
         Pocket.Add(GoodsSale[slot]);
         GoodsSale[slot]=-1;
         return true;
@@ -93,7 +110,7 @@ public sealed partial class Run
     public bool DropGood(int index)
     {
         if(Phase is not (Phase.Betting or Phase.Shop) || index<0 || index>=Pocket.Count) return false;
-        Pocket.RemoveAt(index);
+        RemoveGood(index);
         return true;
     }
 
@@ -109,17 +126,19 @@ public sealed partial class Run
         switch(id)
         {
             case Bloodwine_: return Bloodwine?"오늘은 이미 마셨다":null;
-            case Bomb or Truce: return GoalShift!=0?"오늘 생존자 수는 이미 바뀌었다":null;
-            case Riot: return Stirred?"오늘은 이미 소동을 걸었다":Match.Incident!=null?"오늘은 이미 이변이 잡혀 있다":null;
-            case Cup: return ScribeCup?"오늘은 이미 마셨다":null;
-            case Painkiller: return Numb?"오늘은 이미 마셨다":null;
-            case FingerJar: return FingerWine?"오늘은 이미 마셨다":null;
+            case Bomb or Truce or Riot: return SharedBlock(id);
+            case Cup: return ScribeCup?"오늘은 이미 마셨다":
+                !Cards.Any(c=>c is Throne or Butcher or Supporting or FreeRide or Medals)?"점수판 수당을 받는 카드가 없다":null;
+            case Painkiller: return Numb?"오늘은 이미 마셨다":Fingers==0?"잘린 손가락이 없다":
+                ItemKindsHeld==0 && !OpeningChoice?"던질 후원품이 없다":null;
+            case FingerJar: return FingerWine?"오늘은 이미 마셨다":Fingers==0?"잘린 손가락이 없다":CombatDrinkBlock;
             case Scale: return Rigged?"오늘은 이미 저울을 기울였다":null;
             case Tipoff: return Tip>=0?"오늘 쪽지는 이미 받았다":null;
-            case Books: return DoubleBooks?"오늘은 이미 배짱주를 마셨다":null;
-            case Policy: return Insured?"오늘은 이미 보험을 들었다":null;
+            case Books: return DoubleBooks?"오늘은 이미 배짱주를 마셨다":CombatDrinkBlock;
+            case Policy: return Insured?"오늘은 이미 보험을 들었다":
+                StakeFloor+(StakeFloor+3)/4>Gold?"남은 골드로 보험료를 낼 수 없다":null;
             case Horn: return Trumpet?"오늘은 이미 나팔을 불었다":null;
-            case Rabbit: return Charm?"오늘은 이미 토끼발을 쥐었다":null;
+            case Rabbit: return Charm?"오늘은 이미 토끼발을 쥐었다":LuckFor(Pick)>=MaxLuck?"이변 수치가 이미 최대다":null;
             case TwinSeal:
                 if(TwinCard>=0) return "오늘은 이미 인장을 찍었다";
                 return Cards.Count==0?"카드가 없다":slot?null:"카드를 골라야 한다";
@@ -141,13 +160,11 @@ public sealed partial class Run
     public bool UseGood(int index,int card=-1,int source=-1)
     {
         if(GoodBlock(index,card,source)!=null) return false;
+        if(SharedBottle(Pocket[index]))return !needsBallot && ResolveBottle(Pocket[index],index);
         if(Bottle(Pocket[index])) Drinks++;
         switch(Pocket[index])
         {
             case Bloodwine_: Bloodwine=true; break;
-            case Bomb: GoalShift=-1; break;
-            case Truce: GoalShift=1; break;
-            case Riot: Stirred=true; break;
             case Cup: ScribeCup=true; break;
             case Painkiller: Numb=true; break;
             case FingerJar: FingerWine=true; break;
@@ -162,7 +179,7 @@ public sealed partial class Run
             case Bundle: Grant(BundleCard(),-1); break;
             case Brand: Brands[card]=Array.IndexOf(Tags,SlotTag(source)); break;
         }
-        Pocket.RemoveAt(index);
+        RemoveGood(index);
         return true;
     }
 
@@ -220,6 +237,7 @@ public sealed partial class Run
     {
         Rigged=DoubleBooks=Insured=Trumpet=Charm=Bloodwine=ScribeCup=Stirred=Numb=FingerWine=false;
         Drinks=GoalShift=0;
+        ClearBottle();
         TwinCard=Tip=-1;
         Shreds=Redials=0;
         Reserve=0;

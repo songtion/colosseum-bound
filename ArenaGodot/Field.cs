@@ -125,7 +125,13 @@ public partial class Game
     }
     Fighter UnderPointer()
     {
-        if(mouse.Y<66 || mouse.Y>=551)return null;
+        if(mouse.Y<66 || mouse.Y>=551 || OverAudience || viewerPanel)return null;
+        if(phase==Phase.Betting)
+            foreach(var f in match.Fighters)
+            {
+                var actor=actors[f.Kind];
+                if(Arrived(f) && new Rect2(actor.Base.X-98,OddsY(f)-(streamerMode?67:42),196,streamerMode?62:37).HasPoint(mouse))return f;
+            }
         Fighter best=null;float d=float.PositiveInfinity;
         foreach(var f in match.Fighters)
         {
@@ -193,6 +199,7 @@ public partial class Game
     }
     void BattleFx(Fighter f,Fighter g,string key,int amount)
     {
+        LogCombat(f,g,key,amount);
         var a=actors[f.Kind];
         CombatEvent(f,g,key,amount);
         ShowEvent(f,g,key,amount);
@@ -299,7 +306,7 @@ public partial class Game
             case "후원품":
                 Pop(f,Run.Items[amount],Green,22,.94f); sound.Play("drop");break;
             case "함정":
-                Pop(f,amount switch{10=>"덫에 걸림",11=>"부식",12=>"미끄러짐",13=>"기절",14=>"저주",15=>"그물에 걸림",_=>"눈멂"},Red,23,.94f);
+                Pop(f,amount switch{10=>"덫에 걸림",11=>"부식",12=>"미끄러짐",13=>"기절",14=>"저주",15=>"그물에 걸림",16=>"눈멂",_=>Run.Items[amount]},Red,23,.94f);
                 sound.Play("metal",.7f);break;
         }
     }
@@ -308,6 +315,15 @@ public partial class Game
         float pace=phase==Phase.Fight ? MathF.Sqrt(speed):1;
         for(int i=effects.Count-1;i>=0;i--)
             if((effects[i].Life-=dt*pace)<=0)effects.RemoveAt(i);
+    }
+    float OddsY(Fighter f)
+    {
+        var a=actors[f.Kind];
+        // The closest side plates sit directly below two other plates.
+        // Raise the rear pair before adding the broadcast header.
+        if(streamerMode && a.Base.Y<345 && Math.Abs(a.Base.X-800)>300)
+            return Math.Min(a.Top.Y,190);
+        return a.Top.Y;
     }
     void DrawField()
     {
@@ -327,19 +343,33 @@ public partial class Game
             {
                 // Odds and where the fighter stands by combat power, side by side.
                 float w=196;
+                y=OddsY(f);
                 int rank=1+match.Fighters.Count(g=>g.Alive && g.Power>f.Power);
-                Box(new(x-w*.5f,y-42,w,37),new Color("17110d"),color.A>0?color:Bronze,false);
-                Text("배당",x-74,y-24,15,Soft);
-                Text(Run.FormatOdds(run.OddsQuarters(f)),x-28,y-24,21,Yellow,0,56);
+                bool blocked=run.BetBlock(f)!=null;
+                bool marked=run.RestrictedPick && !blocked;
+                Box(new(x-w*.5f,y-42,w,37),new Color("17110d"),marked?Green:color.A>0?color:Bronze,false);
+                Text(blocked?"불가":marked?"가능":"배당",x-74,y-24,15,blocked?Red:marked?Green:Soft);
+                Text(Run.FormatOdds(run.OddsQuarters(f)),x-28,y-24,21,blocked?Soft:Yellow,0,56);
                 pen.DrawLine(new V(x+6,y-36),new V(x+6,y-12),new Color(Bronze,.6f),1);
                 Text("전투력",x+34,y-24,14,Soft);
                 Text(rank+"위",x+77,y-24,20,rank<=2?Red:White);
                 // Tiers are not named on screen; only the odds and the body show them.
                 bool badge=f.Returning || f.Legend;
-                if(badge)Text(((f.Legend?"★ 전설 ":"")+(f.Returning?Roman(f.Survived+1):"")).Trim(),x,y-58,22,f.Legend?LegendGold:Yellow);
-                if(f.Kind==run.Tip)Text("첫 탈락 예고",x,y-(badge?78:56),15,Red);
-                else if(run.Marked && f==run.Favorite)Text("살생부",x,y-(badge?78:56),15,Red);
-                DrawViewerPile(f,x,a.Base.Y-4);
+                string title=((f.Legend?"★ 전설 ":"")+(f.Returning?Roman(f.Survived+1):"")).Trim();
+                if(streamerMode)
+                {
+                    Slab(new Rect2(x-95,y-67,190,25),Ink);
+                    Text($"{f.Kind+1}",x-79,y-55,17,Yellow);
+                    Text(f.Name,x-62,y-55,16,White,-1,65);
+                    if(badge)Text(title,x+24,y-55,14,Yellow,0,40);
+                    int audience=viewerBets.Count(b=>b.Pick==f);
+                    AudienceEye(new V(x+52,y-55),8,AudienceMint);
+                    Text(audience.ToString(),x+89,y-55,15,AudienceMint,1,26);
+                }
+                else if(badge)Text(title,x,y-58,22,f.Legend?LegendGold:Yellow);
+                if(f.Kind==run.Tip)Text("첫 탈락 예고",x,y-(badge || streamerMode?78:56),15,Red);
+                else if(run.Marked && f==run.Favorite)Text("살생부",x,y-(badge || streamerMode?78:56),15,Red);
+                y=a.Top.Y;
             }
             if(phase!=Phase.Betting || f.Returning)
             {
@@ -353,10 +383,22 @@ public partial class Game
                     StatusMarks(f,p,w,count>0);
                 }
             }
+            if(streamerMode && phase==Phase.Fight)
+            {
+                var badgeAt=new V(x-(count>0?84:54),y-10);
+                pen.DrawCircle(badgeAt,12,Ink);
+                Text((f.Kind+1).ToString(),badgeAt.X,badgeAt.Y,15,White);
+            }
             if(count>0)
             {
                 float cy=a.Base.Y-4;
                 if(phase==Phase.Fight){ float ty=a.Top.Y-10; Chip(new V(x-63,ty),color,11); Text(f.Name+(count>1?" ×"+count:""),x,ty-20,16,color);continue;}
+                // The rear middle fighters stand just above the front odds plates.
+                if(phase==Phase.Betting && a.Base.Y<315 && Math.Abs(x-800)<250)
+                {
+                    x+=x<800?88:-88;
+                    cy-=28;
+                }
                 Chip(new V(x,cy),color,17);
                 if(phase==Phase.Betting)
                 {

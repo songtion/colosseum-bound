@@ -15,7 +15,7 @@ public sealed partial class Run
         (Perk.BigSpender,"큰손 대접","(폐지) 더 이상 나오지 않는다"),
         (Perk.FourthTier,"네 번째 구간","(폐지) 더 이상 나오지 않는다"),
         (Perk.Regular,"단골 대접","후원품과 술·도구 값 −30%"),
-        (Perk.Patron,"단골 진열","매일 첫 다시 뽑기 무료, 지목 선수가 살면 티켓 3장"),
+        (Perk.Patron,"단골 진열","매일 첫 다시 뽑기 무료 · 계약마다 첫 생존 시 티켓 2장"),
         (Perk.BloodBounty,"선혈 현상금","내 선수가 퍼스트킬을 따내면 30G, 남이 따내도 5G"),
         (Perk.Scribe,"전속 기록원","점수판 칭호 하나에 20G"),
         (Perk.MedalPay,"훈장 정산","내 선수가 칭호를 3개 이상 받으면 판 위의 돈 전체에 ×+0.5"),
@@ -47,12 +47,21 @@ public sealed partial class Run
     // Why this fighter cannot be backed under the clauses in force, or null.
     public string BetBlock(Fighter f)
     {
-        if(f==null) return null;
+        if(f==null || !RestrictedPick) return null;
         int rank=Match.PowerRank(f);
-        if(Leashed && rank is <4 or >6) return "목줄: 첫 경기는 전투력 4~6위만 지목한다";
-        if(Sworn(Oath.LongShot) && rank<5) return "역배 서약: 전투력 5위 이하만 지목한다";
-        return null;
+        if(TiedBand)
+        {
+            // Preserve displayed ties unless they remove every legal pick.
+            // LINQ's stable order breaks ties in the original seat order.
+            int seat=Array.IndexOf(Match.Fighters.OrderByDescending(g=>g.Power).ToArray(),f)+1;
+            return InBand(seat)?null:"공동 순위로 대상이 없어 표시된 좌석만 지목할 수 있어";
+        }
+        if(InBand(rank))return null;
+        return Leashed?"목줄 · 첫 경기는 전투력 4~6위만 지목한다":"역배 서약 · 전투력 5위 이하만 지목한다";
     }
+    bool InBand(int rank) => Leashed ? rank is >=4 and <=6 : rank>=5;
+    public bool RestrictedPick => Leashed || Sworn(Oath.LongShot);
+    public bool TiedBand => RestrictedPick && !Match.Fighters.Any(f=>InBand(Match.PowerRank(f)));
 
     public const int DoomTicks=720;
     public bool Doomed => Phase==Phase.Fight && Pick is {} p && Match.CurrentTick<wagers[p.Kind].DoomUntil;
@@ -81,16 +90,7 @@ public sealed partial class Run
     void OpenGate(Fighter pick)
     {
         if(Cards.Contains(Plank)) Match.Give(pick,Battle.PlankOrder);
-        int shift=GoalShift+(Sworn(Oath.Bloodbath)?-1:0);
-        if(shift<0) Match.Give(pick,Battle.FewerOrder);
-        else if(shift>0) Match.Give(pick,Battle.MoreOrder);
-        if(Sworn(Oath.BeastNight)) Match.Give(pick,Battle.StirOrder+(int)Battle.HazardKind.Beast);
-        // The riot bottle names its incident, so it also fires on the first day,
-        // which otherwise stays calm.
-        else if(Match.Incident==null && Stirred)
-            Match.Give(pick,Battle.StirOrder+1+new Random(unchecked(seed*29+Match.Day*0x2c1b3c6d)).Next(7));
-        else if(Match.Incident==null && Has(Perk.Tamer) &&
-            new Random(unchecked(seed*13+Match.Day*0x45d9f3b)).Next(2)==0) Match.Give(pick,Battle.StirOrder);
+        FinishGate();
         // The cooked ledger and the rolled-over debt grow with every match.
         if(Cards.Contains(Ledger)) Owe((Due*3+99)/100,"장부 조작");
         if(Sworn(Oath.Rebond)) Owe((Due*12+99)/100,"되빚");

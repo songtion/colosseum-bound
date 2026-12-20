@@ -11,8 +11,19 @@ public sealed partial class Run
         int[] Sale, int Stake, int Round, int CreditDebt, int Rush)
     {
         public Wager[] Wagers { get; init; }
+        public int[] OpeningItems { get; init; }
+        public PayoutState Payout { get; init; }
+        public bool StarterShelf { get; init; }
+        public StarterPick FirstPurchase { get; init; }
+        public RetryChoice Retry { get; init; }
+        public int SuggestedCard { get; init; } = -1;
         // Goods: the pocket, today's two offers and the effects in force today.
         public int[] Pocket { get; init; } = Array.Empty<int>();
+        public int[] PocketPrices { get; init; }
+        public bool BottleClosed { get; init; }
+        public bool BottleOwner { get; init; }
+        public int BottleCost { get; init; }
+        public int BottlePaid { get; init; }
         public int[] GoodsSale { get; init; } = {-1,-1};
         public bool Rigged { get; init; }
         public bool DoubleBooks { get; init; }
@@ -74,14 +85,23 @@ public sealed partial class Run
         public int GoalShift { get; init; }
         public int OfferTaken { get; init; }
         public int BoardTitles { get; init; }
+        public int SettledOdds { get; init; }
+        public int OpeningPrincipal { get; init; } = 80;
+        public int FirstGift { get; init; } = 8;
+        public bool GiftOnLoan { get; init; }
     }
 
     public State Capture() => new(Match.Capture(), Phase, Gold, Actions, Survival, Due, Deadline,
         Reroll, Bets.Select(x=>x.Kind).ToArray(), (int[])Inventory.Clone(), Cards.ToArray(),
         CardLevels.ToArray(), (int[])Sale.Clone(), Stake, Round, CreditDebt, Rush)
         {
-            Wagers=Phase==Phase.Fight ? (Wager[])wagers.Clone() : null,
+            OpeningPrincipal=openingPrincipal, FirstGift=FirstGift, GiftOnLoan=GiftOnLoan,
+            OpeningItems=Phase==Phase.Fight ? (int[])openingItems.Clone() : null,
+            Wagers=Phase==Phase.Fight ? (Wager[])wagers.Clone() : null, Payout=CapturePayout(),
+            StarterShelf=starterShelf, FirstPurchase=FirstPurchase, Retry=Retry, SuggestedCard=SuggestedCard,
             Pocket=Pocket.ToArray(), GoodsSale=(int[])GoodsSale.Clone(), Rigged=Rigged, DoubleBooks=DoubleBooks,
+            PocketPrices=pocketPrices.Any(p=>p>0)?Enumerable.Range(0,Pocket.Count).Select(PocketPrice).ToArray():null,
+            BottleClosed=BottleClosed,BottleOwner=BottleOwner,BottleCost=BottleCost,BottlePaid=BottlePaid,
             Insured=Insured, Trumpet=Trumpet, Charm=Charm, Fortune=Fortune, TwinCard=TwinCard, Tip=Tip, Brands=Brands.ToArray(),
             Banned=Banned.ToArray(), Shreds=Shreds, DealDebt=DealDebt, Bloody=Bloody, Extended=Extended, ComboLevels=(int[])ComboLevels.Clone(),
             PocketBonus=PocketBonus, OfferDay=OfferDay, Clause=Clause, Redials=Redials, Doubled=Doubled,
@@ -89,7 +109,7 @@ public sealed partial class Run
             StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
             Memo=(int[])Memo.Clone(), Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
             SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup, Numb=Numb, FingerWine=FingerWine, Fingers=Fingers,
-            Stirred=Stirred, GoalShift=GoalShift, OfferTaken=OfferTaken, BoardTitles=BoardTitles
+            Stirred=Stirred, GoalShift=GoalShift, OfferTaken=OfferTaken, BoardTitles=BoardTitles, SettledOdds=settledOdds
         };
 
     public static Run Restore(State s)
@@ -107,7 +127,7 @@ public sealed partial class Run
             s.Battle.Day<=s.Deadline && (s.Battle.Day>s.Deadline-term ||
             // Signed today in the cellar: the new pact starts with the next match.
             (s.Phase==Phase.Shop && s.Battle.Day==s.Deadline-term)));
-        int principal=Debts[s.Round];
+        Require(s.OpeningPrincipal is >=1 and <=1000000);
         // A whole-price advance rounded up at 150% is always 3n or 3n+2.
         // Saves from before tickets hold gold credit of up to 51.
         int maxCredit=Math.Max(CreditCost(RareTickets),CreditCost((int)Math.Ceiling(Math.Max(ItemPrice.Max(),Goods.Max(g=>g.Price))*PriceStep.Max()),gold:true));
@@ -120,6 +140,10 @@ public sealed partial class Run
             s.Rush>=0 && s.Rush<=term && s.Due>=0 && s.Due<=int.MaxValue/2);
         bool begun=s.Phase!=Phase.Betting;
         Require(s.Pocket is {Length:<=PocketSize+MaxPocketBonus} && s.Pocket.Length<=PocketSize+s.PocketBonus && s.Pocket.All(g=>g>=0 && g<Goods.Length));
+        int maxPrice=(int)Math.Ceiling(Goods.Max(g=>g.Price)*PriceStep.Max());
+        Require(s.PocketPrices==null || s.PocketPrices.Length==s.Pocket.Length && s.PocketPrices.All(p=>p>=0 && p<=maxPrice));
+        Require(s.BottleCost>=0 && s.BottleCost<=maxPrice && (s.BottleOwner?s.BottleClosed && s.Drinks>0 && (s.GoalShift!=0 || s.Stirred):s.BottleCost==0));
+        Require(s.BottlePaid>=0 && (s.BottlePaid==0 || s.GoalShift<0 && s.BottleClosed && s.BottlePaid<=s.Actions && s.Phase is Phase.Result or Phase.Shop));
         Require(s.GoodsSale?.Length==2 && s.GoodsSale.All(g=>g>=-1 && g<Goods.Length));
         Require(s.TwinCard>=-1 && s.TwinCard<Traits.Length && s.Tip is >=-1 and <8);
         // Effects last from the betting screen to the result of the same match.
@@ -139,6 +163,7 @@ public sealed partial class Run
         Require(s.Bets is {Length:<=1} && s.Bets.All(k=>k>=0 && k<8));
         Require(s.Phase==Phase.Betting || s.Bets.Length==1);
         Require(s.Stake>=0 && (s.Phase!=Phase.Betting || s.Stake<=Math.Max(s.Gold,MinStake)));
+        Require(s.FirstGift is 8 or 25 && (!s.GiftOnLoan || s.Battle.Day==1 && s.Phase==Phase.Fight));
         Require(s.ItemBonus>=0 && s.ItemBonus<=MaxItemSlots-BaseItemSlots);
         Require(s.StakeCap>=0 && s.StakeCap<StakeShares.Length && s.StakeLevel>=0 && s.StakeLevel<=s.StakeCap);
         // Saves from before the larger catalogue hold only the first three goods.
@@ -149,11 +174,17 @@ public sealed partial class Run
         Require(s.Sale?.Length==3 && s.Sale.All(i=>i>=-1 && i<Traits.Length) &&
             s.Sale.Where(i=>i>=0).Distinct().Count()==s.Sale.Count(i=>i>=0));
         Require(s.Phase!=Phase.Shop || s.Reroll>=5);
+        Require(s.FirstPurchase==null || s.FirstPurchase.Valid && (s.Battle.Day>1 || s.Phase==Phase.Shop));
+        Require(s.Retry==null || s.Retry.Pick is {Valid:true});
+        Require(s.SuggestedCard>=-1 && s.SuggestedCard<Traits.Length);
         if(s.Wagers==null) Require(s.Phase!=Phase.Fight);
         else
         {
             Require(s.Phase==Phase.Fight && s.Wagers.Length==8 && s.Wagers.All(w=>
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
+                w.StarterGold is >=0 and <=StarterBonus &&
+                (!w.StarterArmed && w.StarterGold==0 || s.Battle.Day==2 && s.FirstPurchase!=null &&
+                    (w.StarterGold==0 || !w.StarterArmed && w.StarterGold<=Math.Max(s.Pot,s.Forfeit))) &&
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
                 w.Counter is >=-8 and <=8 && w.Earned>=0 &&
                 w.LinkSlot is >=0 and <MaxCards && w.LinkLen is >=0 and <=MaxLink && w.Fired is >=0 and <1<<MaxCards &&
@@ -162,13 +193,17 @@ public sealed partial class Run
         var battle=Battle.Restore(s.Battle);
         Require(battle.Done==(s.Phase is Phase.Result or Phase.Shop));
         Require(s.Phase!=Phase.Betting || s.Battle.Ticks==0);
+        // Older saves did not store the final odds; zero falls back to the book.
+        Require(s.SettledOdds==0 || (battle.Done && s.SettledOdds is >0 and <=4000));
         Require(s.Memo==null || (s.Memo.Length<=Traits.Length && s.Memo.All(v=>v is >=0 and <=10_000)));
         Require(s.SealCard>=-1 && s.SealCard<Traits.Length && s.Signed is >=-1 and <8 && s.GoalShift is >=-1 and <=1 &&
             s.Drinks is >=0 and <=2 && s.PactMatches>=0 && s.PactDeaths>=0 && s.OfferTaken is >=0 and <64);
         var run=new Run(s.Battle.Seed,battle)
         {
+            openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
             Deadline=s.Deadline,Reroll=s.Reroll,Stake=s.Stake,
+            starterShelf=s.StarterShelf, FirstPurchase=s.FirstPurchase, Retry=s.Retry, SuggestedCard=s.SuggestedCard,
             Round=s.Round,CreditDebt=s.CreditDebt,Rush=s.Rush,Bloody=s.Bloody,Extended=s.Extended,
             Rigged=s.Rigged,DoubleBooks=s.DoubleBooks,Insured=s.Insured,Trumpet=s.Trumpet,Charm=s.Charm,Fortune=s.Fortune,TwinCard=s.TwinCard,
             Tip=s.Tip,Shreds=s.Shreds,DealDebt=s.DealDebt,PocketBonus=s.PocketBonus,OfferDay=s.OfferDay,Clause=s.Clause,Redials=s.Redials,Doubled=s.Doubled,Marked=s.Marked,
@@ -176,11 +211,17 @@ public sealed partial class Run
             StakeCap=s.StakeCap,StakeLevel=s.StakeLevel,ItemBonus=s.ItemBonus,Tickets=s.Tickets,
             Perks=(Perk)s.Perks,Oaths=(Oath)s.Oaths,PactMatches=s.PactMatches,PactDeaths=s.PactDeaths,SealCard=s.SealCard,
             Signed=s.Signed,SignedName=s.SignedName,Drinks=s.Drinks,Bloodwine=s.Bloodwine,ScribeCup=s.ScribeCup,Numb=s.Numb,FingerWine=s.FingerWine,Fingers=Math.Clamp(s.Fingers,0,MaxFingers),Stirred=s.Stirred,
-            GoalShift=s.GoalShift,OfferTaken=s.OfferTaken,BoardTitles=s.BoardTitles
+            GoalShift=s.GoalShift,OfferTaken=s.OfferTaken,BoardTitles=s.BoardTitles,settledOdds=s.SettledOdds
         };
         s.Memo?.CopyTo(run.Memo,0);
         s.ComboLevels?.CopyTo(run.ComboLevels,0);
         run.Pocket.AddRange(s.Pocket);
+        if(s.PocketPrices!=null)run.pocketPrices.AddRange(s.PocketPrices);
+        run.BottleClosed=s.BottleClosed;
+        run.BottleOwner=s.BottleOwner;
+        run.BottleCost=s.BottleCost;
+        run.BottlePaid=s.BottlePaid;
+        Require(run.BottlePaid<=run.BottleReward);
         s.GoodsSale.CopyTo(run.GoodsSale,0);
         run.Brands.AddRange(s.Brands ?? Enumerable.Repeat(-1,s.Cards.Length));
         run.Banned.AddRange(s.Banned);
@@ -189,8 +230,20 @@ public sealed partial class Run
         run.Cards.AddRange(s.Cards);
         run.CardLevels.AddRange(s.CardLevels);
         s.Inventory.CopyTo(run.Inventory,0);
+        if(s.Phase==Phase.Fight)
+        {
+            int[] held=run.HeldItems();
+            if(s.OpeningItems is {} slots)
+            {
+                Require(slots.Length<=Items.Length && slots.All(id=>(uint)id<(uint)Items.Length) &&
+                    slots.Distinct().Count()==slots.Length && held.All(slots.Contains));
+                run.openingItems=(int[])slots.Clone();
+            }
+            else run.openingItems=held;
+        }
         s.Sale.CopyTo(run.Sale,0);
         s.Wagers?.CopyTo(run.wagers,0);
+        run.RestorePayout(s.Payout);
         return run;
     }
 }

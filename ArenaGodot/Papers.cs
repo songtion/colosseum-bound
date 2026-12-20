@@ -24,7 +24,7 @@ public partial class Game
         if(paper!=null){paper.View.QueueFree();paper.Quad.QueueFree();}
         paper=new Sheet3D{Prop=p};
         paper.View=new SubViewport{Size=new Vector2I((int)p.Px,(int)p.Py),TransparentBg=true,Disable3D=true,
-            RenderTargetUpdateMode=SubViewport.UpdateMode.Always,Msaa2D=Viewport.Msaa.Msaa4X};
+            RenderTargetUpdateMode=SubViewport.UpdateMode.Always};
         paper.Canvas=new PageCanvas();
         var own=paper;
         paper.Canvas.Paint=c=>PaintSheet(c,own);

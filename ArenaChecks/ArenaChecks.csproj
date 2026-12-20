@@ -9,15 +9,24 @@
     <Compile Include="../ArenaGodot/Battle.cs" Link="Battle.cs" />
     <Compile Include="../ArenaGodot/Ailments.cs" Link="Ailments.cs" />
     <Compile Include="../ArenaGodot/Arts.cs" Link="Arts.cs" />
+    <Compile Include="../ArenaGodot/Wagers.cs" Link="Wagers.cs" />
+    <Compile Include="../ArenaGodot/Payouts.cs" Link="Payouts.cs" />
     <Compile Include="../ArenaGodot/Run.cs" Link="Run.cs" />
     <Compile Include="../ArenaGodot/Agreements.cs" Link="Agreements.cs" />
     <Compile Include="../ArenaGodot/TraitRules.cs" Link="TraitRules.cs" />
+    <Compile Include="../ArenaGodot/StarterCards.cs" Link="StarterCards.cs" />
     <Compile Include="../ArenaGodot/Contract.cs" Link="Contract.cs" />
     <Compile Include="../ArenaGodot/Hazards.cs" Link="Hazards.cs" />
     <Compile Include="../ArenaGodot/Crowd.cs" Link="Crowd.cs" />
     <Compile Include="../ArenaGodot/Goods.cs" Link="Goods.cs" />
+    <Compile Include="../ArenaGodot/Bottles.cs" Link="Bottles.cs" />
     <Compile Include="../ArenaGodot/Deals.cs" Link="Deals.cs" />
     <Compile Include="../ArenaGodot/Offers.cs" Link="Offers.cs" />
     <Compile Include="../ArenaGodot/Looks.cs" Link="Looks.cs" />
+    <Compile Include="../ArenaGodot/Records.cs" Link="Records.cs" />
+    <Compile Include="../ArenaGodot/ArtMoves.cs" Link="ArtMoves.cs" />
+    <Compile Include="../ArenaGodot/Clauses.cs" Link="Clauses.cs" />
+    <Compile Include="../ArenaGodot/Sponsorship.cs" Link="Sponsorship.cs" />
+    <Compile Include="../ArenaGodot/RunCoop.cs" Link="RunCoop.cs" />
   </ItemGroup>
 </Project>

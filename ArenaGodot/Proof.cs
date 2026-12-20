@@ -19,7 +19,7 @@ public partial class Game
         proof=flag[8..];
         System.IO.Directory.CreateDirectory(proof);
         checkMode=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--checkpoint-probe="))?[19..] ?? "flow";
-        checkName=checkMode is "flow" or "rewards"?checkMode:"restart";
+        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "starter"?checkMode:"restart";
         sound.Muted=true;
         IsCheck=true;
         step=-1;
@@ -82,20 +82,27 @@ public partial class Game
 
     void CheckCreditPurchase()
     {
-        int cost=run.CardPrice(proofStock);
-        Verify(creditOffer!=null && run.Tickets==0 && run.CreditDebt==0 &&
-            creditOffer.Price==cost && run.LevelOf(proofStock)==0 && run.Sale[0]==proofStock,
-            "credit requires explicit consent before stock or debt changes");
+        Verify(creditOffer==null && run.Tickets==0 && run.CreditDebt==0 &&
+            run.LevelOf(proofStock)==0 && run.Sale[0]==proofStock,
+            "ticket purchases cannot be put on credit");
+        proofItem=run.ItemStock[0];
+        int cost=run.ItemCost(proofItem);
+        Tap(GoodsBtn(0).GetCenter());
+        Verify(creditOffer is { Gold:true } && creditOffer.Price==cost && run.Inventory[proofItem]==0 &&
+            run.CreditDebt==0 && run.Due==Run.Debts[0],"credit requires explicit consent before goods or debt change");
         SnapshotView("28-credit");
         Tap(CreditOk.GetCenter());
-        Verify(creditOffer==null && run.Gold==0 && run.Tickets==0 && run.CreditDebt==Run.CreditCost(cost) &&
-            run.Due==Run.Debts[0]+run.CreditDebt && run.LevelOf(proofStock)==1 && run.Sale[0]==-1,
+        Verify(creditOffer==null && run.Gold==0 && run.Tickets==0 && run.CreditDebt==Run.CreditCost(cost,true) &&
+            run.Due==Run.Debts[0]+run.CreditDebt && run.Inventory[proofItem]==1,
             "credit confirmed once, item delivered and debt recorded");
         int debt=run.Due;
-        int other=run.Sale[1];
-        Tap(SaleBtn(1).GetCenter());
-        Verify(creditOffer==null && run.Due==debt && run.Sale[1]==other && run.CardLevels.Sum()==1,
+        int other=run.ItemStock[1];
+        Tap(GoodsBtn(1).GetCenter());
+        Verify(creditOffer==null && run.Due==debt && run.Inventory[other]==0 && run.ItemKindsHeld==1,
             "a second purchase on credit is unavailable in the same contract");
+        ProofStation(Run.Restore(run.Capture() with { Tickets=run.CardPrice(proofStock) }),Station.Machine);
+        Tap(SaleBtn(0).GetCenter());
+        Verify(run.Tickets==0 && run.Due==debt && run.Inventory[proofItem]==1,"tickets remain spendable after credit");
         ProofStation(Run.Restore(run.Capture() with { Gold=debt+7 }),Station.Ledger);
         Verify(run.Due==debt && run.CreditDebt==debt-Run.Debts[0] && run.Sale[0]==-1 &&
             run.LevelOf(proofStock)==1 && creditOffer==null,"credit and sold stock survive restore");
@@ -120,7 +127,7 @@ public partial class Game
     {
         ProofGateOut();
         Verify(!PactModal && phase==Phase.Betting && match.Day==2 && match.Time==0 && run.Round==1 &&
-            run.Gold==7+run.Loan && run.Tickets==2*Run.EarlyTickets && run.CreditDebt==0 && run.Remaining==Run.Term-1 && run.Bets.Count==0 &&
+            run.Gold==7+run.Loan && run.Tickets==Run.RoundTickets+2*Run.EarlyTickets && run.CreditDebt==0 && run.Remaining==Run.Term-1 && run.Bets.Count==0 &&
             run.Due==Run.Debts[1],
             "renewal advances one match and opens the next pact");
         Verify(run.CardLevels.Sum()==2 && run.LevelOf(proofStock)>0 && run.LevelOf(proofTrait)>0,
@@ -148,7 +155,7 @@ public partial class Game
         int card=run.BonusTrait;
         Tap(SignButton.GetCenter());
         Verify(!PactModal && run.Round==1 && run.Cards.Count==5 && run.Cards[1]==card &&
-            run.CardLevels[1]==1 && run.Gold==run.Loan && run.Tickets==2*Run.EarlyTickets,"selected replacement applied");
+            run.CardLevels[1]==1 && run.Gold==run.Loan && run.Tickets==Run.RoundTickets+2*Run.EarlyTickets,"selected replacement applied");
         ProofStation(Run.Restore(EmptyProofShop(3).Capture() with {Gold=Run.Debts[0]}),Station.Ledger);
         Tap(HallOk.GetCenter());Tap(HallBack.GetCenter());
         feet=new Vector3(3.8f,0,-.8f);EnterStation();Tap(HallOk.GetCenter());ProofNotes();
@@ -468,7 +475,9 @@ public partial class Game
                 Verify(phase==Phase.Fight,"match started");
                 step++;clock=0;break;
             case 1 when match.Time>6:
-                SnapshotView("79-settle-fight");step=10;break;
+                SnapshotView("79-settle-fight");step=9;break;
+            case 9 when phase==Phase.Result && resultTime>.7f:
+                Tap(RecapButton(ReceiptTab).GetCenter());mouse=Vector2.Zero;step=10;break;
             case 10 when phase==Phase.Result && SettleT>LineAt(Math.Max(0,Math.Min(2,PotLines.Count)-1))+.1f:
                 SnapshotView("80-settle-lines");step=2;break;
             case 2 when phase==Phase.Result && SettleT>SumAt+.45f+(StampAt-SumAt-.45f)*.7f:
@@ -601,10 +610,93 @@ public partial class Game
         if(artShot>=2 && artShot<7 && since>=when[artShot-2])Shot(((char)('b'+artShot-2)).ToString());
         if(match.Done || clock>30 || artShot==7 || !f.Alive){ Forget();GetTree().Quit(); }
     }
+    // Natural day-two payments at ticks 117, 323, 729, 801, 1075 and 1149.
+    // No masks or combat events are injected. Only the rack is pre-equipped.
+    void CheckMatchChain()
+    {
+        switch(step)
+        {
+            case -1:
+                title=false;
+                var first=new Run(45);
+                first.Bet(first.Match.Fighters.MaxBy(f=>f.Power));first.SetStake(20);
+                first.Start();first.Step(120);first.OpenShop();first.Advance();
+                run=Run.Restore(first.Capture() with {Cards=new[]{1,4,3},CardLevels=new[]{1,1,1},Brands=null});
+                BindRun();
+                run.Bet(match.Fighters.MaxBy(f=>f.Power));run.SetStake(20);
+                mouse=Vector2.Zero;loanNote=false;FinishEntry();
+                step=0;clock=0;break;
+            case 0 when clock>.45f:
+                speed=1;Primary();
+                Verify(phase==Phase.Fight,"started second match");
+                step++;break;
+            case 1 when match.CurrentTick>=540:
+                Verify(run.FiredMask==2 && run.ChainFactor==1,"one card held after idle gap");
+                step++;break;
+            case 2 when match.CurrentTick>=730:
+                Verify(run.FiredMask==6 && run.ChainFactor==2 && run.Pot==60 && run.SurvivalReturn(run.Pick)==180,"two distinct cards after long gap");
+                step++;break;
+            case 3 when match.CurrentTick>=812:
+                Verify(run.RawPot==36 && run.Pot==108 && recent?.Revalued==30,"all earlier wages repriced");
+                SnapshotView("chain-jump");
+                step=30;break;
+            case 30 when match.CurrentTick>=1010:
+                Verify(run.FiredMask==7 && run.ChainFactor==3,"three cards remain lit after three seconds");
+                SnapshotView("chain-three");
+                Verify(SaveNow(),"save chain");ReadProgress();
+                Verify(restored?.FiredMask==7 && restored.ChainFactor==3 && restored.RawPot==36 && restored.Pot==108 &&
+                    restored.SurvivalReturn(restored.Pick)==288,"restore chain");
+                restored.Step(120);
+                Verify(restored.Survival==396,"loaded match at final odds");
+                step=4;break;
+            case 4 when match.CurrentTick>=1080:
+                Verify(run.ChainFactor==3 && recent?.Factor==3,"repeat pays at held tier");
+                step=40;break;
+            case 40 when phase==Phase.Result && resultTime>.7f:
+                Tap(RecapButton(ReceiptTab).GetCenter());mouse=Vector2.Zero;step=5;break;
+            case 5 when phase==Phase.Result && SettleT>MultiplyAt+.25f:
+                Verify(run.RawPot==52 && run.ChainFactor==3 && run.BankedPot==156 && run.Survival==396 &&
+                    run.Gold==436 && run.Actions==0,"(20+52*3)*2.25 at settlement");
+                SnapshotView("chain-multiply");step++;break;
+            case 6 when phase==Phase.Result && SettleT>StampAt+.18f:
+                SnapshotView("chain-stamp");step++;break;
+            case 7 when phase==Phase.Result && !Settling:
+                SnapshotView("chain-paid");
+                Verify(SaveNow(),"save result");ReadProgress();
+                Verify(restored?.SettledPot==156 && restored.RawPot==52 && restored.ChainFactor==3 &&
+                    restored.Gold==436 && restored.Survival==396,"no double payment");
+                GD.Print("MATCH CHAIN OK (20 + 52 * 3) * 2.25 = 396, balance 436");
+                var fixture=new Run(45);
+                run=Run.Restore(fixture.Capture() with {Gold=80,StakeCap=2,
+                    Cards=new[]{Run.HighRoller,Run.HeadPrice,Run.AllFunds,Run.Cautious,3},
+                    CardLevels=new[]{1,1,1,1,1},Brands=null});
+                BindRun();run.Bet(match.Fighters.MaxBy(f=>f.Power));run.SetStake(80);
+                FinishEntry();mouse=Vector2.Zero;step++;clock=0;break;
+            case 8 when clock>.85f:
+                Verify(run.StakeActive(Run.HighRoller) && run.StakeActive(Run.AllFunds) &&
+                    !run.StakeActive(Run.Cautious),"all in statuses");
+                SnapshotView("all-in");mouse=CardBtn(2).GetCenter();
+                step++;clock=0;break;
+            case 9 when clock>.65f:
+                SnapshotView("stake-tip");
+                run.SetStake(run.StakeFloor);mouse=Vector2.Zero;step++;clock=0;break;
+            case 10 when clock>.5f:
+                Verify(!run.StakeActive(Run.HighRoller) && !run.StakeActive(Run.AllFunds) &&
+                    run.StakeActive(Run.Cautious),"minimum statuses");
+                SnapshotView("minimum-bet");
+                GD.Print("STAKE CARDS OK");
+                Forget();GetTree().Quit();break;
+        }
+    }
+
     void UpdateCheck()
     {
         if(!IsCheck)return;
         clock+=.016667f;
+        if(checkMode=="throw-input"){CheckThrowInput();return;}
+        if(checkMode=="chain"){CheckMatchChain();return;}
+        if(checkMode=="stream"){CheckAudience();return;}
+        if(checkMode=="recap"){CheckRecap();return;}
         if(checkMode=="rewards"){CheckRewardCamera();return;}
         if(checkMode.StartsWith("arts")){CheckArts();return;}
         if(checkMode=="extras"){CheckExtras();return;}
@@ -615,6 +707,7 @@ public partial class Game
         if(checkMode=="loan"){CheckLoan();return;}
         if(checkMode=="cut"){CheckCut();return;}
         if(checkMode=="vendor"){CheckVendor();return;}
+        if(checkMode=="starter"){CheckStarter();return;}
         if(title){CheckTitle();return;}
         if(!caughtUlt && ultTime is >.7f and <1.42f)
         {
@@ -673,7 +766,7 @@ public partial class Game
             case 5 when resultTime>.95f:
                 Verify(caughtFall && caughtArt && caughtPassive && caughtStatus && caughtUlt,"combat evidence");
                 Verify(run.Actions==0 && run.Survival==(run.Stake+run.BankedPot)*run.OddsQuarters(f)/4 && run.Gold==run.Survival && run.Gold>=51,"survival only");
-                Capture("05-result"); Tap(ResultBtn.GetCenter());break;
+                Capture("05-result"); Tap(MainBtn.GetCenter());break;
             case 6 when clock>.4f: Capture("08-hall");break;
             case 7:
                 MoveFeet(new(-.78f,-1),1f/60);

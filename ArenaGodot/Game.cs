@@ -41,6 +41,7 @@ public partial class Game : Node2D
 		AddChild(sound=new ArenaAudio());
 		InitActors();
 		cam.AddChild(hand=new SponsorHand());
+		GetWindow().FocusExited+=StopCharge;
 		InitItemArt();
 		InitCheck();
 		if(InitLookBook()) return;
@@ -52,17 +53,18 @@ public partial class Game : Node2D
 	}
 	void Reset()
 	{
-		run=IsCheck ? (checkMode is "loan" or "cut" ? new Run(347) : ProofRun(347)) : new Run(random.Next());
+		run=IsCheck ? (checkMode is "loan" or "cut" ? new Run(347) : ProofRun(17)) : new Run(random.Next());
 		BindRun();
 	}
 	void BindRun()
 	{
+		ResetAudienceSession();
 		run.OnEvent=BattleFx;
 		run.OnPayment=Receive;
 		run.OnHazard=HazardFx;
 		run.OnBeast=BeastFx;
 		run.OnFrenzy=FrenzyFx;
-		run.OnDebt=DebtFx;
+		run.OnDebt=LogDebt;
 		run.OnForfeit=ForfeitFx;
 		run.OnBank=BankFx;
 		run.OnTickets=TicketFx;
@@ -85,7 +87,7 @@ public partial class Game : Node2D
 		arena.Visible=true;
 		recent=null;
 		effects.Clear(); coins.Clear();
-		ResetCards(); stakePulse=0; ClearSettle(); ResetViewers();
+		ResetCards(); stakePulse=0; ClearSettle(); PrepareCoopDay(); ResetViewers();
 		comboTime=resultTime=startTime=messageTime=feedTime=0;
 		foreach(var f in match.Fighters) actors[f.Kind].Reset(f);
 		BeginEntry();
@@ -96,10 +98,12 @@ public partial class Game : Node2D
 	void Say(string s) {message=s; messageTime=2;}
 	void Receive(Run.Payment p)
 	{
+		LogPayment(p);
 		// The closing count is staged on the result sheet instead.
 		if(phase==Phase.Result){settle.Add(p);return;}
 		// Keep a major payout readable even when a regular hit follows immediately.
-		if(comboTime<=.7f || recent==null || recent.Mask==0 || p.Mask!=0 || p.Key=="생존")
+		if(comboTime<=.7f || recent==null || p.Key is Run.StarterAward or "생존" ||
+			(recent.Key!=Run.StarterAward && (recent.Mask==0 || p.Mask!=0)))
 		{
 			recent=p;
 			comboTime=1.2f;
@@ -108,7 +112,7 @@ public partial class Game : Node2D
 		if(p.Mask!=0) TriggerCards(p);
 		if(p.Combo!=null && p.Who!=null) ComboFx(p);
 		if(p.Pending) potFlash=Math.Max(potFlash,.5f);
-		sound.Play(p.Mask!=0 || p.Key=="생존"?"combo":"gold",1+random.NextSingle()*.1f);
+		sound.Play("gold",1+random.NextSingle()*.1f);
 		if(p.Who!=null)
 		{
 			if(p.ActionName!=null)MarkReward(p);
@@ -125,7 +129,8 @@ public partial class Game : Node2D
 		{
 			case Phase.Betting:
 				if(run.Bets.Count<1){ Say("검투사를 클릭해서 지목해 줘"); return; }
-				hover=null; goodAim=goodCard=swapFrom=-1; FinishEntry(); run.Start(); startTime=.85f; sound.Play("start"); OpeningCall(); break;
+				if(!run.CanStartStake){Say("보험료가 모자라. 판돈을 낮춰 줘.");return;}
+				hover=null; goodAim=goodCard=swapFrom=-1; FinishEntry(); LockAudience(); run.Start(); startTime=.85f; sound.Play("start"); OpeningCall(); break;
 			case Phase.Fight:
 				if(aim>=0) {CancelAim();return;}
 				paused=!paused; break;
@@ -158,7 +163,7 @@ public partial class Game : Node2D
 	{
 		if(phase!=Phase.Fight)return;
 		int i=run.ItemSlot(slot);
-		if(i<0){Say("경기 후 지하 자판기에서 구매 가능");return;}
+		if(i<0){Say($"{slot+1}번 칸이 비어 있어.");return;}
 		paused=false;
 		if(aim==i){CancelAim();return;}
 		ReadyThrow(i);
@@ -181,7 +186,10 @@ public partial class Game : Node2D
 			return;
 		}
 		if(PactModal && PactInput(ev))return;
+		if(BottleInput(ev))return;
+		if(HandleViewerInput(ev))return;
 		if(HandleNavigation(ev) || run==null)return;
+		if(phase==Phase.Result && RecapInput(ev))return;
 		if(phase==Phase.Shop && HallInput(ev))return;
 		if(ev is InputEventKey {Pressed:true,Echo:false} k)
 		{
@@ -193,6 +201,8 @@ public partial class Game : Node2D
 					if(!help) Supply((int)k.Keycode-(int)Key.Key1);break;
 			}
 		}
+		if(ev is InputEventMouseMotion motion && charging)
+			TrackAim(motion.Position);
 		if(ev is not InputEventMouseButton mb)return;
 		mouse=mb.Position;
 		if(mb.Pressed && phase==Phase.Betting && !help && !title && !pauseMenu && !PactModal &&
@@ -209,13 +219,18 @@ public partial class Game : Node2D
 		if(help) {help=false;return;}
 		if(PactModal){PactClick();return;}
 		if(arena.Visible && MenuButton.HasPoint(mouse)){EnterPause();return;}
-		if(phase is Phase.Lost or Phase.Won) {if((phase==Phase.Lost?DeathMenu:EndBtn).HasPoint(mouse)) Primary();return;}
+		if(phase is Phase.Lost or Phase.Won)
+		{
+			if(phase==Phase.Lost && RetryClick())return;
+			if((phase==Phase.Lost?DeathMenu:EndBtn).HasPoint(mouse)) Primary();
+			return;
+		}
 		if(phase==Phase.Shop){HallClick();return;}
-		if(phase==Phase.Result) {if(ResultBtn.HasPoint(mouse) || MainBtn.HasPoint(mouse))Primary(); else if(Settling)SkipSettle(); return;}
+		if(phase==Phase.Result) {if(ViewerResultClick() || RecapClick())return; if(MainBtn.HasPoint(mouse))Primary(); else if(Settling)SkipSettle(); return;}
 		if(MainBtn.HasPoint(mouse)){Primary();return;}
 		if(phase==Phase.Betting)
 		{
-			if(TabClick() || PocketClick())return;
+			if(OpeningClick() || TabClick() || PocketClick())return;
 			if(goodAim>=0 && CardPick())return;
 			if(goodAim<0 && CardSwapClick())return;
 			if(StakeClick())return;
@@ -230,12 +245,11 @@ public partial class Game : Node2D
 			if(TabClick())return;
 			for(int i=0;i<HotSlots;i++) if(SupplyBtn(i).HasPoint(mouse))
 			{
-				// Grab: the item can be dragged straight from its slot onto the stone.
+				// Pick it up first. Press on the arena to wind up.
 				Supply(i);
-				if(aim>=0 && aim==run.ItemSlot(i)){charging=true;charge=0;}
 				return;
 			}
-			if(aim>=0 && mouse.Y is >68 and <548)StartCharge();
+			if(aim>=0 && OnPitch(mouse))StartCharge();
 		}
 	}
 	public override void _Process(double delta)
@@ -272,9 +286,10 @@ public partial class Game : Node2D
 			startTime-=dt;
 			if(phase==Phase.Shop && !loanNote) WalkHall(dt);
 			ultTime-=dt;
-			if(phase==Phase.Fight && startTime<=.25f)
+			if(phase==Phase.Fight && startTime<=.25f && (!CoopLive || fightGo))
 			{
 				float remain=dt*speed*ImpactRate;
+				if(CoopLive && match.CurrentTick<match.TickLimit-90)remain+=1/60f;
 				motion=remain;
 				while(remain>.00001f && phase==Phase.Fight)
 				{
@@ -283,7 +298,7 @@ public partial class Game : Node2D
 					run.Step(step);
 					remain-=step;
 				}
-				if(phase==Phase.Result){ClearThrows();sound.Play("crowd");}
+				if(phase==Phase.Result){FinishThrows();ScoreAudience();ClearThrows();sound.Play("crowd");}
 			}
 			if(phase==Phase.Result){resultTime+=dt;TickSettle(dt);}
 			if(arena.Visible)
@@ -314,8 +329,10 @@ public partial class Game : Node2D
 			DrawCabinet();
 			DrawTop();
 			DrawStrip();
+			if(phase==Phase.Fight)DrawDelivery();
 			DrawHype();
 			DrawDayEffects();
+			DrawStreamBoard();
 			DrawCall();
 			if(phase==Phase.Fight && ultTime>0) DrawUltimate();
 			DrawSeals();
@@ -323,7 +340,7 @@ public partial class Game : Node2D
 			DrawSealTip();
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);
-			if(startTime>.25f) Banner("개  전",Yellow);
+			if(startTime>.25f && (!CoopLive || fightGo)) Banner("개  전",Yellow);
 			if(phase is Phase.Betting or Phase.Fight)DrawDrunk();
 			DrawItemFlash();
 		}
@@ -335,9 +352,14 @@ public partial class Game : Node2D
 		}
 		if(!title && !pauseMenu && phase!=Phase.Lost)DrawCash();
 		// The pouch's own things sit in front of every coin, falling or flying.
-		if(PouchFront){DrawPouchItems();DrawPocket();}
+		if(PouchFront)
+		{
+			if(run.OpeningChoice)DrawOpeningGift();
+			else {DrawPouchItems();DrawPocket();}
+		}
 		if(messageTime>0 && !DeskLive && !(arena.Visible && phase==Phase.Result && resultTime>.6f)){Box(new(480,85,640,48),Ink,Bronze);Text(message,800,109,21,Yellow);}
 		if(ShowCardTips) DrawCardTip();
+		if(viewerPanel && !pauseMenu && !title)DrawViewerPanel();
 		if(PactModal)
 		{
 			// At the desk the papers are already lying in the room.
@@ -347,6 +369,7 @@ public partial class Game : Node2D
 			else if(loanNote){}
 			else DrawRenewal();
 		}
+		if(BottleModal)DrawBottleTable();
 		if(help) DrawHelp();
 		if(curtain>0)pen.DrawRect(new(0,0,1600,900),new Color(0.025f,.01f,.025f,curtain/.28f));
 	}
