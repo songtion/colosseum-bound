@@ -132,7 +132,7 @@ public partial class Game
         pen.DrawLine(At(22,192),At(w-22,192),Bronze,2);
         void Stat(int i,string key,string value,Func<Fighter,float> rank)
         {
-            float sx=i<4?24:w/2+14,sy=214+(i%4)*28;
+            float sx=i<4?24:w/2+14,sy=226+(i%4)*36;
             int r=RankOf(f,rank);
             Put(key,sx,sy,18,Soft,-1,100);
             Put(value,sx+186,sy,20,White,1,80);
@@ -144,12 +144,6 @@ public partial class Game
         Stat(4,"힘",f.Strength.ToString(),g=>g.Strength);
         Stat(5,"민첩",f.Agility.ToString(),g=>g.Agility);
         Stat(6,"지능",f.Intellect.ToString(),g=>g.Intellect);
-        Put($"힘 체력{f.MaxHp}·패링{f.Parry*100:F0}%   민첩 공속{f.Speed:0.00}·회피{f.Dodge*100:F0}%·이속{f.MoveSpeed:0.0}   지능 치명{f.Crit*100:F0}%·사거리{f.Reach:F1}",24,294,14,Soft,-1,640);
-        // Class matchup against today's field: 힘 > 민첩 > 지능 > 힘.
-        string Foes(int edge)=>string.Join("·",match.Fighters.Where(g=>g!=f && f.Edge(g)==edge).Select(g=>g.Job));
-        Put(Fighter.Groups[f.Group]+" "+f.TypeLabel,24,318,15,Brass,-1,130);
-        Put("▲ "+Foes(1),160,318,15,RankGood,-1,250);
-        Put("▽ "+Foes(-1),424,318,15,RankBad,-1,240);
         pen.DrawLine(At(22,334),At(w-22,334),Bronze,2);
         void Ability(int i,string label,string name,string detail,Color tint)
         {
