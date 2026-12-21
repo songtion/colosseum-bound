@@ -240,7 +240,7 @@ static class DealContractChecks
     {
         foreach(int seat in new[]{1,2,888})
         {
-            var live=Run.ForCoop(seat,347);
+            var live=Run.ForClassicCoop(seat,347);
             live.Bet(live.Match.Fighters[0]);live.Start();live.Step(120);live.OpenShop();
             Check(live.CoopReceive(live.Due) && live.Repay(),"fund co-op renewal");
             var copy=Reload(live);

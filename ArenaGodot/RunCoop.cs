@@ -5,7 +5,10 @@ using System.Linq;
 // Online co-op: everyone shares one seeded fight, and gold can change hands in the cellar.
 public sealed partial class Run
 {
-    public static Run ForCoop(int seed,int fightSeed)
+    public static Run ForCoop(int seed,int fightSeed,int target=FirstTarget)
+        =>ForClassicCoop(seed,fightSeed).BeginSeries(target);
+
+    internal static Run ForClassicCoop(int seed,int fightSeed)
     {
         var run=new Run(seed,new Battle(fightSeed));
         run.SharedCalendar=true;
@@ -74,7 +77,7 @@ public sealed class RoomCalendar
     {
         if(day<visit || day<1)return false;
         if(day>visit){visit=day;previous=Rule;Rule=0;}
-        if(commonRound<FirstRound || commonRound>=Run.Debts.Length || commonRound<Round)return false;
+        if(commonRound<FirstRound || commonRound>=Run.SeriesDebts.Length || commonRound<Round)return false;
         if(Rule==0)
         {
             if(commonRound==Round)return false;

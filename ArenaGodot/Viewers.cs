@@ -40,17 +40,18 @@ public partial class Game
         liveViewers=false;
         viewerPool=null;
     }
+    string ViewerFixture=>run.Series?$"{run.CalendarDay}일 차 · {run.Bout}/{run.BoutsToday}경기":$"{run.CalendarDay}일 차";
     void OpenViewerDay()
     {
         viewerWaiting=RoyalIntro || GatePending;
         if(viewerWaiting)
         {
             room.WaitForGate(match.Day,RoyalIntro?"황제가 다음 경기의 규칙을 발표해. 잠시 후 지목이 열려.":
-                RoyalNotice+"계약과 공용주를 정하고 있어. 곧 지목할 수 있어.");
+                RoyalNotice+"계약과 공용주를 정하고 있어. 곧 지목할 수 있어.",ViewerFixture);
             return;
         }
         room.Open(match.Day,match.Goal,match.Fighters.OrderBy(f=>f.Kind)
-            .Select(f=>new ViewerRoom.Seat(f.Kind,f.Name,f.Job,Run.FormatOdds(run.OddsQuarters(f)))).ToArray(),AudienceConditions());
+            .Select(f=>new ViewerRoom.Seat(f.Kind,f.Name,f.Job,Run.FormatOdds(run.OddsQuarters(f)))).ToArray(),AudienceConditions(),ViewerFixture);
     }
     void StartViewerRoom(bool loopback=false)
     {

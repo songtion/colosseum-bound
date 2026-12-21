@@ -226,7 +226,7 @@ public sealed partial class Run
         var dice=SideDice(373);
         int[] notes=Enumerable.Range(0,PerkNotes.Length).Where(i=>AvailablePerk(PerkNotes[i].Id,false) &&
             PerkNotes[i].Id is not (Perk.Patron or Perk.EarlyDouble or Perk.Emperor or Perk.Prison or Perk.Fence)).ToArray();
-        var cards=Enumerable.Range(0,Traits.Length).Where(id=>Rare(id) && !Cards.Contains(id) && !Banned.Contains(id)).ToArray();
+        var cards=Catalogue.Where(id=>Rare(id) && !Cards.Contains(id) && !Banned.Contains(id)).ToArray();
         if(notes.Length>0 && (cards.Length<2 || dice.Next(2)==0))return new(4,SideKind.Note,A:notes[dice.Next(notes.Length)]);
         if(cards.Length<2)return null;
         dice.Shuffle(cards);

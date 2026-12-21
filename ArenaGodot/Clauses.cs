@@ -51,6 +51,8 @@ public sealed partial class Run
         (Perk.EarlyDouble,"사채업자의 실수","조기 상환 추가 티켓과 보너스 카드 지급량 ×2")
     };
     public Perk Perks { get; private set; }
+    public string NoteEffect(int index)=>Series && PerkNotes[index].Id==Perk.AllInPermit
+        ? "판돈 한도 해제 · 매일 마지막 경기 생존 배당 +0.5배" : PerkNotes[index].Gain;
     public bool Has(Perk p) => (Perks & p)!=0;
 
     [Flags] public enum Oath
@@ -85,6 +87,8 @@ public sealed partial class Run
     }
     int MatchOdds(Fighter f,int quote)
     {
+        if(Series && !MoreBouts && Has(Perk.AllInPermit))quote=Math.Min(4000,quote+2);
+        if(Paper==Forgery.Blood)quote=Math.Max(1,(quote*8+5)/10);
         if(f==null || f!=Pick || Phase!=Phase.Fight)return quote;
         ref var w=ref wagers[f.Kind];
         long value=quote;
@@ -115,10 +119,12 @@ public sealed partial class Run
             return InBand(seat)?null:"공동 순위로 대상이 없어 표시된 좌석만 지목할 수 있어";
         }
         if(InBand(rank))return null;
+        if(!Leashed && !Sworn(Oath.LongShot))return "광인의 계약 · 전투력 1~3위 베팅 금지";
         return Leashed?"목줄 · 첫 경기는 전투력 4~6위만 지목한다":"역배 서약 · 전투력 5위 이하만 지목한다";
     }
-    bool InBand(int rank) => Leashed ? rank is >=4 and <=6 : rank>=5;
-    public bool RestrictedPick => Leashed || Sworn(Oath.LongShot);
+    public (int Min,int Max) PickBand=>Leashed?(4,6):Sworn(Oath.LongShot)?(5,8):(4,8);
+    bool InBand(int rank) => rank>=PickBand.Min && rank<=PickBand.Max;
+    public bool RestrictedPick => Leashed || Sworn(Oath.LongShot) || Paper==Forgery.Mad;
     public bool TiedBand => RestrictedPick && !Match.Fighters.Any(f=>InBand(Match.PowerRank(f)));
 
     public const int DoomTicks=720;

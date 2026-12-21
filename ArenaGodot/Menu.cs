@@ -29,6 +29,7 @@ public partial class Game
         AddChild(cellar=new Cellar());
         cam.Fov=61;TitleCamera();
         run=null;
+        ReadSeriesRecord();ReadVault();
         ReadProgress();
         focus=0;
         messageTime=0;curtain=.28f;
@@ -41,7 +42,7 @@ public partial class Game
     void EnterPause()
     {
         if(title || leaving)return;
-        if(!Active){ShowTitle();return;}
+        if(!Active){if(FinishRecord())ShowTitle();return;}
         CancelAim();pauseMenu=true;focus=0;help=false;
         CaptureMouse(false);SaveNow();
     }
@@ -60,6 +61,11 @@ public partial class Game
         SaveNow();
         sound.Play("start");
     }
+    void StartWithVault()
+    {
+        if(seriesTrial && bestSeries>=5)OpenVault(Math.Min(2,bestSeries-5),true);
+        else BeginNew();
+    }
     void MenuAction(int line)
     {
         if(!title)
@@ -74,7 +80,7 @@ public partial class Game
             var selected=prompt;
             prompt=Prompt.None;focus=0;
             if(line==0)return;
-            if(selected==Prompt.Overwrite)BeginNew();
+            if(selected==Prompt.Overwrite)StartWithVault();
             else if(Forget()){sound.Play("metal");Say("진행 기록을 초기화했습니다.");}
             return;
         }
@@ -90,7 +96,7 @@ public partial class Game
             return;
         }
         if(HasRecord){prompt=Prompt.Overwrite;focus=0;sound.Play("keys");}
-        else BeginNew();
+        else StartWithVault();
     }
     bool RowAllowed(int i)=>!title || prompt!=Prompt.None ||
         (i!=1 || saved!=null) && (i!=2 || HasRecord);
@@ -105,9 +111,7 @@ public partial class Game
     void MenuClick()
     {
         if(help){help=false;return;}
-        if(prompt==Prompt.None)
-        {
-        }
+        if(title && seriesTrial && prompt==Prompt.None && TitleVault.HasPoint(mouse)){OpenVault();return;}
         for(int i=0;i<Rows;i++)
             if(MenuRow(i).HasPoint(mouse) && RowAllowed(i)){MenuAction(i);return;}
     }
@@ -115,6 +119,7 @@ public partial class Game
     {
         if(ev is InputEventKey {Pressed:true,Echo:false} k)
         {
+            if(title && seriesTrial && !help && prompt==Prompt.None && k.Keycode==Key.V){OpenVault();return true;}
             switch(k.Keycode)
             {
                 case Key.F11:
@@ -177,11 +182,11 @@ public partial class Game
             Box(new(-112,-57,224,114),new Color("460b09"),new Color("b0291c"));
             Text("바운드",0,-3,67,new("fc4b2f"));
             pen.DrawSetTransform(V.Zero);
-            Text(seriesTrial?"연전 실험  ·  혼자 하기  ·  하루 2~4경기":"살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
+            Text(seriesTrial?"하루 2경기  ·  첫 계약 기본 판돈 20G":"살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
             for(int i=0;i<4;i++)
             {
                 bool resume=i==(saved!=null?0:1);
-                string label=i==2?"기록 초기화":i==3?"게임 종료":resume?"이어하기":"새 계약";
+                string label=i==2?(seriesTrial?"현재 계약 삭제":"기록 초기화"):i==3?"게임 종료":resume?"이어하기":"새 계약";
                 var r=TitleRow(i);
                 float y=r.GetCenter().Y;
                 bool active=focus==i && prompt==Prompt.None && !help;
@@ -197,13 +202,20 @@ public partial class Game
                 }
                 var tint=!RowAllowed(i)?new Color("786d5e"):active?White:Soft;
                 Text(label,201,y,27,tint,-1);
+                if(seriesTrial && i<2 && !resume)
+                    Text($"목표  {SeriesGoal}차 상환",612,y,19,Yellow,1,250);
                 if(resume)
                 {
                     string status=saved==null?(saveBroken?"기록 오류":"기록 없음"):
                         $"{(saved.Contract.Calendar>0?saved.Contract.Calendar:saved.Contract.Battle.Day)}일 차 · {PhaseLabel(saved.Contract.Phase)} · {saved.Contract.Gold}G";
+                    if(restored?.Series==true)status=$"{restored.Round+1}/{restored.ContractCount}차 · {restored.CalendarDay}일 차 · {PhaseLabel(restored.Phase)}";
                     Text(status,612,y,17,active?Yellow:tint,1,265);
                 }
             }
+            if(seriesTrial)
+                Text(bestSeries==Run.SeriesDebts.Length?"8차 완주  ·  최고 목표 달성":
+                    bestSeries>0?$"최고 기록  {bestSeries}차 완주  ·  8차까지 도전 가능":"완주할 때마다 다음 목표가 8차까지 늘어나.",1218,682,18,Brass,0,490);
+            if(seriesTrial)Button(TitleVault,"압류품 금고     "+Math.Max(0,bestSeries-4)+" / 4       [V]",Bronze,24);
             Text("↑ ↓  선택      Enter  확인      F1  조작법",148,791,18,Soft,-1);
         }
         else
@@ -222,7 +234,7 @@ public partial class Game
             bool replace=prompt==Prompt.Overwrite;
             Text(replace?"새 계약을 시작할까?":"진행 기록을 초기화할까?",800,356,30,White);
             Text(replace?"기존 진행 기록을 새 계약으로 덮어씁니다.":"저장된 계약과 구매 기록을 모두 지웁니다.",800,420,22,Soft);
-            Text("이 작업은 되돌릴 수 없습니다.",800,456,18,Red);
+            Text(seriesTrial?"완주 기록과 해금한 목표는 유지됩니다.":"이 작업은 되돌릴 수 없습니다.",800,456,18,seriesTrial?Yellow:Red);
             Button(CancelButton,"취소",focus==0?Brass:Bronze);
             Button(ConfirmButton,replace?"새 계약 시작":"기록 초기화",focus==1?Red:Red.Darkened(.31f));
         }

@@ -226,7 +226,7 @@ public partial class Game
     {
         string parts=PotDetail(run.RawPot);
         string split=alive
-            ? $"(판돈 {run.TotalStake}G + {parts}) {Run.FormatOdds(run.OddsQuarters(pick))} = {run.Survival}G"
+            ? $"(판돈 {run.TotalStake}G + {parts}) {Run.FormatOdds(run.OddsQuarters(pick))}"+(run.RoundedSurvival?" → 올림 ":" = ")+$"{run.Survival}G"
             : $"판돈 {run.TotalStake}G + {parts} = {(long)run.TotalStake+run.SettledPot}G 몰수";
         Text(split,288,380,21,alive?Yellow:Red,-1,755);
         Text($"빚 {run.Due}G    ·    {run.Deadline}일 차 마감",1311,380,17,White,1,255);

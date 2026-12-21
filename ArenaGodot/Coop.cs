@@ -35,7 +35,7 @@ public partial class Coop : Node
     public Action<int,int,int> OnGo,OnEdict;
     RoomCalendar calendar;
     public Func<int,int,bool> OnLent;
-    public Action<int> OnBegin;
+    public Action<int,Fighter.Mould> OnBegin;
     public record struct Wager(int Id,string Name,int Kind);
     public Action<int,int[],Wager[]> OnFight;
     public Action<int,string> OnAudience;
@@ -121,13 +121,13 @@ public partial class Coop : Node
         Host=Started=goSent=false;
         clockDay=fightDay=myLockDay=-1;
     }
-    public void Start()
+    public void Start(Fighter.Mould face=null)
     {
         if(!Host || !Online || Started) return;
         if(Multiplayer.MultiplayerPeer is ENetMultiplayerPeer p) p.RefuseNewConnections=true;
         // The two test ballots both need at least two returning fighters.
         bool testing=OS.GetCmdlineUserArgs().Contains("--coop-sides");
-        Rpc(MethodName.Begin,testing?1:new Random().Next());
+        Rpc(MethodName.Begin,testing?1:OS.GetCmdlineUserArgs().Contains("--coop-series")?347:new Random().Next(),face==null?"":System.Text.Json.JsonSerializer.Serialize(face));
     }
     public void Send(int to,int amount)
     {
@@ -243,6 +243,21 @@ public partial class Coop : Node
         UpdateCellar(me);
     }
 
+    public bool VetoEdict(int day)
+    {
+        if(!Host || goSent || calendar==null || day!=fightDay || calendar.Rule==0)return false;
+        int options=Snapshot().RoyalOptions;
+        foreach(var m in Mates.Values)
+        {
+            if(m.Out)continue;
+            if(!m.Hall || m.Day!=day)return false;
+            options&=m.RoyalOptions;
+        }
+        options&=~(1<<calendar.Rule);
+        if(options==0 || !calendar.Update(day,calendar.Round,options))return false;
+        Rpc(MethodName.Edict,day,calendar.Round,calendar.Rule);
+        return true;
+    }
     void UpdateCellar(Self me)
     {
         if(goSent || fightDay<1 || !me.Out && (!me.Hall || me.Day!=fightDay))return;
@@ -280,12 +295,20 @@ public partial class Coop : Node
         m.Phase=phase;m.Gold=gold;m.Due=due;m.Day=day;m.Pick=pick;
         m.X=Math.Clamp(x,-6,16);m.Z=Math.Clamp(z,-6,8);m.Yaw=yaw;
         m.Hall=hall;m.Ready=ready;m.Out=gone;
-        m.Round=Math.Clamp(round,0,Run.Debts.Length-1);
+        m.Round=Math.Clamp(round,0,Run.SeriesDebts.Length-1);
         m.RoyalOptions=(options&RoomCalendar.All)|(1<<3);
     }
     [Rpc(MultiplayerApi.RpcMode.Authority,CallLocal=true,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
-    void Begin(int fightSeed)
+    void Begin(int fightSeed,string mask)
     {
+        Fighter.Mould face=null;
+        if(!string.IsNullOrEmpty(mask))
+        {
+            if(mask.Length>4096)return;
+            try{face=System.Text.Json.JsonSerializer.Deserialize<Fighter.Mould>(mask);}
+            catch(System.Text.Json.JsonException){return;}
+            if(face is not {Valid:true})return;
+        }
         Started=true;
         calendar=new RoomCalendar(fightSeed);
         foreach(int id in Multiplayer.GetPeers())
@@ -293,7 +316,7 @@ public partial class Coop : Node
             if(!Mates.TryGetValue(id,out var m))Mates[id]=m=new Mate();
             m.Out=m.Ready=false;
         }
-        OnBegin?.Invoke(fightSeed);
+        OnBegin?.Invoke(fightSeed,face);
     }
     [Rpc(MultiplayerApi.RpcMode.AnyPeer,TransferMode=MultiplayerPeer.TransferModeEnum.Reliable)]
     void GateEntry(int day,int goal,int incident,int royal)=>RegisterGate(Multiplayer.GetRemoteSenderId(),day,goal,incident,royal);
@@ -313,9 +336,14 @@ public partial class Coop : Node
         int from=Multiplayer.GetRemoteSenderId();
         if(!Mates.TryGetValue(from,out var m)) Mates[from]=m=new Mate();
         if(!Started || kind is <0 or >=8 || day<=m.LockDay || orders.Length%2!=0 || orders.Length>64)return;
-        // A bet may only carry a personal blessing or plank. It cannot reopen the vote.
+        bool growth=false;
         for(int i=1;i<orders.Length;i+=2)
-            if(orders[i]!=Battle.PlankOrder && (orders[i]<=Battle.FavorItem || orders[i]>Battle.FavorItem+Battle.MaxFavor))return;
+        {
+            if(orders[i-1]!=kind)return;
+            if(orders[i]==Battle.PlankOrder || orders[i]>Battle.FavorItem && orders[i]<=Battle.FavorItem+Battle.MaxFavor)continue;
+            if(growth || Run.DecodeGrowth(orders[i])==null)return;
+            growth=true;
+        }
         m.Name=string.IsNullOrWhiteSpace(name)?"플레이어"+from%1000:name.Length>12?name[..12]:name;
         m.LockDay=day;m.LockedPick=kind;m.Orders=orders;
     }

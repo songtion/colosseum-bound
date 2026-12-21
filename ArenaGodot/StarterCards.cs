@@ -6,13 +6,15 @@ public sealed partial class Run
 {
     // Card IDs, not their current positions on the player's rack. A retry
     // reserves a place on the shelf, never a free card.
-    static readonly int[] Starters={0,1,3,4};
+    static readonly int[] ClassicStarters={0,1,3,4}, SeriesStarters={0,1,3,4,8,Pain};
+    int[] Starters=>Series?SeriesStarters:ClassicStarters;
+    int StarterGroup(int id)=>Series?Family(id):Array.IndexOf(Tags,Traits[id].Tag);
     public const int StarterBonus=8;
     public int StarterBonusAmount=>ScaledGold(StarterBonus);
     public const string StarterAward="첫 연계";
     public sealed record StarterPick(int Card,int Slot)
     {
-        internal bool Valid => Starters.Contains(Card) && Slot is 0 or 1;
+        internal bool Valid => SeriesStarters.Contains(Card) && Slot is 0 or 1;
     }
     public sealed record RetryChoice(StarterPick Pick,bool Change);
     public RetryChoice Retry { get; private set; }
@@ -45,18 +47,18 @@ public sealed partial class Run
             int[] pool=Starters.Where(id=>id!=exclude && !Banned.Contains(id) && LevelOf(id)<MaxCardLevel &&
                 !(Retry is {Change:true} && id==Retry.Pick.Card)).ToArray();
             bool Allowed(int id) => Retry==null || (Retry.Change ?
-                Traits[id].Tag!=Traits[Retry.Pick.Card].Tag : id==Retry.Pick.Card);
-            int[] first=pool.Where(id=>Allowed(id) && pool.Any(j=>Traits[j].Tag!=Traits[id].Tag)).ToArray();
+                StarterGroup(id)!=StarterGroup(Retry.Pick.Card) : id==Retry.Pick.Card);
+            int[] first=pool.Where(id=>Allowed(id) && pool.Any(j=>StarterGroup(j)!=StarterGroup(id))).ToArray();
             if(first.Length==0) return false;
             int one=first[rng.Next(first.Length)];
-            int[] second=pool.Where(id=>Traits[id].Tag!=Traits[one].Tag).ToArray();
+            int[] second=pool.Where(id=>StarterGroup(id)!=StarterGroup(one)).ToArray();
             Sale[at]=one;
             Sale[1-at]=second[rng.Next(second.Length)];
             return true;
         }
         if(Pair(Sale[2])) return true;
         if(!Pair(-1)) return false;
-        var other=Enumerable.Range(0,Traits.Length).Where(id=>id!=Sale[0] && id!=Sale[1] &&
+        var other=Catalogue.Where(id=>id!=Sale[0] && id!=Sale[1] &&
             Traits[id].Rarity==Traits[Sale[2]].Rarity && !Banned.Contains(id) && LevelOf(id)<MaxCardLevel).ToArray();
         Sale[2]=other.Length>0 ? other[shop.Next(other.Length)] : -1;
         return true;
@@ -79,6 +81,7 @@ public sealed partial class Run
     int SuggestPartner(Random shop,List<int> pool)
     {
         if(Cards.Count==0 || shop.Next(2)!=0) return -1;
+        if(Series)return ChoosePartner(shop,pool);
         foreach(var pairs in new[]{StarterPairs,OtherPairs})
         {
             var partners=pairs.Select(p=>Cards.Contains(p.A)?p.B:Cards.Contains(p.B)?p.A:-1)
@@ -90,6 +93,7 @@ public sealed partial class Run
     public int PartnerOf(int id)
     {
         if(id<0 || id!=SuggestedCard || !Sale.Contains(id)) return -1;
+        if(Series)return BuildPartner(id);
         foreach(var (a,b) in StarterPairs.Concat(OtherPairs))
         {
             if(a==id && Cards.Contains(b)) return b;
@@ -112,7 +116,7 @@ public sealed partial class Run
         if(w.StarterArmed && id switch
         {
             0=>key=="스킬",
-            1 or 3=>key=="정타",
+            1 or 3 or 8 or Pain=>key=="정타",
             4=>key=="정타" && w.Counter==-(opponent.Kind+1),
             _=>false
         })

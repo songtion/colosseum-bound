@@ -44,6 +44,18 @@ public partial class Game
         }
         return card switch
         {
+            Run.HighRoller when run.Series=>run.OddsQuarters(f)>=Run.BigPrice?2:0,
+            Run.HeadPrice when run.Series=>ByRank(g=>g.Attack*g.Speed),
+            Run.AllFunds or Run.Cautious when run.Series=>run.StakeActive(card)?2:0,
+            Run.Pain or Run.Steel or Run.Heart or 87 => ByRank(g=>g.Strength),
+            Run.Resolve or 83 or 89 => ByRank(g=>g.Parry),
+            Run.Image or 84 => ByRank(g=>g.Dodge),
+            Run.Shadow or 85 => ByRank(g=>g.Crit),
+            Run.Accelerate or Run.Spellblade => ByRank(g=>g.Speed),
+            Run.Rampage => ByRank(g=>g.Agility),
+            Run.Forbidden => f.Imbued?2:0,
+            Run.Archmage => ByRank(g=>g.Intellect),
+            Run.Addiction or Run.Echo or 86 or 88 or 90 => ByRank(g=>-g.Cooldown),
             0 => ByRank(g=>g.Speed),
             1 or 14 => ByRank(g=>g.Dodge),
             2 => f.Crit>=.1199f?2:0,

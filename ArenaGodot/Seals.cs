@@ -15,7 +15,7 @@ public partial class Game
         if(run.Doubled)yield return RedNote(Run.DoubleLife,"첫 경기 생존 배당 ×2 · 탈락하면 판돈의 50%만큼 빚 추가",0);
         if(run.Marked)yield return RedNote(Run.HitList,$"첫 경기 {run.Favorite.Name} 탈락 시 원금 20% 감면 · 생존 시 원금 10% 추가",3);
         if(run.Bloody)yield return RedNote(Run.BloodPact,"처치 카드 수당 ×3 · 서명 시 원금의 15%를 빚에 추가");
-        if(run.Extended)yield return RedNote(Run.Extension,$"상환 기한 +1경기 · {run.Deadline}일 차 마감",3);
+        if(run.Extended)yield return RedNote(Run.Extension,$"상환 기한 +1{run.TermUnit} · {run.Deadline}일 차 마감",3);
         if(run.Sworn(Run.Oath.FirstBlood) && run.PactMatches==0)
             yield return RedNote(Run.FirstBet,"첫 경기 베팅 선수가 첫 처치 달성 시 원금 15% 감면 · 실패 시 원금 5% 추가");
         if(run.Sworn(Run.Oath.Unbeaten) && run.PactMatches<Run.Term && run.PactDeaths==0)
@@ -63,7 +63,7 @@ public partial class Game
                 Run.Perk.Keepsake when run.KeepsakeGold>0=>$" · 이월 {run.KeepsakeGold}G",
                 _=>""
             };
-            list.Add(new(i%5,Color.FromHsv((i*.19f+.07f)%1f,.62f,.62f),note.Name+suffix,note.Gain,1));
+            list.Add(new(i%5,Color.FromHsv((i*.19f+.07f)%1f,.62f,.62f),note.Name+suffix,run.NoteEffect(i),1));
         }
         if(run.SealCard>=0)
             list.Add(new(2,new("c9a227"),"재발동 인장",Run.Traits[run.SealCard].Name+" · 매 경기 첫 3회 수당 ×2",1));

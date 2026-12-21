@@ -50,6 +50,12 @@ public partial class Game
             Text($"걸고 남는 돈 {run.Gold-run.Stake-run.InsuranceFee}G",1183,585,18,Soft,0,203);
             return;
         }
+        if(run.Series)
+        {
+            Text($"생존  {run.WinBalance-run.Gold:+#,0;-#,0;0}G",1183,573,21,Yellow,0,207);
+            Text($"탈락  {run.LossBalance-run.Gold:+#,0;-#,0;0}G",1183,598,18,Red,0,207);
+            return;
+        }
         Text($"생존 잔액  {run.WinBalance}G",1183,573,18,Yellow,0,206);
         Text($"탈락 잔액  {run.LossBalance}G",1183,598,17,Soft,0,206);
     }

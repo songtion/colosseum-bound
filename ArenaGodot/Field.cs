@@ -366,15 +366,24 @@ public partial class Game
                 // Odds and where the fighter stands by combat power, side by side.
                 float w=196;
                 y=OddsY(f);
-                int rank=1+match.Fighters.Count(g=>g.Alive && g.Power>f.Power);
+                int rank=match.PowerRank(f);
                 bool blocked=run.BetBlock(f)!=null;
                 bool marked=run.RestrictedPick && !blocked;
-                Box(new(x-w*.5f,y-42,w,37),new Color("17110d"),marked?Green:color.A>0?color:Bronze,false);
+                bool doubled=!blocked && run.MadBonus(f);
+                Box(new(x-w*.5f,y-42,w,37),new Color("17110d"),doubled?Yellow:marked?Green:color.A>0?color:Bronze,false);
                 Text(blocked?"불가":marked?"가능":"배당",x-74,y-24,15,blocked?Red:marked?Green:Soft);
                 Text(Run.FormatOdds(run.OddsQuarters(f)),x-28,y-24,21,blocked?Soft:Yellow,0,56);
                 pen.DrawLine(new V(x+6,y-36),new V(x+6,y-12),new Color(Bronze,.6f),1);
-                Text("전투력",x+34,y-24,14,Soft);
-                Text(rank+"위",x+77,y-24,20,rank<=2?Red:White);
+                if(doubled)
+                {
+                    Text(rank+"위",x+25,y-24,17,White);
+                    Text("수당 ×2",x+66,y-24,15,Yellow,0,51);
+                }
+                else
+                {
+                    Text("전투력",x+34,y-24,14,Soft);
+                    Text(rank+"위",x+77,y-24,20,rank<=2?Red:White);
+                }
                 // Tiers are not named on screen; only the odds and the body show them.
                 bool badge=f.Returning || f.Legend;
                 string title=((f.Legend?"★ 전설 ":"")+(f.Returning?Roman(f.Survived+1):"")).Trim();

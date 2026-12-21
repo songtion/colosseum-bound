@@ -4,6 +4,7 @@ using System.IO;
 public sealed partial class Run
 {
     public const int HighRoller=66, HeadPrice=67, AllFunds=68, Cautious=69;
+    public const int BigPrice=(12*SeriesOddsPercent+50)/100;
 
     // Only the locked wager and the actual receipt survive a reload.
     public sealed record PayoutState
@@ -14,6 +15,9 @@ public sealed partial class Run
         public int Flat { get; set; }
         public int Factor { get; set; }=1;
         public int Links { get; set; }
+        public int? Banked { get; set; }
+        public int? OpeningOdds { get; init; }
+        public bool? Recovery { get; init; }
         // Distinct from links. Stake modifiers and non-wage cards also train.
         public int ActiveSlots { get; set; }
         public int RaisedSlots { get; set; }
@@ -47,6 +51,9 @@ public sealed partial class Run
     int BeforeBet => payout?.Purse??Gold;
     public bool StakeActive(int id) => Stake>0 && id switch
     {
+        HighRoller when Series=>Pick!=null && (payout?.OpeningOdds??OddsQuarters(Pick))>=BigPrice,
+        AllFunds when Series=>!MoreBouts,
+        Cautious when Series=>Bout==1 || (payout?.Recovery??(Side.Losses>0)),
         HighRoller=>2L*Stake>=BeforeBet,
         HeadPrice=>true,
         AllFunds=>Stake==BeforeBet,
@@ -60,12 +67,13 @@ public sealed partial class Run
         Cautious=>3d+(level-1),
         _=>1
     };
-    static int HeadUnit(int amount) => Math.Max(1,(int)(((long)amount+5)/10));
+    int HeadUnit(int amount) => Series ? amount : Math.Max(1,(int)(((long)amount+5)/10));
     public int HeadValue(int level) => (int)Math.Min(int.MaxValue,(long)HeadUnit(Stake)*LevelRate(level));
     int AllInBonus => LevelOf(AllFunds) is >0 and var lv && StakeActive(AllFunds)
         ? (int)Math.Min(int.MaxValue,StakeBoost(AllFunds,lv)) : 0;
-    void ResetPayout() => payout=null;
-    void OpenPayout() => payout=new(){ Purse=Gold,Minimum=StakeFloor };
+    void ResetPayout() { payout=null;LastRoute=null; }
+    void OpenPayout() => payout=new(){ Purse=Gold,Minimum=StakeFloor,
+        OpeningOdds=Series?OddsQuarters(Pick):null,Recovery=Series?Side.Losses>0:null };
 
     PayoutState CapturePayout() => payout?.Snapshot();
     void RestorePayout(PayoutState saved)
@@ -83,6 +91,8 @@ public sealed partial class Run
             return;
         }
         if(saved.Raw<0 || saved.Flat<0 || saved.Factor<1 || saved.Links is <0 or >MaxLink ||
+            saved.Banked is int bank && (bank<0 || bank!=(long)saved.Raw*saved.Factor+saved.Flat) ||
+            saved.OpeningOdds is <1 or >4000 ||
             saved.ActiveSlots is <0 or >=1<<MaxRack || (saved.RaisedSlots&~saved.ActiveSlots)!=0 ||
             Phase==Phase.Fight && saved.RaisedSlots!=0 ||
             saved.Purse<0 || saved.Minimum<0 || saved.Minimum>saved.Purse ||
@@ -182,6 +192,10 @@ public sealed partial class Run
         double growth=1,bool frenzied=false)
     {
         ref var w=ref wagers[pick.Kind];
+        if(MadBonus(pick))
+        {
+            growth*=2;terms+=" · 광인의 계약 ×2";
+        }
         int raw=ApplyStakeBonus(Rounded(other*growth),out int lit);
         if(raw==0)return;
         if(Phase==Phase.Fight && Match.Royal==4 && Side.GoldHits<3)

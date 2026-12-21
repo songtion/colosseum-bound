@@ -289,7 +289,7 @@ public partial class Game
         string glyph=c.Name.Replace(" ","");
         glyph=glyph[..Math.Min(2,glyph.Length)];
         Text(glyph,inner.GetCenter().X,inner.End.Y-inner.Size.Y*.17f,(int)Math.Max(11,inner.Size.X*.2f),new Color(1,1,1,.92f),0,inner.Size.X-6);
-        if(inner.Size.X>70)Text("임시",inner.End.X-4,inner.Position.Y+10,11,new Color(1,1,1,.5f),1,40);
+        if(inner.Size.X>70 && run?.Series!=true)Text("임시",inner.End.X-4,inner.Position.Y+10,11,new Color(1,1,1,.5f),1,40);
         pen.DrawRect(frame,trim,false,1);
         if(c.Rarity>0)
         {

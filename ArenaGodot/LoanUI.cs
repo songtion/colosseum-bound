@@ -24,6 +24,8 @@ public partial class Game
             3=>"“시체 운반대가 들어왔다. 죽은 놈 물건도 돈이 돼.”",
             4=>"“이제 황금종이 울리면 황제가 경기 규칙을 정한다.”",
             5=>"“등 뒤에 절단기 보이지? 이번엔 손가락도 받지.”",
+            6=>"“이제 지하실에 잠긴 문은 없어. 어디서든 돈을 구해 와.”",
+            7=>"“마지막 장이다. 이 빚까지 갚으면 장부에서 네 이름을 지워 주지.”",
             _=>"“빈손이군. 밑천은 내가 빌려주지.”"
         };
         return RushNote?new[]{
@@ -61,7 +63,8 @@ public partial class Game
         feet=new(0,0,-1.75f);yaw=pitch=0;
         PlaceCamera();
         ResetCash();
-        Say($"제{run.Round+1}계약  ·  밑천 {LoanAmount}G 수령  ·  {SiteNames[run.Round-1]} 개방");
+        string site=run.Round>0 && run.Round<=SiteNames.Length?$"  ·  {SiteNames[run.Round-1]} 개방":"";
+        Say($"제{run.Round+1}계약  ·  밑천 {LoanAmount}G 수령{site}");
     }
     void OfferLoan()
     {
@@ -198,7 +201,7 @@ public partial class Game
         if(loanLine==2 || loanPaid && loanLine==1)
         {
             string terms=(rush?"받은 급전 ":"빌린 밑천 ")+LoanAmount+"G     ·     "+
-                (rush?"남은 경기 "+(run.Remaining+1):"기한 "+(Run.Term+(run.Extended?1:0)))+"경기     ·     갚을 돈 "+run.Due+"G";
+                (rush?"남은 기한 "+(run.Remaining+1):"기한 "+(Run.Term+(run.Extended?1:0)))+run.TermUnit+"     ·     갚을 돈 "+run.Due+"G";
             Text(terms,330,806,19,Soft,-1,960);
         }
         bool last=loanLine==2 && LineDone;

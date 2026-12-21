@@ -46,8 +46,7 @@ public partial class Game : Node2D
 		GetWindow().FocusExited+=StopCharge;
 		InitItemArt();
 		InitCheck();
-		seriesTrial=OS.GetCmdlineUserArgs().Contains("--series") ||
-			System.IO.Path.GetFileNameWithoutExtension(OS.GetExecutablePath()).EndsWith("-Series",StringComparison.OrdinalIgnoreCase);
+		seriesTrial=!IsCheck || checkMode=="series";
 		if(InitLookBook()) return;
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
@@ -58,7 +57,7 @@ public partial class Game : Node2D
 	void Reset()
 	{
 		run=IsCheck ? (checkMode is "loan" or "cut" ? new Run(347) : ProofRun(17)) : new Run(random.Next());
-		if(!IsCheck && seriesTrial)run.BeginSeries();
+		if(seriesTrial && (!IsCheck || checkMode=="series"))PrepareLegacy();
 		BindRun();
 	}
 	void BindRun()
@@ -78,6 +77,7 @@ public partial class Game : Node2D
 	}
 	void StartDay()
 	{
+		if(seriesTrial && !coopRun)run.UpgradeSolo(SeriesGoal);
 		ClearPactPanels();
 		ClearRewards();
 		LeaveHall();
@@ -159,7 +159,7 @@ public partial class Game : Node2D
 				if(phase==Phase.Lost)BeginExecution();
 				else if(phase==Phase.Betting){StartDay(); sound.Play("select");}
 				break;
-			case Phase.Lost: case Phase.Won: if(Executing)return; Forget(); ShowTitle(); sound.Play("select"); break;
+			case Phase.Lost: case Phase.Won: if(Executing || !FinishRecord())return; ShowTitle(); sound.Play("select"); break;
 		}
 	}
 	void Cancel()
@@ -195,6 +195,7 @@ public partial class Game : Node2D
 	}
 	void HandlePlayInput(InputEvent ev)
 	{
+		if(VaultInput(ev))return;
 		if(HandleSideVotes(ev))return;
 		if(!title && !pauseMenu && RoyalIntro && !loanNote && !BottleModal && !help && !viewerPanel)return;
 		if(Executing)
@@ -263,6 +264,7 @@ public partial class Game : Node2D
 		if(phase is Phase.Lost or Phase.Won)
 		{
 			if(phase==Phase.Lost && RetryClick())return;
+			if(phase==Phase.Won && run.Series && WinVault.HasPoint(mouse)){OpenVault(run.ContractCount-5);return;}
 			if((phase==Phase.Lost?DeathMenu:EndBtn).HasPoint(mouse)) Primary();
 			return;
 		}
@@ -306,6 +308,7 @@ public partial class Game : Node2D
 		curtain-=dt;
 		messageTime-=dt;
 		ticketAge+=dt;
+		if(vaultOpen){VaultCamera(dt);AutoSave(dt);UpdateCheck();QueueRedraw();return;}
 		TickSideVotes(dt);
 		if(title || pauseMenu)
 		{
@@ -368,6 +371,7 @@ public partial class Game : Node2D
 	}
 	public override void _Draw()
 	{
+		if(vaultOpen){DrawVault();return;}
 		DrawSpotlight();
 		if(title || pauseMenu)DrawMenu();
 		else if(arena.Visible)

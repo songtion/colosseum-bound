@@ -243,6 +243,9 @@ public partial class Game
     {
         if(phase is not (Phase.Betting or Phase.Fight))return;
         var parts=new System.Collections.Generic.List<string>();
+        if(run.Paper==Run.Forgery.Mad)parts.Add("광인의 계약  ·  전투력 5~8위 카드 수당 ×2");
+        else if(run.Paper!=Run.Forgery.None)parts.Add(Run.ForgedTerms[(int)run.Paper].Name);
+        if(match.Day==1 && match.Recalled is {} recalled)parts.Add("가면 복귀  "+recalled.Name);
         if(run.GoalShift!=0 || run.Stirred)DrawBottleStatus();
         var pact=PactSeals().FirstOrDefault();
         if(pact!=null)

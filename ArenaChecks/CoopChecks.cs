@@ -21,8 +21,8 @@ static class CoopChecks
         CellarVotes();
         BottleVotes();
         BottlePayouts();
-        var host = Run.ForCoop(1, 347);
-        var guest = Run.ForCoop(2, 347);
+        var host = Run.ForClassicCoop(1, 347);
+        var guest = Run.ForClassicCoop(2, 347);
         var players = new[] { host, guest };
         var orders = new List<(int Kind, int Item)>();
         int trapper = Array.FindIndex(Run.Traits, t => t.Name == "함정꾼");
@@ -136,8 +136,8 @@ static class CoopChecks
             Check(r.PendingRoyal==0 && Enumerable.Range(0,5).All(i=>r.Unlocked(i)==(i<r.Round)),
                 "local renewals unlock only local rooms");
         }
-        var host=Run.ForCoop(1,347);
-        var guest=Run.ForCoop(2,347);
+        var host=Run.ForClassicCoop(1,347);
+        var guest=Run.ForClassicCoop(2,347);
         foreach(var player in new[]{host,guest})
         {
             player.ResolveBottle();
@@ -322,7 +322,7 @@ static class CoopChecks
             "truce restores one contracted seat");
         var riot=Run.Restore(new Run(7).Capture() with {Oaths=(int)Run.Oath.BeastNight,Pocket=new[]{Run.Riot}});
         Check(!riot.UseGood(0) && riot.Drinks==0,"riot before contracted beast incident");
-        var x=Run.ForCoop(18,7);var y=Run.ForCoop(27,7);
+        var x=Run.ForClassicCoop(18,7);var y=Run.ForClassicCoop(27,7);
         x.Pocket.Add(Run.Riot);
         Check(x.ResolveBottle(Run.Riot,0) && y.ResolveBottle(Run.Riot) && x.Match.Incident!=null &&
             x.Match.Incident==y.Match.Incident && y.Drinks==0,"public riot uses the shared arena seed");

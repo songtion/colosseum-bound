@@ -25,6 +25,7 @@ public partial class Game
         if(cellar==null)AddChild(cellar=new Cellar());
         cellar.Visible=true;
         BuildSideRooms();
+        if(run.Series)RefreshVault();
         feet=new(0,0,3.45f);
         yaw=pitch=pace=footTime=gateTime=0;
         leaving=false;
@@ -71,6 +72,7 @@ public partial class Game
     void EnterStation()
     {
         if(leaving)return;
+        if(VaultNear){OpenVault(bestSeries>=6?1:0);return;}
         var dest=Nearest();
         if(dest==Station.Jail){MeetPrisoner();return;}
         if(dest>=Station.Jail){LookSide((int)dest-(int)Station.Jail);return;}
@@ -162,6 +164,16 @@ public partial class Game
     }
     void HallClick()
     {
+        if(station==Station.Exit && run.CanVeto && SealGate.HasPoint(mouse))
+        {
+            if(CoopLive)
+            {
+                if(Coop.I.VetoEdict(match.Day)){run.UseSharedSeal();SaveNow();sound.Play("metal");}
+                else Say("이번에는 모두에게 적용 가능한 다른 명령이 없습니다.");
+            }
+            else if(run.Veto()){sound.Play("metal");Say("명령 교체  ·  "+Run.RoyalTitle(run.PendingRoyal));}
+            return;
+        }
         if(station>=Station.Jail){SideClick();return;}
         if(station==Station.Machine)
         {
@@ -193,6 +205,7 @@ public partial class Game
         Block(-6,-3.89f,1.68f,4.52f);
         Block(3.67f,6,-4.97f,-2.83f);
         Block(.54f,2.66f,4.43f,6);
+        if(run.Series)Block(-3.56f,.4f,4.19f,6);
         if(n.DistanceSquaredTo(feet)>.000001f)
         {
             pace+=dt*14;footTime-=dt;
@@ -257,11 +270,19 @@ public partial class Game
             }
             pen.DrawCircle(new(800,450),4,Ink);pen.DrawCircle(new(800,450),2.6f,White);
             string action=spot switch{Station.Ledger=>run.CanRenew?"사채업자와 재계약":"사채업자에게 빚 상환",Station.Machine=>"카드 · 후원품 구매",Station.Exit=>"다음 경기 보러 가기",Station.Jail=>PrisonPrompt(),Station.Neighbor=>"옆방 도박꾼에게 말 걸기",Station.Cart=>"시체 운반대 살펴보기",Station.Cutter=>"손가락 절단기 살펴보기",_=>""};
+            if(VaultNear)action="압류품 금고 살펴보기";
+            else if(run.Series && feet.X<5.2f)
+            {
+                Tag(new(Cellar.VaultX,3.53f,4.9f),"압류품 금고");
+                if(cam.IsPositionBehind(new(Cellar.VaultX,1.7f,5.2f)))
+                    Text("입구 뒷벽  ·  압류품 금고",40,799,17,Brass,-1);
+            }
             if(action.Length>0){Box(new(542,672,516,61),Ink,Bronze);Text("[E]  "+action,800,702,23,Yellow);}
             Text("WASD  이동     마우스  시점     E  상호작용     Esc  메뉴",800,850,20,White);
             return;
         }
         if(station==Station.Ledger){DrawDeskScene();return;}
+        if(run.CanVeto)Button(SealGate,"황제의 인장  ·  명령 거부하고 무작위로 교체",Red,21);
         bool renew=run.CanRenew && run.Remaining==0;
         Box(new(255,598,1090,257),new Color("110e0d"),Bronze);
         Text("검투장 입구",800,638,28,Red);

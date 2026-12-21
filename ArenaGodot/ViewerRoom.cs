@@ -26,7 +26,7 @@ internal sealed class ViewerRoom : IDisposable
     Seat[] seats = Array.Empty<Seat>();
     int[] survivors;
     int day, goal;
-    string conditions="";
+    string conditions="",fixture="";
     bool open;
 
     readonly TcpListener listener;
@@ -65,19 +65,19 @@ internal sealed class ViewerRoom : IDisposable
             .FirstOrDefault(Private) ?? IPAddress.Loopback;
     }
 
-    public void WaitForGate(int day,string notice="계약과 공용주를 정하는 중이야. 조건이 정해지면 지목할 수 있어.")
+    public void WaitForGate(int day,string notice="계약과 공용주를 정하는 중이야. 조건이 정해지면 지목할 수 있어.",string fixture="")
     {
         lock(gate)
         {
-            this.day=day;goal=0;conditions=notice;
+            this.day=day;goal=0;conditions=notice;this.fixture=fixture;
             seats=Array.Empty<Seat>();picks.Clear();survivors=null;open=false;
         }
     }
-    public void Open(int day, int goal, Seat[] seats,string conditions="")
+    public void Open(int day, int goal, Seat[] seats,string conditions="",string fixture="")
     {
         lock(gate)
         {
-            this.day=day; this.goal=goal; this.seats=seats.ToArray();this.conditions=conditions;
+            this.day=day; this.goal=goal; this.seats=seats.ToArray();this.conditions=conditions;this.fixture=fixture;
             picks.Clear(); survivors=null; open=true;
         }
     }
@@ -159,7 +159,7 @@ internal sealed class ViewerRoom : IDisposable
             picks.TryGetValue(id,out var bet);
             var (hits,total)=scores.GetValueOrDefault(id);
             int percent=total==0 ? 0 : (int)Math.Round(100d*hits/total);
-            return (200,new {day,goal,open,seats,conditions,name=own??"",kind=bet?.Kind??-1,survivors,hits,total,percent});
+            return (200,new {day,goal,open,seats,conditions,fixture,name=own??"",kind=bet?.Kind??-1,survivors,hits,total,percent});
         }
     }
 
@@ -315,7 +315,7 @@ function render(s){
  const waiting=s.day>0&&s.goal===0;
  badge.textContent=waiting?'조건 확인 중':s.open?'● 베팅 중':done?'경기 종료':s.day?'베팅 마감':'대기 중';
  badge.className=s.open?'live':'';
- by('title').textContent=waiting?s.day+'일 차 · 지목 대기':s.day?s.day+'일 차 · 최종 '+s.goal+'인 생존':'생존 예측';
+ by('title').textContent=s.day?(s.fixture||s.day+'일 차')+(waiting?' · 지목 대기':' · 최종 '+s.goal+'인 생존'):'생존 예측';
  by('help').textContent=(s.conditions?s.conditions+'  ':'')+(waiting?'':s.open?'한 명을 누르면 바로 지목돼. 마감 전까지 바꿀 수 있어.':done?'살아남은 검투사를 확인해 봐.':s.day?'마감됐어. 전투가 끝나면 결과가 표시돼.':'다음 경기가 열릴 때까지 기다려 줘.');
  if(s.name){nick.value=s.name;note.textContent='';}
  nick.readOnly=!!s.name;

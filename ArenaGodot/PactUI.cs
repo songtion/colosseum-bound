@@ -15,7 +15,7 @@ public partial class Game
 
     bool PactModal=>!title && !pauseMenu && (renewing || creditOffer!=null || loanNote || desk!=Desk.None);
     bool MustExchange=>run.BonusCopies>0 && run.BonusNeedsExchange;
-    bool FinalPact=>run.Round==Run.Debts.Length-1;
+    bool FinalPact=>run.FinalContract;
     bool CanSign=>!MustExchange || replaceSlot!=-1;
 
     void ClearPactPanels()
@@ -108,7 +108,7 @@ public partial class Game
         // Leave the top half clear for the lender's face and counter.
         var panel=new Rect2(244,470,1112,390);
         Box(panel,new("160f0d"),Brass);
-        Text($"제{run.Round+1}계약   /   {Run.Debts.Length}",281,509,21,Soft,-1);
+        Text($"제{run.Round+1}계약   /   {run.ContractCount}",281,509,21,Soft,-1);
         Text(run.CanRenew?"완납 증서":"사채업자의 장부",800,508,28,run.CanRenew?Yellow:White);
         Text($"남은 기간  {run.Remaining}일",1318,509,20,Soft,1);
         pen.DrawLine(new(280,543),new(1320,543),Bronze,2);
@@ -146,10 +146,10 @@ public partial class Game
         Box(new(175,300,1250,552),new("170e0c"),Brass);
         Text($"제{run.Round+2}계약",219,346,24,Brass,-1);
         Text("재계약",800,344,34,Yellow);
-        Text($"{Run.Debts.Length}계약 중",1382,346,21,Soft,1);
+        Text($"{run.ContractCount}계약 중",1382,346,21,Soft,1);
         pen.DrawLine(new(215,378),new(1385,378),Bronze,2);
         string[] heads={"받을 밑천","서명 직후 빚","상환 기한"};
-        string[] values={run.NextLoan+"G",run.NextDue+"G",run.NextTerm+"경기"};
+        string[] values={run.NextLoan+"G",run.NextDue+"G",run.NextTerm+run.TermUnit};
         for(int i=0;i<3;i++)
         {
             float x=420+i*380;
@@ -162,7 +162,7 @@ public partial class Game
         Text((run.RewardDays>0?$"{run.RewardDays}일 포기":"정상 만료")+"  ·  "+BonusSummary(),800,559,22,Brass,0,1130);
         if(MustExchange)
         {
-            Text(Run.Traits[run.BonusTrait].Explain,800,596,18,White,0,1120);
+            Text(CardDescription(run.BonusTrait,1),800,596,18,White,0,1120);
             for(int i=0;i<6;i++)
             {
                 int slot=i==5?-2:i;
@@ -173,9 +173,9 @@ public partial class Game
         else if(run.BonusCopies>0)
         {
             DrawEtching(run.BonusTrait,new(367,589,76,76),Brass);
-            Text(Run.Traits[run.BonusTrait].Explain,469,624,21,White,-1,814);
+            Text(CardDescription(run.BonusTrait,1),469,624,21,White,-1,814);
         }
-        else Text($"서명 시 개방   ·   {SiteNames[run.Round]}",800,627,21,Soft);
+        else Text(NextSiteLabel,800,627,21,Soft);
         Button(SealBack,"돌아가기",Bronze,22);
         Button(SignButton,!CanSign?"교체할 카드를 선택해":"계약서에 서명하기",Red,22,CanSign);
         if(MustExchange)
@@ -183,7 +183,7 @@ public partial class Game
             string prompt="보유 카드 중 교체할 카드를 선택하거나 새 카드를 포기해.";
             for(int i=0;i<5;i++)
                 if(ExchangeButton(i).HasPoint(mouse))
-                    prompt=Run.Traits[run.Cards[i]].Explain;
+                    prompt=CardDescription(run.Cards[i],run.CardLevels[i]);
             Text(prompt,800,835,16,Soft,0,1064);
         }
     }

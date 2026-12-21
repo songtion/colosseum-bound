@@ -1,22 +1,206 @@
 static class SeriesChecks
 {
+    static void VerifyPricing()
+    {
+        var standard=new Run(347);
+        var series=new Run(347).BeginSeries(8);
+        if(standard.SurvivalGold(1,7)!=1 || series.SurvivalGold(1,7)!=2 ||
+            series.SurvivalGold(5,7)!=9 || series.SurvivalGold(5,8)!=10 ||
+            series.ScaledGold(4)!=4 || series.StarterBonusAmount!=8)
+            throw new Exception("single rounding at settlement");
+        if(series.Stake!=20 || series.StakeFloor!=5 || series.StakeLimit!=40 ||
+            !series.RaiseStake(5) || Run.Restore(series.Capture()).Stake!=25 ||
+            !series.SetStake(999) || series.Stake!=40 || !series.SetStake(0) || series.Stake!=5)
+            throw new Exception("adjustable stake, limit or save");
+        var fixedSave=Run.Restore(series.Capture() with {Stake=1, AdjustableStake=false});
+        if(fixedSave.Stake!=20 || Run.Restore(series.Capture() with {Gold=8}).StakeLimit!=8)
+            throw new Exception("old fixed wager or short purse");
+        int rounded=0;
+        for(int i=1;i<=series.BoutsToday;i++)
+        {
+            if(i>1 && series.Stake!=20)throw new Exception("default wager reset");
+            series.SetStake(5);
+            series.Bet(series.Match.Fighters.MaxBy(f=>f.Power));
+            long before=series.WinBalance;
+            series.Start();series.Step(120);
+            if(series.Pick.Alive)
+            {
+                if(series.Gold!=before || series.BankedPot!=0 || series.Survival!=series.SurvivalReturn(series.Pick))
+                    throw new Exception("5G quote disagrees with settlement");
+                if(series.RoundedSurvival)rounded++;
+            }
+            series.OpenShop();
+        }
+        if(rounded==0 || series.Phase!=Phase.Shop)throw new Exception("unexercised rounding");
+        int[] prices={95,880,3000,14000,30000,84000,168000,336000};
+        for(int i=1;i<prices.Length;i++)
+        {
+            series=Run.Restore(series.Capture() with {Gold=1000000});
+            if(series.NextDue!=prices[i] || !series.Repay() || !series.Renew(series.BonusNeedsExchange?-2:-1) ||
+                series.Due!=prices[i] || Run.Restore(series.Capture()).Principal!=prices[i])
+                throw new Exception("contract preview, charge and save must agree");
+            if(i==1)
+            {
+                var old=Run.Restore(series.Capture() with {SeriesPrincipal=null,Due=220});
+                if(old.Principal!=220 || old.Prepaid!=0 || old.NextDue!=3000)throw new Exception("legacy pact");
+            }
+        }
+        if(new Run(1).BeginSeries().ContractCount!=5 ||
+            Run.Restore(new Run(1).BeginSeries().Capture() with {SeriesTarget=null}).ContractCount!=6)
+            throw new Exception("first goal and legacy goal");
+        for(int target=5;target<=8;target++)
+        {
+            var test=new Run(347).BeginSeries(target);
+            while(test.Phase==Phase.Betting)
+            {
+                test.Bet(test.Match.Fighters[0]);test.Start();test.Step(120);test.OpenShop();
+            }
+            for(int stage=1;stage<=target;stage++)
+            {
+                test=Run.Restore(test.Capture() with {Gold=500000});
+                if(test.ContractCount!=target || test.Principal!=prices[stage-1] ||
+                    !test.Repay() || (test.Phase==Phase.Won)!=(stage==target))
+                    throw new Exception("wrong win threshold");
+                if(stage<target && !test.Renew(test.BonusNeedsExchange?-2:-1))
+                    throw new Exception("renewal blocked before goal");
+            }
+            if(test.NextTarget!=Math.Min(8,target+1) || test.CanRenew || test.Renew())
+                throw new Exception("next series goal");
+        }
+        if(standard.NextDue!=220)throw new Exception("series prices leaked into standard play");
+    }
+
+    static void VerifyTraits()
+    {
+        var r=new Run(347).BeginSeries();
+        r=Run.Restore(r.Capture() with {Cards=new[]{Run.HighRoller,Run.HeadPrice,Run.AllFunds,Run.Cautious},
+            CardLevels=new[]{1,1,1,1},Brands=null});
+        void Kill()=>r.Match.OnEvent(r.Pick,r.Match.Fighters.First(f=>f!=r.Pick),"처치",0);
+        r.Bet(r.Match.Fighters.MinBy(f=>r.OddsQuarters(f)));
+        if(r.StakeActive(Run.HighRoller) || r.StakeActive(Run.AllFunds) || !r.StakeActive(Run.Cautious))
+            throw new Exception("first match and low odds");
+        r.Bet(r.Match.Fighters.MaxBy(f=>r.OddsQuarters(f)));
+        if(!r.StakeActive(Run.HighRoller))throw new Exception("opening price");
+        r.Start();Kill();
+        if(r.RawPot!=90 || r.TrainingMask!=11 || r.FiredMask!=2)throw new Exception("first ×3 and high odds ×1.5");
+        r=Run.Restore(r.Capture());
+        Kill();
+        if(r.RawPot!=120)throw new Exception("first wage repeated on resume");
+        r.Step(120);r.OpenShop();
+        var state=r.Capture();
+        foreach(int losses in new[]{0,1})
+        {
+            var second=Run.Restore(state with {Side=state.Side with {Losses=losses}});
+            if(second.StakeActive(Run.Cautious)!=(losses==1))throw new Exception("loss comeback");
+        }
+        while(r.MoreBouts)
+        {
+            r.Bet(r.Match.Fighters[0]);r.Start();r.Step(120);r.OpenShop();
+        }
+        var ticket=Run.Restore(r.Capture() with {Perks=(int)Run.Perk.AllInPermit});
+        var pick=r.Match.Fighters[0];
+        if(!r.StakeActive(Run.AllFunds) || ticket.OddsQuarters(ticket.Match.Fighters[0])!=r.OddsQuarters(pick)+2)
+            throw new Exception("final match odds");
+        r.Bet(pick);r.Start();Kill();
+        if(r.ChainFactor!=3 || r.Pot!=3*r.RawPot || r.FiredMask!=2)throw new Exception("final chain");
+        r.Step(120);r.OpenShop();
+        r=Run.Restore(r.Capture() with {Gold=1000});
+        if(!r.Repay() || !r.Renew())throw new Exception("second pact");
+        r.Advance();
+        if(r.HeadValue(1)!=40 || r.HeadValue(2)!=120)throw new Exception("head price per contract");
+    }
+
+    static void VerifyUpgradeAndRoom()
+    {
+        var old=new Run(347);
+        old.Bet(old.Match.Fighters[0]);old.Start();old.Step(120);old.OpenShop();old.Advance();
+        int gold=old.Gold;
+        old.UpgradeSolo(5);
+        old=Run.Restore(old.Capture());
+        if(old.Gold!=gold || old.Stake!=Math.Min(gold,20) || old.CalendarDay!=2 || old.BoutsToday!=2 || old.Due!=95)
+            throw new Exception("legacy save upgrade");
+        var seats=new[]{Run.ForCoop(1,347),Run.ForCoop(2,347)};
+        foreach(var r in seats)
+        {
+            foreach(var id in r==seats[0]?new[]{74,75,82,78}:new[]{71,72,87,78})
+            {r.Cards.Add(id);r.CardLevels.Add(1);r.Brands.Add(-1);}
+        }
+        var legacy=new Run(347).BeginSeries().Capture() with {DailyCount=4};
+        if(Run.Restore(legacy).BoutsToday!=2 || Run.Restore(legacy with {DailyCount=1}).BoutsToday!=2)
+            throw new Exception("old schedule must switch to two bouts");
+        int growth=0, total=0;
+        for(int day=1;day<=3;day++)
+        {
+            int count=seats[0].BoutsToday;
+            if(count!=2)throw new Exception("shared daily limit");
+            total+=count;
+            for(int i=1;i<=count;i++)
+            {
+                var orders=new List<(int who,int order)>();
+                foreach(var r in seats)
+                {
+                    if(r.Bout!=i || r.BoutsToday!=count || r.CalendarDay!=day ||
+                        r.Stake!=Math.Min(r.Gold,r.DefaultStake))throw new Exception("shared schedule or stake");
+                    r.PrepareGate(r.ContractGate);r.ResolveBottle();
+                    r.Match.Outbox=(f,n)=>orders.Add((f,n));
+                    r.Bet(r.Match.Fighters[r==seats[0]?0:1]);r.Start();
+                }
+                if(orders.Count(p=>Run.DecodeGrowth(p.order)!=null)!=2)throw new Exception("growth orders");
+                foreach(var r in seats)
+                {
+                    foreach(var p in orders)r.GateOrder(p.who,p.order);
+                    r.Step(6);
+                    var copy=Run.Restore(r.Capture());
+                    copy.Step(114);r.Step(114);
+                    if(copy.Gold!=r.Gold || !copy.Match.Fighters.Select(f=>f.Hp).SequenceEqual(r.Match.Fighters.Select(f=>f.Hp)))
+                        throw new Exception("shared growth replay");
+                    growth+=r.Match.Fighters.Count(f=>f.CardIntellect>0);
+                    r.OpenShop();
+                    if((r.Phase==Phase.Shop)!=(i==count))throw new Exception("shared shop");
+                }
+                if(!seats[0].Match.Fighters.Select(f=>(f.Name,f.Hp,f.Pos)).SequenceEqual(seats[1].Match.Fighters.Select(f=>(f.Name,f.Hp,f.Pos))))
+                    throw new Exception("different cards desynced the arena");
+            }
+            if(day==1)
+            {
+                var host=seats[0];
+                if(!host.CoopReceive(10000) || !host.Repay() || !host.Renew(host.BonusNeedsExchange?-2:-1))
+                    throw new Exception("early room renewal");
+            }
+            if(day<3)foreach(var r in seats)r.Advance();
+        }
+        if(total!=6)throw new Exception("shared contract length");
+        if(growth==0)throw new Exception("unexercised shared growth");
+        Console.WriteLine("Default series OK | old save, independent renewals, shared days, stakes and growth");
+    }
+
     public static void RunAll()
     {
-        var plans=new HashSet<string>();
-        for(int seed=0;seed<400 && plans.Count<10;seed++)
+        VaultChecks.Test();
+        VerifyUpgradeAndRoom();
+        VerifyPricing();
+        VerifyTraits();
+        for(int seed=0;seed<12;seed++)
         {
             var r=new Run(seed).BeginSeries();
-            if(!plans.Add(r.FixtureList))continue;
+            if(r.FixtureList!="오늘 2경기 · 2일 2경기 · 3일 2경기")throw new Exception("fixture preview");
+            var baseline=new Run(seed);
+            foreach(var f in r.Match.Fighters)
+            {
+                var original=baseline.BaseOdds(baseline.Match.Fighters.Single(p=>p.Kind==f.Kind));
+                if(r.OddsQuarters(f)!=(original*Run.SeriesOddsPercent+50)/100)
+                    throw new Exception("boosted quote");
+            }
             int count=0;
             for(int day=1;day<=3;day++)
             {
                 int bouts=r.BoutsToday;
-                if(bouts is <2 or >4)throw new Exception("daily bouts");
+                if(bouts!=2)throw new Exception("daily bouts");
                 for(int i=1;i<=bouts;i++)
                 {
                     r=Run.Restore(r.Capture());
                     if(r.CalendarDay!=day || r.Bout!=i || r.Remaining!=3-day ||
-                        r.Phase!=Phase.Betting || r.Pick!=null || r.Stake!=1 || r.SetStake(80))
+                        r.Phase!=Phase.Betting || r.Pick!=null || r.Stake!=Math.Min(r.Gold,20))
                         throw new Exception("calendar, reset or price");
                     r.Bet(r.Match.Fighters.MaxBy(f=>f.Power));r.Start();r.Step(120);
                     r.OpenShop();count++;
@@ -25,17 +209,16 @@ static class SeriesChecks
                 if(day==1 && !r.StarterOffer(0))throw new Exception("starter missing");
                 if(day<3)r.Advance();
             }
-            if(count is <10 or >12)throw new Exception("contract length");
+            if(count!=6)throw new Exception("contract length");
         }
-        if(plans.Count!=10)throw new Exception("schedule coverage");
         var arena=new Battle(737);
-        for(int i=1;i<96;i++)
+        for(int i=1;i<128;i++)
         {
             arena.Step(120);
             arena.PlanDay(0,-1,-1,-1,-1);
             arena.NextDay();
         }
-        if(Battle.Restore(arena.Capture()).Day!=96)throw new Exception("long replay");
-        Console.WriteLine("Series OK | 10 schedules, daily shop, next bet, 96-bout replay");
+        if(Battle.Restore(arena.Capture()).Day!=128)throw new Exception("long replay");
+        Console.WriteLine("Series OK | two bouts per day, six per contract, daily shop, next bet, 128-bout replay");
     }
 }

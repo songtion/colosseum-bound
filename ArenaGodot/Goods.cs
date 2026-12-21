@@ -186,7 +186,7 @@ public sealed partial class Run
     // An unowned card.
     int BundleCard()
     {
-        var free=Enumerable.Range(0,Traits.Length).Where(i=>!Cards.Contains(i)).ToArray();
+        var free=Catalogue.Where(i=>!Cards.Contains(i) && !Banned.Contains(i)).ToArray();
         if(free.Length==0) return -1;
         var pool=free;
         var rng=new Random(unchecked(seed ^ (Match.Day*0x6c8e9cf5) ^ (Cards.Count*0x1f123bb5)));
@@ -230,7 +230,7 @@ public sealed partial class Run
 
     public int ShredPrice => Shreds==0 ? 0 : ShredFee;
     public bool CanShred(int slot) => Phase==Phase.Shop && slot>=0 && slot<Sale.Length && Sale[slot]>=0 &&
-        Traits.Length-Banned.Count>MinPool && !Banned.Contains(Sale[slot]) && Sale[slot]!=Plank;
+        Catalogue.Count(i=>!Banned.Contains(i))>MinPool && !Banned.Contains(Sale[slot]) && Sale[slot]!=Plank;
     public bool Shred(int slot)
     {
         if(!CanShred(slot) || !Spend(ShredPrice)) return false;

@@ -76,16 +76,18 @@ public sealed partial class Run
     public Action<string,int> OnDebt;
 
     // The terms of the pact about to be signed.
-    int NextRound => Math.Min(Round+1,Debts.Length-1);
-    int NextGain(int id)=>DealShare(Debts[NextRound],WinPct(id));
-    int NextCost(int id)=>DealShare(Debts[NextRound],CostPct(id));
-    public int NextLoan=>Loans[NextRound]+(Clause==QuickCash?NextGain(QuickCash):0);
-    public int NextDue=>Debts[NextRound]+(Clause switch
+    int NextRound => Math.Min(Round+1,ContractCount-1);
+    int NextPrincipal=>FaceValue((Series?SeriesDebts:Debts)[NextRound]);
+    int NextGain(int id)=>DealShare(NextPrincipal,WinPct(id));
+    int NextCost(int id)=>DealShare(NextPrincipal,CostPct(id));
+    public int NextLoan=>LoanAt(NextRound)+(Clause==QuickCash?NextGain(QuickCash):0);
+    public int NextDue=>NextPrincipal+(Clause switch
     {
         QuickCash or BloodPact or Extension=>NextCost(Clause),
         BloodCard when BloodTarget().Id>=0=>NextCost(BloodCard),
         Rebond=>-NextGain(Rebond),_=>0
     });
+    public string TermUnit=>Series?"일":"경기";
     public int NextTerm=>Term+(Clause==Extension?1:0);
     static bool KillCard(int id) => id is 3 or 13 or ContractKill or 32 or Spree or Keg or 35 or Deathbed or Bottom or HeadPrice;
     static bool DealPayer(int id)=>id==HeadPrice || Traits[id].Gain>0 && id is not (Obituary or Junker);
@@ -130,7 +132,7 @@ public sealed partial class Run
             LevelOf(id)+(id==BonusTrait?BonusCopies:0)<MaxCardLevel;
         if(DealCard>=0)
             return CanReceiveRare(DealCard)?(DealCard,Cards.IndexOf(DealCard)):(-1,-1);
-        var options=Enumerable.Range(0,Traits.Length).Where(CanReceiveRare).ToArray();
+        var options=Catalogue.Where(CanReceiveRare).ToArray();
         if(Cards.Count==0)
         {
             // A starter rare must be able to earn on its own.
@@ -169,7 +171,7 @@ public sealed partial class Run
         DoubleLife=>"첫 경기 생존 배당 ×2",
         HitList=>"첫 경기 전투력 1위 탈락 시 "+DiscountText(id),
         BloodPact=>"처치로 발동한 카드 수당 ×3",
-        Extension=>"상환 기한 +1경기",
+        Extension=>"상환 기한 +1"+TermUnit,
         FuryDeal=>"정타 15회 이상 · 연타 수당 ×3",
         FirstGuardDeal=>"첫 피격 전 회피 또는 패링 · 반격 수당 ×3",
         CliffDeal=>"누구든 낙사 시 나락 수당 ×4",
@@ -187,7 +189,7 @@ public sealed partial class Run
         HitList=>"전투력 1위 생존 시 "+SurchargeText(id),
         FirstBet=>"첫 처치 실패 시 "+SurchargeText(id),
         Unbeaten=>"첫 탈락 시 "+SurchargeText(id),
-        LongShot=>$"5~8위만 베팅 · 탈락마다 빚 +{(Debts[NextRound]+9)/10}G (10%)",
+        LongShot=>$"5~8위만 베팅 · 탈락마다 빚 +{(NextPrincipal+9)/10}G (10%)",
         BeastNight=>SharedCalendar?"전원 적용 · 매 경기 맹수 난입":"매 경기 맹수 강제 난입",
         Bloodbath=>SharedCalendar?"전원 적용 · 매 경기 생존자 −1명 (최소 1명)":"매 경기 최종 생존자 −1명 · 최소 1명",
         Rebond=>"매 경기 종료 시 미납액에 이자 15%",
@@ -296,7 +298,7 @@ public sealed partial class Run
         Due-=Math.Min(Due,PawnValue(slot));
         RemoveCard(slot);
         Cancel();
-        if(Due==0 && Round==Debts.Length-1) Phase=Phase.Won;
+        if(Due==0 && FinalContract) Phase=Phase.Won;
         return true;
     }
 }

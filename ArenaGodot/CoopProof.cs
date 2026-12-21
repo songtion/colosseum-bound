@@ -214,13 +214,22 @@ public partial class Game
                 if(TestSides && (match.Day<6 && match.Royal!=0 || match.Day==6 && match.Royal!=3 ||
                     match.Day==7 && (match.Royal==0 || run.Rings!=2)))
                 {GD.PrintErr("COOP FAIL shared renewal ruling");GetTree().Quit(1);return;}
-                if(match.Day>=(TestSides?7:3))
+                bool seriesProbe=OS.GetCmdlineUserArgs().Contains("--coop-series");
+                if(seriesProbe && (run.Stake!=Math.Min(run.Gold,run.DefaultStake) || run.BoutsToday!=2 || !run.Series))
+                {GD.PrintErr("COOP FAIL series rules");GetTree().Quit(1);return;}
+                if(seriesProbe && match.Day==1 && run.Cards.Count==0)
+                {
+                    foreach(int id in coopBot=="host"?new[]{Run.Image,Run.Accelerate,Run.Spellblade,Run.Addiction}:new[]{Run.Steel,Run.Resolve,Run.Addiction})
+                    {run.Cards.Add(id);run.CardLevels.Add(1);run.Brands.Add(-1);}
+                }
+                if(seriesProbe?run.CalendarDay>1:match.Day>=(TestSides?7:3))
                 {
                     if(TestSides && (RoyalIntro || CheckBotVote() || botClock<1))return;
                     GD.Print($"COOP {coopBot} DONE day={match.Day} royal={match.Royal} gold={run.Gold} owed={string.Join(",",c.Owed.Select(p=>p.Key+":"+p.Value))}");
                     GetTree().Quit();return;
                 }
                 if(RoyalIntro || CheckBotVote())return;
+                if(seriesProbe && botClock==0)GD.Print($"SERIES day={run.CalendarDay} match={run.Bout}/{run.BoutsToday} stake={run.Stake}");
                 if(coopReport!=null && coopBot=="host" && !roomStarted)
                 {
                     roomStarted=true;

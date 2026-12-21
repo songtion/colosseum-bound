@@ -202,7 +202,7 @@ static class Econ
 
     public static void TestCards()
     {
-        Check(Run.Traits.Length == 70 && Run.Traits.Take(23).Select(t=>t.Name).SequenceEqual(new[]
+        Check(Run.ClassicCards.Length == 70 && Run.SeriesCards.Length == 70 && Run.Traits.Take(23).Select(t=>t.Name).SequenceEqual(new[]
             {"삼연격","연막","급소","사형 선고","반사경","배수진","대역전","쌍날","공명","추격자","나락의 손","병든 성배",
              "두 번째 심장","외줄타기","곡예사","카운터 잭팟","독촉장","불장난","배신의 값","청부 살인","동반 입상","유언장","마지막 숨"}),
             "changed card IDs");
@@ -486,7 +486,7 @@ static class Econ
             foreach (int id in s.Sale) ++counts[id];
             ++shelves;
         }
-        Check(counts.All(n => n > 0), "card missing from every shelf");
+        Check(Run.ClassicCards.All(i=>counts[i]>0) && counts.Skip(70).All(n=>n==0), "classic card catalogue");
 
         // Buy, level up, fill the rack and exchange.
         r = new Run(12);

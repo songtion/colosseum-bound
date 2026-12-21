@@ -6,7 +6,7 @@ public sealed partial class Run
     // Loaned only upon opening the gate. A first-day save can still change its choice.
     public int FirstGift { get; private set; }=8;
     public bool GiftOnLoan { get; private set; }
-    public bool OpeningChoice => Match.Day==1 && Phase==Phase.Betting && ItemKindsHeld==0;
+    public bool OpeningChoice => Match.Day==1 && Phase==Phase.Betting && (ItemKindsHeld==0 || Paper==Forgery.Smuggler && ItemKindsHeld==1);
     public bool ChooseOpeningGift(int id)
     {
         if(!OpeningChoice || id is not (8 or 25)) return false;
@@ -21,8 +21,12 @@ public sealed partial class Run
     public bool CanStartStake => Stake<=Gold-InsuranceFee && (!Insured || Stake>0);
     public long WinBalance => Pick==null ? 0 : WinAt(Stake);
     public long LossBalance => (long)Gold-Stake-InsuranceFee+InsuranceRefund;
+    // Multiply the complete pot first. Round up once, including 1G at ×1.25.
+    internal long SurvivalGold(long basis,int quarters)=>(basis*quarters+(Series?3:0))/4;
+    public bool RoundedSurvival=>Series && Pick is {Alive:true} && payout?.Banked is int bank &&
+        ((bank+(long)TotalStake)*OddsQuarters(Pick))%4!=0;
     long WinAt(int amount) => Gold-(long)amount-(Insured?PremiumFor(amount):0)+
-        ((long)amount+KeepsakeGold)*OddsQuarters(Pick)/4+BottleReward;
+        SurvivalGold((long)amount+KeepsakeGold,OddsQuarters(Pick))+BottleReward;
 
     public bool VariableDebt => Sworn(Oath.FirstBlood) && PactMatches==0 || Marked;
     static int RebondInterest(long due)=>(int)((due*15+99)/100);

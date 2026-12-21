@@ -13,7 +13,7 @@ public sealed partial class Run
     public int ShufflePrice => (int)Math.Ceiling(StagePrice(ShuffleBase)*Math.Pow(1.2,Math.Max(0,Reroll/5-1)));
     public int CreditDebt { get; private set; }
     public bool CanCredit => Phase==Phase.Shop && Due>0 && Remaining>0 && CreditDebt==0;
-    public bool CanRenew => Phase==Phase.Shop && Due==0 && Round<Debts.Length-1;
+    public bool CanRenew => Phase==Phase.Shop && Due==0 && !FinalContract;
     public const int Term=3;
     public int RepayTickets => RoundTickets;
     int EarlyFactor=>Has(Perk.EarlyDouble)?2:1;
@@ -24,7 +24,9 @@ public sealed partial class Run
     public int LastLoan { get=>lastLoan>0?lastLoan:Loan; private set=>lastLoan=value; }
     // Keep the face value on a first contract signed before the new opening target.
     int openingPrincipal=Debts[0];
-    public int Principal => Round==0 ? openingPrincipal : Debts[Round];
+    // Preserve a signed principal on reload even when the next contract's price changes.
+    int seriesPrincipal;
+    public int Principal => Round==0 ? openingPrincipal : Series ? seriesPrincipal : Debts[Round];
     public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due-Waived;
 
     // A full rack must give up a card for a new bonus card. An owned one levels up.
@@ -57,7 +59,7 @@ public sealed partial class Run
         // Independent from the shop and match random streams. The displayed
         // card stays fixed through further matches and reloads of this pact.
         var rng=new Random(unchecked(seed ^ (Round*0x32fb44c7) ^ 0x75ac8d));
-        BonusTrait=rng.Next(Traits.Length);
+        BonusTrait=Catalogue[rng.Next(Catalogue.Length)];
     }
 
     public bool Renew(int replace=-1)
@@ -79,6 +81,7 @@ public sealed partial class Run
         GainTickets(BonusTickets,"조기 상환");
         if(replace!=-2)
             for(int n=0;n<copies;n++)Grant(BonusTrait,replace);
+        if(Series)seriesPrincipal=NextPrincipal;
         Round++;
         CreditDebt=0;
         Oaths=0;

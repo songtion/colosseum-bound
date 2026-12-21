@@ -36,8 +36,8 @@ public sealed partial class Fighter
     public string Ultimate => Finishers[Kind].Name;
     public string UltDesc => Finishers[Kind].Trigger;
     public bool UltUsed { get; internal set; }
-    public string Personality { get; }
-    public string PersonalityDesc { get; }
+    public string Personality { get; private set; }
+    public string PersonalityDesc { get; private set; }
     int _maxHp;
     public int MaxHp => _maxHp + _strHp;
     public int Hp { get; internal set; }
@@ -99,13 +99,15 @@ public sealed partial class Fighter
     // 힘 = 체력 5 · 패링 1.25%p, 민첩 = 공속 .033 · 회피 .55%p · 이속 .17, 지능 = 치명 .625%p · 사거리 .125.
     public int Strength => (int)MathF.Round(MaxHp / 10f + Parry * 40);
     public int Agility => (int)MathF.Round(Speed * 10 + Dodge * 60 + MoveSpeed * 2);
-    public int Intellect => (int)MathF.Round(Crit * 80 + Reach * 4);
+    // Reach caps at +1m. Keep each earned point visible beyond that cap.
+    public int Intellect => (int)MathF.Round(Crit * 80 + Reach * 4 +
+        .5f * Math.Min(CardIntellect,Math.Max(0,IntBonus-8)));
     // False on days an older save played before goods and luck were attribute points.
     internal bool AttrRules = true;
-    public float StrBonus => AttrRules ? (Guard ? 10 : 0) + (Flag > 0 ? 10 : 0) + Luck * .5f : 0;
-    public float AgiBonus => AttrRules ? (Haste > 0 ? 10 : 0) + (Frenzy ? 9 : 0) + (Flag > 0 ? 10 : 0)
+    public float StrBonus => AttrRules ? CardStrength + (Guard ? 10 : 0) + (Flag > 0 ? 10 : 0) + Luck * .5f : 0;
+    public float AgiBonus => AttrRules ? CardAgility + (Haste > 0 ? 10 : 0) + (Frenzy ? 9 : 0) + (Flag > 0 ? 10 : 0)
         + (Relic == Battle.RelicStart + 6 ? 12 : 0) + Luck * .5f : 0;
-    public float IntBonus => AttrRules ? Luck * .5f : 0;
+    public float IntBonus => AttrRules ? CardIntellect + Luck * .5f : 0;
     int _strHp;
     // 힘 points raise current health with the maximum and take it back when they end.
     internal void SyncStrength()
@@ -181,6 +183,8 @@ public sealed partial class Fighter
     internal void Enter(Vector2 slot, bool returning, Random rng, int healRule)
     {
         Returning = returning;
+        if(CardStrength>0 && Hp>0)Hp=Math.Max(1,Hp-CardStrength*5);
+        CardStrength=CardAgility=CardIntellect=0;
         Favor(0);
         ClearGoods();
         ClearMarks();
@@ -227,6 +231,7 @@ public sealed partial class Battle
     public sealed record Pickup(int Day, int Tick, int Kind, int Item);
     public sealed record State(int Seed, int Day, int Ticks, double Pending, Pickup[] Pickups)
     {
+        public Fighter.Mould Recalled {get;init;}
         // Absent in saves from the smaller, five-ability arena.
         public int CompactDay { get; init; }
         public int CompactTick { get; init; }
@@ -344,11 +349,11 @@ public sealed partial class Battle
         Populate();
     }
 
-    // Only pickups can alter a seeded simulation between ticks. Replaying them
+    // Pickups and card bonuses alter the simulation at tick boundaries. Replaying them
     // also reconstructs the AI, all random streams and returning fighters.
     public State Capture() => new(_seed, Day, _ticks, _pending, _pickups.ToArray())
         { CompactDay=_compactDay, CompactTick=_compactTick, HealDay=_healDay, RuleDay=_ruleDay, TierDay=_tierDay, EasyDay=_easyDay, MatchupDay=_matchupDay, AttrDay=_attrDay,
-            OrderVersion=1, Plans=_plans.Count==0 ? null : _plans.ToArray() };
+            Recalled=Recalled, OrderVersion=1, Plans=_plans.Count==0 ? null : _plans.ToArray() };
     // Survivors used to come back with 30% of their health restored. Days
     // already played in an older save replay that way; later days heal fully.
     int _healDay = 1, _ruleDay = 1, _tierDay = 1, _easyDay = 1, _matchupDay = 1, _attrDay = 1;
@@ -382,8 +387,8 @@ public sealed partial class Battle
         }
     }
 
-    // Six contracts of up to four days with up to four bouts each.
-    const int MaxReplayBouts=96;
+    // Eight contracts of up to four days with up to four bouts each.
+    const int MaxReplayBouts=128;
     public static Battle Restore(State state)
     {
         // Generous bounds above a full run, including long or heavily sponsored matches.
@@ -406,6 +411,7 @@ public sealed partial class Battle
             _matchupDay=state.MatchupDay is >= 1 ? state.MatchupDay : state.Day + 1,
             _attrDay=state.AttrDay is >= 1 ? state.AttrDay : state.Day + 1
         };
+        battle.Recall(state.Recalled);
         battle.ReadPlans(state);
         // Day one was populated before the save's rule days were known.
         foreach (var f in battle.Fighters) f.AttrRules = Attributes && battle.Day >= battle._attrDay;
@@ -431,6 +437,11 @@ public sealed partial class Battle
             if (p == null) throw new InvalidDataException("Missing pickup.");
             ReplayTo(p.Day, p.Tick);
             var target = battle.Fighters.Find(f => f.Kind == p.Kind);
+            if(p.Item>=GrowthOrder)
+            {
+                battle.ApplyGrowth(target,p.Item-GrowthOrder);
+                continue;
+            }
             if (p.Item > FavorItem)
             {
                 if (p.Tick != 0 || p.Item > FavorItem + MaxFavor || target == null || target.Luck > 0)
@@ -546,7 +557,6 @@ public sealed partial class Battle
         _inbox.Clear();
         if (Day != 1) _rng.Shuffle(_order);
         var tiers = Day >= _tierDay ? DayTiers(previous) : null;
-        int sum = 0;
         for (int i = 0; i < 8; ++i)
         {
             int kind = _order[i];
@@ -576,13 +586,8 @@ public sealed partial class Battle
             f.AttrRules = Attributes && Day >= _attrDay;
             Fighters.Add(f);
             f.EnterPlan(Day,Royal,Coerced==kind,_seed);
-            sum += f.Power;
         }
-        foreach (var f in Fighters)
-        {
-            f.Chip = Math.Clamp(10 + (int)MathF.Round((sum / 8f - f.Power) * .65f), 5, 18);
-            f.OddsQ = tiers != null ? Price(f.Power - sum / 8f) : 0;
-        }
+        PriceField(tiers!=null);
         PlanHazard();
     }
 
@@ -698,6 +703,11 @@ public sealed partial class Battle
     }
 
     private void Advance()
+    {
+        AdvanceFrame();
+        FlushGrowth();
+    }
+    private void AdvanceFrame()
     {
         if(_legacyRules) FinishLegacyReplay();
         foreach(var f in Fighters)f.PreviousPos=f.Pos;

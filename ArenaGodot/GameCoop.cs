@@ -55,7 +55,7 @@ public partial class Game
             run.Round,hall?run.RoyalOptions:0);
     }
 
-    void CoopBegin(int fightSeed)
+    void CoopBegin(int fightSeed,Fighter.Mould face)
     {
         CloseLobby();
         if(!coopRun)soloPath=savePath;
@@ -65,7 +65,9 @@ public partial class Game
         title=pauseMenu=false;
         restored=null;saved=null;saveBroken=false;lastJson=null;
         speed=1;coopDay=-1;coopReady=false;lendTo=-1;
-        run=Run.ForCoop(random.Next(),fightSeed);
+        run=TestSides?Run.ForClassicCoop(random.Next(),fightSeed):Run.ForCoop(random.Next(),fightSeed,SeriesGoal);
+        if(run.Series)run.TakeHeirlooms(bestSeries>=5?vault.Wallet:-1,face,
+            bestSeries>=7?vault.Paper:Run.Forgery.None,Coop.I.Host && bestSeries>=8);
         UseCoopRetry();
         BindRun();
         sound.Play("start");
@@ -75,6 +77,7 @@ public partial class Game
         Forget();
         coopRun=coopReady=false;lendTo=-1;coopDay=-1;
         if(soloPath!=null)savePath=soloPath;
+        if(seriesTrial){ReadSeriesRecord();ReadVault();}
         ReadProgress();
         // The host keeps the room open for the others until the game is closed.
         if(!Coop.I.Host)Coop.I.Close();
@@ -111,7 +114,7 @@ public partial class Game
         lockedBets=bets;
         localPeer=Coop.I.Me;
         // Everyone's gate orders land in the same order on every machine.
-        for(int i=0;i+1<orders.Length;i+=2)match.Apply(orders[i],orders[i+1]);
+        for(int i=0;i+1<orders.Length;i+=2)run.GateOrder(orders[i],orders[i+1]);
         fightGo=true;
         match.TickLimit=0;
         startTime=.85f;sound.Play("start");
@@ -177,7 +180,7 @@ public partial class Game
             if(ev is InputEventKey {Pressed:true,Echo:false,Keycode:Key.Escape}){LeaveLobby();return true;}
             return false;
         }
-        if(title && !pauseMenu && prompt==Prompt.None && !help &&
+        if(title && !vaultOpen && !pauseMenu && prompt==Prompt.None && !help &&
            ev is InputEventMouseButton {Pressed:true,ButtonIndex:MouseButton.Left} b && CoopBtn.HasPoint(b.Position))
         { OpenLobby();return true; }
         if(!CoopLive || pauseMenu || SideVotePending)return false;
@@ -313,7 +316,7 @@ public partial class Game
         var old=pen;pen=layer;
         try
         {
-            if(title && !lobby && !pauseMenu && prompt==Prompt.None && !help)
+            if(title && !vaultOpen && !lobby && !pauseMenu && prompt==Prompt.None && !help)
             {
                 Button(CoopBtn,"함께하기  ·  온라인 최대 8명",Bronze,21);
                 return;
@@ -453,7 +456,7 @@ public partial class Game
             col.AddChild(l);return l;
         }
         Caption("함께하기",32,White);
-        Caption("각자 자기 돈과 카드로 같은 경기를 본다. 사채업자 방에서 서로 돈을 빌려줄 수 있다.",17);
+        Caption("하루 2경기 · 기본 판돈 20G. 카드와 계약은 각자 선택하고, 데스마스크와 인장은 방장 설정을 따른다.",17);
         Caption("이름");
         col.AddChild(nameEdit=new LineEdit{Text="검투객"+new Random().Next(10,100),MaxLength=12});
         Caption("방장 주소  (참가할 때만)");
@@ -468,7 +471,7 @@ public partial class Game
         string Name()=>string.IsNullOrWhiteSpace(nameEdit.Text)?"검투객":nameEdit.Text.Trim();
         hostBtn.Pressed+=()=>{var e=Coop.I.HostRoom(Name());if(e!=null)Coop.I.Status=e;sound.Play("select");};
         joinBtn.Pressed+=()=>{var e=Coop.I.Join(addrEdit.Text,Name());if(e!=null)Coop.I.Status=e;sound.Play("select");};
-        startBtn.Pressed+=()=>Coop.I.Start();
+        startBtn.Pressed+=()=>Coop.I.Start(bestSeries>=6 && vault.Selected>=0?vault.Wall[vault.Selected].Face:null);
         leaveBtn.Pressed+=LeaveLobby;
     }
     void RefreshLobby()

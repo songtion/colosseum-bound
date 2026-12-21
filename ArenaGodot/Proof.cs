@@ -735,9 +735,63 @@ public partial class Game
     void CheckSeries()
     {
         if(clock<.45f)return;
+        if(step>=28){CheckVault();return;}
+        if(step>=20)
+        {
+            int target=5+(step-20)/2;
+            if(step%2==0)
+            {
+                Verify(title && SeriesGoal==target && !HasRecord,"persistent series goal");
+                Capture($"title-{target}");
+                BeginNew();
+                Verify(run.ContractCount==target && run.Series,"new series target");
+                var fixture=new Run(347).BeginSeries(target);
+                while(fixture.Phase==Phase.Betting)
+                {
+                    fixture.Bet(fixture.Match.Fighters.MinBy(f=>f.Power));fixture.Start();fixture.Step(120);fixture.OpenShop();
+                }
+                run=Run.Restore(fixture.Capture() with {Gold=1000000,Cards=new[]{0,3},CardLevels=new[]{3,4},Brands=null});
+                BindRun();arena.Visible=false;FinishEntry();
+                while(!run.FinalContract)
+                {
+                    Verify(run.Repay() && run.CanRenew,"paid before final");
+                    Verify(!string.IsNullOrEmpty(NextSiteLabel),"renewal preview");
+                    Verify(run.Renew(run.BonusNeedsExchange?-2:-1),"renew through goal");
+                    Verify(LoanLines().Length==3,"loan lines");
+                }
+                Verify(SaveNow(),"save last pact");
+                Verify(run.Repay() && phase==Phase.Won,"last payment");
+            }
+            else
+            {
+                Verify(bestSeries==target,"victory autosave");
+                Capture($"clear-{target}");
+                Primary();
+                Verify(title && bestSeries==target && SeriesGoal==Math.Min(8,target+1),"one unlock per win");
+                if(target==8)
+                {
+                    GD.Print("SERIES OK | 5 -> 6 -> 7 -> 8 -> 8");
+                    OpenVault(0);
+                }
+            }
+            return;
+        }
+        if(step>=10)
+        {
+            Capture($"trait-{step-10}");
+            if(step==14)
+            {
+                Forget();ShowTitle();step=20;
+            }
+            else mouse=CardBtn(step-10).GetCenter();
+            return;
+        }
         if(step<0)
         {
             Verify(seriesTrial,"series trial launch");
+            System.IO.File.Delete(SeriesRecordPath);
+            System.IO.File.Delete(VaultFile);ReadVault();
+            ReadSeriesRecord();
             title=false;
             run=new Run(347).BeginSeries();
             BindRun();FinishEntry();mouse=Vector2.Zero;
@@ -745,7 +799,11 @@ public partial class Game
         }
         if(step==0)
         {
-            Verify(phase==Phase.Betting && run.Stake==1 && run.Bets.Count==0,"independent 1G bet");
+            Verify(phase==Phase.Betting && run.Stake==20 && run.Bets.Count==0,"independent 20G bet");
+            Tap(StakePlus.GetCenter());Verify(run.Stake==25,"raise stake");
+            Tap(StakeMinus.GetCenter());Verify(run.Stake==20,"lower stake");
+            Tap(StakeAll.GetCenter());Verify(run.Stake==40,"maximum stake");
+            Tap(StakeBox.GetCenter());Verify(run.Stake==20,"restore default");
             run.Bet(match.Fighters.MaxBy(f=>f.Power));
             step++;clock=0;return;
         }
@@ -755,11 +813,18 @@ public partial class Game
             if(run.CalendarDay==2)
             {
                 Verify(run.Bout==1 && run.Remaining==1,"next calendar day");
-                GD.Print("SERIES OK"); Forget();GetTree().Quit();return;
+                run=Run.Restore(run.Capture() with
+                    {Cards=new[]{Run.HighRoller,Run.HeadPrice,Run.AllFunds,Run.Cautious},CardLevels=new[]{1,1,1,1},Brands=null});
+                BindRun();FinishEntry();
+                mouse=CardBtn(0).GetCenter();step=10;clock=0;return;
             }
             Tap(MainBtn.GetCenter());mouse=Vector2.Zero;
             Verify(phase==Phase.Fight,"start bout");
             run.Step(120);SkipSettle();return;
+        }
+        if(step==2 && resultTime>.9f && run.RoundedSurvival && recapTab!=ReceiptTab)
+        {
+            Tap(RecapButton(ReceiptTab).GetCenter());mouse=Vector2.Zero;clock=0;return;
         }
         if(step==2 && resultTime>.9f)
         {

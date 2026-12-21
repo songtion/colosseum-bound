@@ -8,6 +8,8 @@ using P=Run.Proposal;
 public partial class Game
 {
     static string[] SiteNames=>RoyalStation.Names;
+    string NextSiteLabel=>run.Round<SiteNames.Length?$"서명 시 개방  ·  {SiteNames[run.Round]}":
+        run.Round+2==run.ContractCount?"서명 후 마지막 계약":"지하실 전 구역 개방 완료";
     static readonly Vector3[] SiteView={Vector3.Left,Vector3.Back,Vector3.Right,new Vector3(-1,0,1).Normalized(),Vector3.Forward};
     static readonly Rect2 DealOk=new(1126,732,382,65),DealBack=new(949,732,160,65),
         DealLess=new(952,253,88,57),DealMore=new(1416,253,88,57),
@@ -311,7 +313,7 @@ public partial class Game
                 DealRow(338,"제한","추가 경기에는 조기 상환 보상 없음",Soft);
                 break;
             case K.Note:
-                DealRow(272,"쪽지 효과",Run.PerkNotes[p.A].Gain,Yellow);
+                DealRow(272,"쪽지 효과",run.NoteEffect(p.A),Yellow);
                 DealRow(338,"적용 기간","지금부터 이번 도전 종료까지",Cyan);
                 break;
             case K.Sixth:
@@ -322,7 +324,7 @@ public partial class Game
                 DealRow(272,"즉시 보상","희귀 카드 1장 선택",Yellow);
                 DealRow(338,"제한","선택한 카드 판매 및 전당 금지",Red);
                 int peek=OptionBtn(0,2,false).HasPoint(mouse)?p.A:OptionBtn(1,2,false).HasPoint(mouse)?p.B:dealArg;
-                Text(peek>=0?Run.Traits[peek].Explain:"카드에 마우스를 올려 효과 확인",1228,454,16,White,0,548);
+                Text(peek>=0?CardDescription(peek,1):"카드에 마우스를 올려 효과 확인",1228,454,16,White,0,548);
                 if(DropTrait)Text("교체할 카드 1장 선택",1228,486,16,Red);
                 break;
         }

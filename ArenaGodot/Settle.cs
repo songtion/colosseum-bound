@@ -180,7 +180,7 @@ public partial class Game
         Slot(2,"판돈","+"+run.TotalStake+"G",Brass,add);
         if(t<stamp)
         {
-            Slot(3,"생존 배당",odds,Yellow,stamp);
+            Slot(3,run.RoundedSurvival?"배당 · 올림":"생존 배당",odds,Yellow,stamp);
             if(t>add)
             {
                 float fill=(t-add)/(stamp-add);
@@ -214,7 +214,7 @@ public partial class Game
             :showLink || run.FlatPot>0?$"{PotDetail(wages)}  =  팟 {pot}G":$"팟 {pot}G";
         Text(detail,289,380,20,Cyan,-1,642);
         if(t>=add)
-            Text($"팟 {pot}G + 판돈 {run.TotalStake}G"+(t>=stamp?$"    →    {sum}G {odds}  =  {run.Survival}G":$"  =  {sum}G"),
+            Text($"팟 {pot}G + 판돈 {run.TotalStake}G"+(t>=stamp?$"    →    {sum}G {odds}  {(run.RoundedSurvival?"올림":"=")}  {run.Survival}G":$"  =  {sum}G"),
                 289,417,19,White,-1,642);
         if(rest>0 && t>=stamp)Text(CashDetail(),1304,430,15,Cyan,1,352);
         if(t<0)return;

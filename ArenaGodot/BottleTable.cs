@@ -54,7 +54,7 @@ public partial class Game
         if(!CoopLive || !GatePending || day!=match.Day || !Run.SharedBottle(id))return;
         proposal=new(owner,name,id,price,count,Time.GetTicksMsec());
         if(owner==Coop.I.Me)voted=true;
-        room?.WaitForGate(day,RoyalNotice+$"{name}의 {Run.Goods[id].Name} 제안 · {BottleGoal(id)} · 공용주 투표 중");
+        room?.WaitForGate(day,RoyalNotice+$"{name}의 {Run.Goods[id].Name} 제안 · {BottleGoal(id)} · 공용주 투표 중",ViewerFixture);
         sound.Play("metal");
     }
     void ReceiveDecision(int day,int owner,int id)

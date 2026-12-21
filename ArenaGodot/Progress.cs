@@ -24,6 +24,45 @@ public partial class Game
     bool Active => !title && run!=null && phase is not (Phase.Won or Phase.Lost);
     bool HasRecord => saved!=null || saveBroken;
 
+    // Keep the best completed run separate from the disposable current contract.
+    string ProfilePath=>coopRun && soloPath!=null?soloPath:savePath;
+    string SeriesRecordPath=>ProfilePath+".best";
+    int bestSeries;
+    int SeriesGoal=>Math.Clamp(bestSeries+1,Run.FirstTarget,Run.SeriesDebts.Length);
+    void ReadSeriesRecord()
+    {
+        bestSeries=0;
+        if(!seriesTrial || !File.Exists(SeriesRecordPath))return;
+        try
+        {
+            if(!int.TryParse(File.ReadAllText(SeriesRecordPath),out int n) ||
+               n<Run.FirstTarget || n>Run.SeriesDebts.Length)throw new InvalidDataException();
+            bestSeries=n;
+        }
+        catch(Exception ex){GD.PushWarning("연전 완주 기록을 읽지 못했습니다. "+ex.Message);}
+    }
+    bool FinishRecord()
+    {
+        if(phase==Phase.Won && run.Series && run.ContractCount>bestSeries)
+        {
+            try
+            {
+                // Retrying after an interrupted save can never advance two targets.
+                string tmp=SeriesRecordPath+"."+System.Environment.ProcessId+".tmp";
+                File.WriteAllText(tmp,run.ContractCount.ToString());
+                File.Move(tmp,SeriesRecordPath,true);
+                bestSeries=run.ContractCount;
+            }
+            catch(Exception ex)
+            {
+                GD.PushWarning("연전 완주 기록 저장 실패 "+ex.Message);
+                Say("완주 기록 저장 실패. 디스크 공간과 권한을 확인하세요.");
+                return false;
+            }
+        }
+        return ArchiveRun() && Forget();
+    }
+
     void ReadProgress()
     {
         saved=null;restored=null;lastJson=null;
@@ -31,6 +70,9 @@ public partial class Game
         // Contracts from before the card and stake rules stay on disk untouched
         // under their old names. Their economy cannot continue under these rules.
         string origin=savePath;
+        bool importing=seriesTrial && !IsCheck && !coopRun && !File.Exists(origin)
+            && !File.Exists(savePath+".imported") && !File.Exists(SeriesRecordPath);
+        if(importing)origin=ProjectSettings.GlobalizePath("user://contract-v8.json");
         if(!File.Exists(origin))return;
         try
         {
@@ -47,6 +89,16 @@ public partial class Game
                    Math.Abs(f.StartX)+Math.Abs(f.StartY)+Math.Abs(f.StartZ)>70))
                 throw new InvalidDataException();
             restored=Run.Restore(p.Contract);
+            if(importing)
+            {
+                // Keep the original save intact. A locked wager finishes before conversion.
+                restored.UpgradeSolo(SeriesGoal);
+                p=p with {Contract=restored.Capture()};
+                json=JsonSerializer.Serialize(p);
+                File.WriteAllText(savePath+".tmp",json);
+                File.Move(savePath+".tmp",savePath);
+                File.WriteAllText(savePath+".imported","contract-v8");
+            }
             saved=p;lastJson=json;
             if(!IsCheck)sound.Muted=p.Muted;
         }
@@ -107,7 +159,7 @@ public partial class Game
         if(run==null || title)return;
         if(!Active)
         {
-            if(phase!=lastPhase && Forget())lastPhase=phase;
+            if(phase!=lastPhase && FinishRecord())lastPhase=phase;
             return;
         }
         saveClock+=dt;

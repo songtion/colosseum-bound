@@ -12,8 +12,14 @@ public sealed partial class Run
     {
         public SideState Side { get; init; }
         public int Calendar {get;init;}
+        public int SingleDays {get;init;}
+        public GrowthSeat[] RoomGrowth {get;init;}
+        public int? SeriesPrincipal {get;init;}
+        public Legacy Heirlooms {get;init;}
+        public int? SeriesTarget {get;init;}
         public int BoutNumber {get;init;}
         public int DailyCount {get;init;}
+        public bool AdjustableStake {get;init;}
         // Co-op shares the arena seed, but each seat draws its own notes.
         public int? RunSeed { get; init; }
         public bool SharedCalendar { get; init; }
@@ -128,7 +134,9 @@ public sealed partial class Run
             PocketBonus=PocketBonus, OfferDay=OfferDay, Clause=Clause, Redials=Redials, Doubled=Doubled,
             Marked=Marked, Hoard=Hoard, Reserve=Reserve, Pot=Pot, Forfeit=Forfeit, Hype=hype, HypeTick=hypeTick, FrenzyUntil=FrenzyUntil,
             StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
-            Calendar=Series?CalendarDay:0,BoutNumber=Bout,DailyCount=BoutsToday,
+            RoomGrowth=Phase==Phase.Fight && growthSeats.Count>0?growthSeats.Select(s=>s with {}).ToArray():null,
+            Calendar=Series?CalendarDay:0,SingleDays=singleDays,BoutNumber=Bout,DailyCount=BoutsToday,SeriesPrincipal=Series?Principal:null,
+            SeriesTarget=Series?ContractCount:null,AdjustableStake=Series,Heirlooms=SaveLegacy(),
             Memo=(int[])Memo.Clone(), Training=(int[])Training.Clone(),
             Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
             SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup, Numb=Numb, FingerWine=FingerWine, Fingers=Fingers,
@@ -144,12 +152,19 @@ public sealed partial class Run
         Require(s?.Battle!=null && s.Battle.Day>0);
         bool series=s.Calendar!=0;
         int day=series?s.Calendar:s.Battle.Day;
-        Require(day>0 && day<=Debts.Length*(Term+1));
-        if(series)Require(s.DailyCount is >=2 and <=4 && s.BoutNumber>=1 && s.BoutNumber<=s.DailyCount &&
-            s.Battle.Day-s.BoutNumber>=2*(day-1) && s.Battle.Day-s.BoutNumber<=4*(day-1) &&
+        // In-progress saves made before the ladder retain their six-contract finish.
+        int count=s.SeriesTarget??Debts.Length;
+        Require(series ? count>=FirstTarget && count<=SeriesDebts.Length : s.SeriesTarget==null);
+        Require(day>0 && day<=count*(Term+1));
+        Require(s.SingleDays>=0 && s.SingleDays<day && (series || s.SingleDays==0));
+        // Older schedules allowed one to four bouts. Keep a completed day or any bout already in play.
+        if(series)Require(s.DailyCount is >=1 and <=4 && s.BoutNumber>=1 && s.BoutNumber<=s.DailyCount &&
+            s.Battle.Day-s.BoutNumber>=day-1 && s.Battle.Day-s.BoutNumber<=4*(day-1)-3*s.SingleDays &&
             (s.Phase!=Phase.Shop || s.BoutNumber==s.DailyCount));
         Require(s.Phase is Phase.Betting or Phase.Fight or Phase.Result or Phase.Shop);
-        Require(s.Round>=0 && s.Round<Debts.Length);
+        Require(s.Round>=0 && s.Round<count);
+        Require(s.Round<Debts.Length || s.SeriesPrincipal!=null);
+        Require(s.SeriesPrincipal is null or (>=1 and <=1000000));
         // A well-funded player can sign twice in the same visit. Only battles
         // advance the day, so the renewal count is not a minimum day number.
         int term=Term+(s.Extended?1:0);
@@ -171,6 +186,8 @@ public sealed partial class Run
             s.Fortune is >=0 and <=MaxLuck && (s.Fortune%FortuneStep==0 || s.Fortune==MaxLuck));
         Require(s.ComboLevels==null || (s.ComboLevels.Length==Combos.Length &&
             s.ComboLevels.Select((v,i)=>v>=ComboStart[i] && v<=10_000).All(ok=>ok)));
+        // Older smuggler saves may still owe twice the shop price.
+        if(series && s.Heirlooms?.Paper==Forgery.Smuggler)maxCredit*=2;
         Require(s.CreditDebt>=0 && s.CreditDebt<=maxCredit && s.CreditDebt%3!=1 &&
             s.Rush>=0 && s.Rush<=term*(series?4:1) && s.Due>=0 && s.Due<=int.MaxValue/2);
         bool begun=s.Phase!=Phase.Betting;
@@ -219,8 +236,9 @@ public sealed partial class Run
         else
         {
             Require(s.Phase==Phase.Fight && s.Wagers.Length==8 && s.Wagers.All(w=>
+                w.VirtualHits>=0 && w.Incoming>=0 && w.Rerolls>=0 &&
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
-                w.StarterGold>=0 && w.StarterGold<=Math.Max(StarterBonus,ScaleAward(StarterBonus,s.Stake)) &&
+                w.StarterGold>=0 && w.StarterGold<=Math.Max(StarterBonus,series?(int)(((long)StarterBonus*s.Stake+OpeningStake-1)/OpeningStake):ScaleAward(StarterBonus,s.Stake)) &&
                 (!w.StarterArmed && w.StarterGold==0 || day==2 && (!series || s.BoutNumber==1) && s.FirstPurchase!=null &&
                     (w.StarterGold==0 || !w.StarterArmed && w.StarterGold<=Math.Max(s.Pot,s.Forfeit))) &&
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
@@ -245,7 +263,8 @@ public sealed partial class Run
             DeliveryItem=s.DeliveryItem,DeliveryResult=s.DeliveryResult,usedFreeItem=s.UsedFreeItem,FreeCard=s.FreeCard,
             openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
-            CalendarDay=day,Series=series,Bout=series?s.BoutNumber:1,BoutsToday=series?s.DailyCount:1,
+            CalendarDay=day,singleDays=s.SingleDays,Series=series,Bout=series?s.BoutNumber:1,BoutsToday=!series?1:s.Phase==Phase.Shop?s.DailyCount:Math.Max(s.BoutNumber,DailyBouts),
+            ContractCount=count,seriesPrincipal=series?s.SeriesPrincipal??Debts[s.Round]:0,
             Deadline=s.Deadline,Reroll=s.Reroll,Stake=s.Stake,
             starterShelf=s.StarterShelf, FirstPurchase=s.FirstPurchase, Retry=s.Retry, SuggestedCard=s.SuggestedCard,
             Round=s.Round,CreditDebt=s.CreditDebt,Rush=s.Rush,Bloody=s.Bloody,Extended=s.Extended,
@@ -290,6 +309,16 @@ public sealed partial class Run
         }
         s.Sale.CopyTo(run.Sale,0);
         s.Wagers?.CopyTo(run.wagers,0);
+        if(s.RoomGrowth!=null)
+        {
+            Require(series && s.Phase==Phase.Fight && s.RoomGrowth.Length<=8 &&
+                s.RoomGrowth.All(x=>x is {Kind:>=0 and <8,VirtualHits:>=0,Incoming:>=0} &&
+                x.Deck is {Length:>0 and <=MaxRack} && x.Deck.All(AffectsGrowth) && x.Deck.Any(GrowthCard)));
+            run.growthSeats.AddRange(s.RoomGrowth.Select(x=>x with {}));
+        }
+        run.ReadLegacy(s.Heirlooms);
+        // Only reprice an unplaced wager from the old fixed-stake version.
+        if(series && !s.AdjustableStake && s.Phase==Phase.Betting)run.Stake=run.DefaultStake;
         run.RestorePayout(s.Payout);
         run.RestoreSides(s.Side==null);
         return run;

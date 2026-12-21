@@ -108,7 +108,7 @@ public sealed partial class Run
             Perk.Gravity or Perk.Scribe or Perk.Condolence=>IncomeSource,
             Perk.BloodBond=>Cards.Any(DealPayer) && (Fingers>0 || Round+(renewal?1:0)>=5),
             Perk.Emperor=>renewal && Round+1>=4,
-            Perk.EarlyDouble=>renewal && (RewardDays>0 || Round+1<Debts.Length-1),
+            Perk.EarlyDouble=>renewal && (RewardDays>0 || Round+1<ContractCount-1),
             _=>true
         };
     }
@@ -167,7 +167,7 @@ public sealed partial class Run
         if((ItemBonus==0 || PocketBonus==0) && ItemCap<MaxItemSlots && PocketBonus<MaxPocketBonus)
             white.Add(new(6,0,"확장 주머니",$"후원품 {ItemCap} → {ItemCap+1}칸 · 술과 도구 {PocketCap} → {PocketCap+1}칸",null,false));
         for(int i=0;i<PerkNotes.Length;i++)
-            if(AvailablePerk(PerkNotes[i].Id,true)) white.Add(new(7,i,PerkNotes[i].Name,PerkNotes[i].Gain,null,false));
+            if(AvailablePerk(PerkNotes[i].Id,true)) white.Add(new(7,i,PerkNotes[i].Name,NoteEffect(i),null,false));
         if(SealCard<0 && Cards.Count>0)
         {
             var paying=Enumerable.Range(0,Cards.Count).Where(i=>CombatPayout(Cards[i])).ToArray();

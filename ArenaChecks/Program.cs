@@ -35,6 +35,8 @@ using System.Text.Json;
     if (r.MaxHp != g.MaxHp || r.Hp != g.Hp || restored.Fighters[0].Strength != f.Strength)
         throw new InvalidOperationException("attribute points lost on restore");
 }
+if(args.FirstOrDefault()=="builds"){BuildChecks.Verify();return;}
+if(Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY")==null)BuildChecks.Verify();
 if(args.FirstOrDefault()=="growth"){GrowthChecks.RunAll();return;}
 if(args.FirstOrDefault()=="series"){SeriesChecks.RunAll();return;}
 if(Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY")==null)SeriesChecks.RunAll();

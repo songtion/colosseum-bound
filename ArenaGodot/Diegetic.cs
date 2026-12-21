@@ -179,8 +179,9 @@ public partial class Game
                     var c=Run.Traits[id];
                     Text(c.Name,px/2,card.Position.Y+136,19,White,0,146);
                     if(run.LevelOf(id) is >0 and var ownedLevel)Text($"강화   Lv{ownedLevel} → Lv{NextCardLevel(ownedLevel)}",px/2,card.Position.Y+160,15,Yellow,0,146);
-                    else if(run.StarterOffer(i))Text($"시작 · {c.Tag} · 판돈 40%",px/2,card.Position.Y+160,15,Cyan,0,146);
+                    else if(run.StarterOffer(i))Text($"시작 · {(run.Series?Run.PathName(id):c.Tag)} · 판돈 40%",px/2,card.Position.Y+160,15,Cyan,0,146);
                     else if(run.PartnerOf(id)>=0)Text(Run.Rare(id)?"희귀 · 연계 추천":"연계 추천",px/2,card.Position.Y+160,15,Cyan,0,146);
+                    else if(run.Series)Text((Run.Rare(id)?"희귀 · ":"")+(Run.Route(id)??Run.PathName(id)),px/2,card.Position.Y+160,15,BuildTint(id),0,146);
                     else if(Run.Rare(id))Text("희귀",px/2,card.Position.Y+160,15,Yellow,0,146);
                 }
             }
@@ -591,10 +592,10 @@ public partial class Game
             case PContract:
             {
                 bool seal=SignButton.HasPoint(mouse);
-                string terms=$"밑천 {run.NextLoan}G 수령   ·   서명 직후 빚 {run.NextDue}G   ·   기한 {run.NextTerm}경기";
-                if(seal)return ("서명",CanSign?terms:"교체할 보유 카드 또는 ‘새 카드 포기’ 선택 필요",$"서명 시 개방   ·   {SiteNames[run.Round]}");
-                if(run.BonusCopies>0)return (Run.Traits[run.BonusTrait].Name,Run.Traits[run.BonusTrait].Explain,"조기 상환 보상   ·   "+BonusSummary());
-                return ("재계약서",terms,$"서명 시 개방   ·   {SiteNames[run.Round]}");
+                string terms=$"밑천 {run.NextLoan}G 수령   ·   서명 직후 빚 {run.NextDue}G   ·   기한 {run.NextTerm}{run.TermUnit}";
+                if(seal)return ("서명",CanSign?terms:"교체할 보유 카드 또는 ‘새 카드 포기’ 선택 필요",NextSiteLabel);
+                if(run.BonusCopies>0)return (Run.Traits[run.BonusTrait].Name,CardDescription(run.BonusTrait,1),"조기 상환 보상   ·   "+BonusSummary());
+                return ("재계약서",terms,NextSiteLabel);
             }
             case PLedger:
             {
@@ -656,7 +657,7 @@ public partial class Game
         }
         if(hot){pen.DrawRect(new Rect2(0,0,740,555),Yellow,false,5);}
         int extra=run.DealDebt+run.RushDebt;
-        PlainText($"제{run.Round+1}계약  /  {Run.Debts.Length}",188,52,30,InkBrown,320);
+        PlainText($"제{run.Round+1}계약  /  {run.ContractCount}",188,52,30,InkBrown,320);
         pen.DrawLine(new(40,90),new(336,90),InkBrown,2);
         void Row(float y,string a,string b,Color c){PlainText(a,110,y,28,InkBrown,150);PlainText(b,270,y,30,c,150);}
         Row(128,"원금",run.Principal+"G",InkBrown);
@@ -773,10 +774,10 @@ public partial class Game
         Slab(r,Paper,5);
         PlainText($"제{run.Round+2}계약",90,40,22,new Color("5b4634"),160);
         PlainText("재 계 약 서",320,42,36,InkBrown,300);
-        PlainText($"{Run.Debts.Length}계약 중",560,40,20,new Color("5b4634"),140);
+        PlainText($"{run.ContractCount}계약 중",560,40,20,new Color("5b4634"),140);
         pen.DrawLine(new(30,74),new(610,74),InkBrown,2);
         string[] heads={"받을 밑천","서명 직후 빚","상환 기한"};
-        string[] values={run.NextLoan+"G",run.NextDue+"G",run.NextTerm+"경기"};
+        string[] values={run.NextLoan+"G",run.NextDue+"G",run.NextTerm+run.TermUnit};
         for(int i=0;i<3;i++)
         {
             float x=110+i*210;
@@ -793,7 +794,7 @@ public partial class Game
         PlainText((run.RewardDays>0?$"{run.RewardDays}일 포기":"정상 만료")+"  ·  "+BonusSummary(),320,258,19,InkBrown,590);
         if(MustExchange)
         {
-            PlainText(Run.Traits[run.BonusTrait].Name+"  ·  "+Run.Traits[run.BonusTrait].Explain,320,290,16,InkBrown,590);
+            PlainText(Run.Traits[run.BonusTrait].Name+"  ·  "+CardDescription(run.BonusTrait,1),320,290,16,InkBrown,590);
             PlainText("자리가 꽉 찼다. 책상 앞 카드 중 내줄 카드를 고르거나 새 카드를 포기.",320,326,17,InkRed,590);
             DrawEtching(run.BonusTrait,new Rect2(40,350,110,110),Bronze);
         }
@@ -801,10 +802,10 @@ public partial class Game
         {
             DrawEtching(run.BonusTrait,new Rect2(40,280,110,110),Bronze);
             PlainText(Run.Traits[run.BonusTrait].Name,290,300,24,InkBrown,260);
-            PlainParagraph(Run.Traits[run.BonusTrait].Explain,166,336,17,260,InkBrown,3,24);
+            PlainParagraph(CardDescription(run.BonusTrait,1),166,336,17,260,InkBrown,3,24);
         }
         else PlainText("서명 후 지하실을 둘러보고 철문으로 나가면 된다.",320,320,18,new Color("5b4634"),590);
-        PlainText($"개방  ·  {SiteNames[run.Round]}",290,477,18,InkRed,262);
+        PlainText(NextSiteLabel,290,477,18,InkRed,262);
         pen.DrawLine(new(40,500),new(380,500),InkBrown,2);
         PlainText("빌리는 자 서명",120,522,16,new Color("5b4634"),200);
         var seal=SealOnContract;
