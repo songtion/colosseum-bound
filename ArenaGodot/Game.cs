@@ -208,8 +208,11 @@ public partial class Game : Node2D
 					if(!help) Supply((int)k.Keycode-(int)Key.Key1);break;
 			}
 		}
-		if(ev is InputEventMouseMotion motion && charging)
-			TrackAim(motion.Position);
+		if(ev is InputEventMouseMotion motion)
+		{
+			if(slotDrag && (motion.ButtonMask & MouseButtonMask.Left)!=0 && OnPitch(motion.Position))DragOntoPitch(motion.Position);
+			else if(charging)TrackAim(motion.Position);
+		}
 		if(ev is not InputEventMouseButton mb)return;
 		mouse=mb.Position;
 		if(mb.Pressed && phase==Phase.Betting && !help && !title && !pauseMenu && !PactModal &&
@@ -218,7 +221,13 @@ public partial class Game : Node2D
 		if(mb.ButtonIndex==MouseButton.Right && mb.Pressed) {Cancel();return;}
 		if(mb.ButtonIndex!=MouseButton.Left)return;
 		if(mb.Pressed) Click();
-		else if(!help && aim>=0 && charging)ReleaseThrow();
+		else
+		{
+			// A quick flick can release over the arena before any motion event arrives there.
+			if(slotDrag && OnPitch(mouse))DragOntoPitch(mouse);
+			EndSlotDrag();
+			if(!help && aim>=0 && charging)ReleaseThrow();
+		}
 	}
 	void Click()
 	{
@@ -252,8 +261,7 @@ public partial class Game : Node2D
 			if(TabClick())return;
 			for(int i=0;i<HotSlots;i++) if(SupplyBtn(i).HasPoint(mouse))
 			{
-				// Pick it up first. Press on the arena to wind up.
-				Supply(i);
+				GrabSlot(i);
 				return;
 			}
 			if((aim>=0 || quickGift) && OnPitch(mouse))StartCharge();

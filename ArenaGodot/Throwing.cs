@@ -195,7 +195,7 @@ public partial class Game
     }
     void CancelAim()
     {
-        quickGift=false;
+        quickGift=slotDrag=slotPutBack=false;
         aim=tossedItem=-1;
         StopCharge();toss=0;
         if(hand!=null)hand.Visible=false;
@@ -208,6 +208,31 @@ public partial class Game
         hand.SetMissing(run.Fingers);
         hand.ShowItem(aim,0,0,0,cam.Fov);
         sound.Play("select");
+    }
+
+    // Pressing a slot takes the item in hand. Keep the button down and drag it
+    // onto the arena to wind up at once; let go over the slot and it stays in
+    // hand for a separate press. Clicking the held item again puts it back.
+    bool slotDrag,slotPutBack;
+    void GrabSlot(int slot)
+    {
+        bool held=aim>=0 && !quickGift && run.CanThrow && run.ItemSlot(slot)==aim;
+        if(held)paused=false;
+        else Supply(slot);
+        slotDrag=aim>=0 && run.ItemSlot(slot)==aim;
+        slotPutBack=held;
+    }
+    void DragOntoPitch(V at)
+    {
+        slotDrag=slotPutBack=false;
+        mouse=at;
+        StartCharge();
+    }
+    void EndSlotDrag()
+    {
+        bool back=slotDrag && slotPutBack;
+        slotDrag=slotPutBack=false;
+        if(back)CancelAim();
     }
 
     void StartCharge()
