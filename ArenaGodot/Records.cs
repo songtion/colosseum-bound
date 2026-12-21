@@ -209,7 +209,7 @@ public sealed partial class Battle
             case 20:
             {
                 var by = NearestOther(f);
-                if (by != null) Knockback(by, f, Unit(f.Pos), 4);
+                if (by != null) PushByGift(by,f,4);
                 break;
             }
             case 21:
@@ -238,7 +238,7 @@ public sealed partial class Battle
             case 25:
             {
                 var by = NearestOther(f);
-                if (by != null) Knockback(by, f, Unit(f.Pos), 2.2f);
+                if (by != null) PushByGift(by,f,2.2f);
                 break;
             }
             case 26: break; // The bouquet only stirs the stands.

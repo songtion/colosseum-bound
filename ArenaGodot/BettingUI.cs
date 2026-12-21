@@ -11,6 +11,7 @@ public partial class Game
         for(int i=0;i<2;i++)
         {
             if(!OpeningBtn(i).HasPoint(mouse)) continue;
+            queuedSupply=-1;
             openingPicked=run.ChooseOpeningGift(i==0?8:25);
             sound.Play("select");
             return true;
@@ -41,23 +42,23 @@ public partial class Game
     {
         if(!run.CanStartStake)
         {
-            Text("보험료 "+run.InsuranceFee+"G 부족",1183,574,18,Red,0,209);
-            Text("판돈을 낮춰 줘",1183,599,16,White);
+            Text("보험료 "+run.InsuranceFee+"G 부족",897,574,18,Red,0,209);
+            Text("판돈을 낮춰 줘",897,599,16,White);
             return;
         }
         if(run.Pick==null)
         {
-            Text($"걸고 남는 돈 {run.Gold-run.Stake-run.InsuranceFee}G",1183,585,18,Soft,0,203);
+            Text($"걸고 남는 돈 {run.Gold-run.Stake-run.InsuranceFee}G",897,585,17,Soft,0,194);
             return;
         }
         if(run.Series)
         {
-            Text($"생존  {run.WinBalance-run.Gold:+#,0;-#,0;0}G",1183,573,21,Yellow,0,207);
-            Text($"탈락  {run.LossBalance-run.Gold:+#,0;-#,0;0}G",1183,598,18,Red,0,207);
+            Text($"생존  {run.WinBalance-run.Gold:+#,0;-#,0;0}G",897,573,21,Yellow,0,194);
+            Text($"탈락  {run.LossBalance-run.Gold:+#,0;-#,0;0}G",897,598,18,Red,0,194);
             return;
         }
-        Text($"생존 잔액  {run.WinBalance}G",1183,573,18,Yellow,0,206);
-        Text($"탈락 잔액  {run.LossBalance}G",1183,598,17,Soft,0,206);
+        Text($"생존 잔액  {run.WinBalance}G",897,573,18,Yellow,0,206);
+        Text($"탈락 잔액  {run.LossBalance}G",897,598,17,Soft,0,206);
     }
     void DrawNotch()
     {

@@ -293,7 +293,7 @@ public sealed partial class Run
     // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
     public static readonly int[] Loans = {80,100,150,250,500,900};
     public static readonly int[] Debts = {95,220,750,2800,6000,12000};
-    public static readonly int[] SeriesDebts = {95,880,3000,14000,30000,84000,168000,336000};
+    public static readonly int[] SeriesDebts = {95,880,3000,18000,45000,135000,320000,720000};
     public const int FirstTarget=5;
     public int ContractCount {get;private set;}=Debts.Length;
     public bool FinalContract=>Round==ContractCount-1;
@@ -469,13 +469,26 @@ public sealed partial class Run
     int PricedGoal => settledOdds==0 && Phase is Phase.Result or Phase.Shop ? Match.Goal : Match.OpeningGoal;
     public float GoalMul => GoalBoost[Math.Clamp(PricedGoal,1,GoalBoost.Length)-1];
     public int SurvivalOdds(Fighter f) => f.OddsQ>0 ? f.OddsQ : OddsTable[PricedGoal>=3?0:1][Math.Clamp(f.Chip,5,18)-5];
-    // Boost the table quote before perks so the preview and settlement use the same quarter steps.
+    // Quarter units. Rows are the announced survivor count (4 down to 1);
+    // columns are the same power ranks shown in the arena, including ties.
+    static readonly int[,] RankBook={
+        { 5, 6, 7, 8,10,12,14, 16},
+        { 6, 7, 9,12,15,16,18, 25},
+        { 7,10,14,16,20,25,30, 42},
+        { 9,16,25,38,48,58,80,140}
+    };
+    public static int RankQuote(int goal,int rank)=>RankBook[4-goal,rank-1];
+    // A public drink explicitly changes the cutoff without changing the market.
+    public int QuoteGoal=>Phase==Phase.Betting && !gatePrepared && !BottleClosed
+        ? ContractGate.Goal : Math.Clamp(Match.Goal-GoalShift,1,4);
     public const int MaxOdds=80;
-    public const int SeriesOddsPercent=175;
+    bool formerMarket;
     public int BaseOdds(Fighter f)
     {
+        if(Series && !formerMarket)return RankQuote(QuoteGoal,Match.PowerRank(f));
+        // Classic saves and a fight already locked in the previous version.
         int price=Math.Min(MaxOdds,(int)Math.Round(SurvivalOdds(f)*RankMul(f)*GoalMul));
-        return Series ? (price*SeriesOddsPercent+50)/100 : price;
+        return Series ? (price*175+50)/100 : price;
     }
     // The rigged scale adds half; the lender's doubled wager multiplies the total by two.
     // Doubling and the leash expire as soon as a fight pays. Keep the actual
@@ -642,7 +655,8 @@ public sealed partial class Run
         return i<0 ? 0 : CardLevels[i];
     }
     // Tickets: rare cards 4, the dearer common cards 3, the rest 2.
-    public int CardPrice(int id) => FreeCard?0:2+Traits[id].Rarity;
+    public bool OpeningDiscount(int id)=>Series && CalendarDay==1 && id is (Abyss or Narrow) && !Cards.Contains(id);
+    public int CardPrice(int id) => FreeCard?0:OpeningDiscount(id)?StartTickets:2+Traits[id].Rarity;
     public bool BuyItem(int i,bool credit=false)
     {
         if(i<0 || i>=RelicStart || Inventory[i]>0 || ItemKindsHeld>=ItemCap ||
@@ -745,6 +759,7 @@ public sealed partial class Run
         DeliveryItem=-1;DeliveryResult=0;
         openingItems=null;
         ResetPayout();
+        formerMarket=false;
         Survival=Actions=Pot=Forfeit=settledOdds=0;
         // Nobody sits out a match. The lender covers an empty purse at his price.
         if(Gold<MinStake) TakeRush();

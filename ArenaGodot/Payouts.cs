@@ -4,7 +4,7 @@ using System.IO;
 public sealed partial class Run
 {
     public const int HighRoller=66, HeadPrice=67, AllFunds=68, Cautious=69;
-    public const int BigPrice=(12*SeriesOddsPercent+50)/100;
+    public const int BigPrice=21; // Opening quote of ×5.25, including modifiers.
 
     // Only the locked wager and the actual receipt survive a reload.
     public sealed record PayoutState
@@ -242,8 +242,10 @@ public sealed partial class Run
         }
         CommitWages(pick,key,mask|lit,raw,terms,opponent,label,frenzied,factor,name);
     }
+    internal event Action<int,int> CardPart;
     void BookPart(Fighter f,int slot,int amount,bool copy=false)
     {
+        CardPart?.Invoke(Cards[slot],amount);
         if(!Reprices)
         {
             if(!copy)wagers[f.Kind].Best=Math.Max(wagers[f.Kind].Best,amount);

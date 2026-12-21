@@ -23,6 +23,7 @@ public sealed partial class Run
 
     public struct Wager
     {
+        public Milestones Build {get;set;}
         public int VirtualHits {get;set;}
         public int Incoming {get;set;}
         public int Rerolls {get;set;}
@@ -215,12 +216,15 @@ public sealed partial class Run
     }
 
     // Pays every card of the rack that the test accepts, as one payment.
-    void Fire(Fighter pick,string key,Fighter opponent,Func<int,bool> matches,string label=null,int copyMask=0)
+    void Fire(Fighter pick,string key,Fighter opponent,Func<int,bool> matches,string label=null,int copyMask=0,int source=-1)
     {
         if(pick==null || !pick.Alive || Phase!=Phase.Fight) return;
         ref var w=ref wagers[pick.Kind];
         int mask=0, used=0;
         bool thief=pick!=Pick;
+        Span<int> bonus=stackalloc int[MaxRack];
+        bonus.Clear();
+        if(Series && !thief)AdvanceBuild(pick,opponent,key,matches,source,bonus);
         long total=0;
         Span<long> values=stackalloc long[MaxRack];
         values.Clear();
@@ -229,15 +233,16 @@ public sealed partial class Run
         for(int i=0;i<Cards.Count;i++)
         {
             int id=Cards[i];
-            if(!matches(id)) continue;
-            long value=CardValueFor(i,pick);
+            bool pays=matches(id);
+            if(!pays && bonus[i]==0)continue;
+            long value=(pays?(long)CardValueFor(i,pick):0)+bonus[i];
             if(value<=0) continue;
             if(thief){total+=value;continue;}
             double m=MatchMult(i,pick,key,ref w,ref used,why);
             values[i]=Rounded(value*m);
             total+=values[i];
             mask|=1<<i;
-            parts.Add(Traits[id].Name+" "+value+"G"+(m!=1?$" ×{m:0.##}":""));
+            parts.Add(Traits[id].Name+(bonus[i]>0?" ★ ":" ")+value+"G"+(m!=1?$" ×{m:0.##}":""));
         }
         if(total<=0)return;
         if(copyMask!=0)
@@ -286,12 +291,22 @@ public sealed partial class Run
         // Card money rides on the pick. Once it is dead nothing more is earned,
         // not even from the poison it left behind.
         if(pick==null || !pick.Alive || Phase!=Phase.Fight)return;
+        if(Series && b==pick && pick.Hp*5<=pick.MaxHp && wagers[pick.Kind].Build.Awakened)
+        {
+            var progress=wagers[pick.Kind].Build;
+            progress.Saved=true;
+            wagers[pick.Kind].Build=progress;
+        }
         Arena(pick,a,b,key,value);
+        if(Series && key=="처치" && a!=pick && b!=null && BuildMarks(b.Kind)!=0)
+            Fire(pick,"처치",b,_=>false,"병든 성배");
         if(Series && key=="정타" && b==pick && a!=pick && value>0)
         {
             ChainAction(pick,"피격",a,null);
             if(FirstPurchase?.Card==Pain)FollowStarter(pick,a,"피격",ref wagers[pick.Kind]);
         }
+        else if(Series && b==pick && value>0 && key is ("유품 타격" or "지속 피해" or "돌발") && Cards.Contains(Narrow))
+            Fire(pick,"위기",a,_=>false,"구사일생");
         bool mine=a==pick;
         if(a.Alive && (mine || Has(Perk.Fence) && wagers[a.Kind].Stolen))
             ScoreAction(a,b,key,value,mine);
@@ -534,7 +549,7 @@ public sealed partial class Run
             {
                 GroupSurvival=>(long)CardValue(i)*(Match.Alive-1),
                 Upset=>BaseOdds(pick)>=UpsetOdds ? CardValue(i) : 0,
-                Narrow=>Match.Brink[pick.Kind] ? CardValue(i) : 0,
+                Narrow=>NarrowPay(pick,i),
                 Monopoly=>(Match.LastKill==pick.Kind ? CardValue(i) : 0)+(Match.Alive==1 ? (long)ScaledGold(150)*LevelRate(CardLevels[i]) : 0),
                 _=>Traits[id].When(pick,"생존") ? CardValue(i) : 0
             };

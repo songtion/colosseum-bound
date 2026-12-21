@@ -32,7 +32,7 @@ static class SeriesChecks
             series.OpenShop();
         }
         if(rounded==0 || series.Phase!=Phase.Shop)throw new Exception("unexercised rounding");
-        int[] prices={95,880,3000,14000,30000,84000,168000,336000};
+        int[] prices={95,880,3000,18000,45000,135000,320000,720000};
         for(int i=1;i<prices.Length;i++)
         {
             series=Run.Restore(series.Capture() with {Gold=1000000});
@@ -57,7 +57,7 @@ static class SeriesChecks
             }
             for(int stage=1;stage<=target;stage++)
             {
-                test=Run.Restore(test.Capture() with {Gold=500000});
+                test=Run.Restore(test.Capture() with {Gold=prices[stage-1]});
                 if(test.ContractCount!=target || test.Principal!=prices[stage-1] ||
                     !test.Repay() || (test.Phase==Phase.Won)!=(stage==target))
                     throw new Exception("wrong win threshold");
@@ -70,10 +70,50 @@ static class SeriesChecks
         if(standard.NextDue!=220)throw new Exception("series prices leaked into standard play");
     }
 
+    static void VerifyMarket()
+    {
+        var seen=new HashSet<(int,int)>();
+        for(int seed=0;seed<100;seed++)
+        {
+            var r=new Run(seed).BeginSeries();
+            if(seed%4<2)
+            {
+                // Play through the opening (always four survivors) first.
+                r.Bet(r.Match.Fighters[0]);r.Start();r.Step(120);r.OpenShop();
+            }
+            int goal=r.Match.Goal;
+            r.PrepareGate(r.ContractGate);
+            if(seed%2==0)r.ResolveBottle(goal==1?Run.Truce:Run.Bomb);
+            else r.ResolveBottle();
+            var copy=Run.Restore(r.Capture());
+            foreach(var f in r.Match.Fighters)
+            {
+                int rank=r.Match.PowerRank(f);
+                int expected=Run.RankQuote(goal,rank);
+                seen.Add((goal,rank));
+                if(r.BaseOdds(f)!=expected || copy.BaseOdds(copy.Match.Fighters.Single(p=>p.Kind==f.Kind))!=expected)
+                    throw new Exception("rank table, shared bottle or save price");
+            }
+            var pick=r.Match.Fighters[seed%8];
+            r.Bet(pick); int quote=r.OddsQuarters(pick);
+            r.Start(); r=Run.Restore(r.Capture()); r.Step(120);
+            if(r.OddsQuarters(r.Pick)!=quote)throw new Exception("price changed after opening");
+        }
+        if(seen.Count!=32)throw new Exception("only "+seen.Count+" rank/goal prices checked");
+        var old=new Run(347).BeginSeries();
+        old.Bet(old.Match.Fighters[0]); old.Start();
+        var restored=Run.Restore(old.Capture() with {RankMarket=false});
+        var legacy=new Run(347);
+        int expectedOld=(legacy.BaseOdds(legacy.Match.Fighters[0])*175+50)/100;
+        if(restored.OddsQuarters(restored.Pick)!=expectedOld)throw new Exception("old wager repriced");
+        restored.Step(120);restored.OpenShop();
+        if(!restored.Capture().RankMarket)throw new Exception("new market not activated");
+    }
+
     static void VerifyTraits()
     {
         var r=new Run(347).BeginSeries();
-        r=Run.Restore(r.Capture() with {Cards=new[]{Run.HighRoller,Run.HeadPrice,Run.AllFunds,Run.Cautious},
+        r=Run.Restore(r.Capture() with {Rigged=true,Cards=new[]{Run.HighRoller,Run.HeadPrice,Run.AllFunds,Run.Cautious},
             CardLevels=new[]{1,1,1,1},Brands=null});
         void Kill()=>r.Match.OnEvent(r.Pick,r.Match.Fighters.First(f=>f!=r.Pick),"처치",0);
         r.Bet(r.Match.Fighters.MinBy(f=>r.OddsQuarters(f)));
@@ -178,19 +218,16 @@ static class SeriesChecks
     {
         VaultChecks.Test();
         VerifyUpgradeAndRoom();
+        VerifyMarket();
         VerifyPricing();
         VerifyTraits();
         for(int seed=0;seed<12;seed++)
         {
             var r=new Run(seed).BeginSeries();
             if(r.FixtureList!="오늘 2경기 · 2일 2경기 · 3일 2경기")throw new Exception("fixture preview");
-            var baseline=new Run(seed);
             foreach(var f in r.Match.Fighters)
-            {
-                var original=baseline.BaseOdds(baseline.Match.Fighters.Single(p=>p.Kind==f.Kind));
-                if(r.OddsQuarters(f)!=(original*Run.SeriesOddsPercent+50)/100)
-                    throw new Exception("boosted quote");
-            }
+                if(r.OddsQuarters(f)!=Run.RankQuote(4,r.Match.PowerRank(f)))
+                    throw new Exception("opening rank quote");
             int count=0;
             for(int day=1;day<=3;day++)
             {

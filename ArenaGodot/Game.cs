@@ -175,6 +175,7 @@ public partial class Game : Node2D
 	// Slots list the kinds of goods held, in catalogue order.
 	void Supply(int slot)
 	{
+		if(phase==Phase.Betting){QueueSupply(slot);return;}
 		if(phase!=Phase.Fight)return;
 		if(!run.CanThrow){Say(run.ThrowBlock);return;}
 		int i=run.ItemSlot(slot);
@@ -274,6 +275,7 @@ public partial class Game : Node2D
 		if(phase==Phase.Betting)
 		{
 			if(OpeningClick() || TabClick() || PocketClick())return;
+			for(int i=0;i<HotSlots;i++)if(SupplyBtn(i).HasPoint(mouse)){QueueSupply(i);return;}
 			if(goodAim>=0 && CardPick())return;
 			if(goodAim<0 && CardSwapClick())return;
 			if(StakeClick())return;
@@ -410,7 +412,8 @@ public partial class Game : Node2D
 		if(PouchFront)
 		{
 			if(run.OpeningChoice)DrawOpeningGift();
-			else {DrawPouchItems();DrawPocket();}
+			else {if(!QuickBar)DrawPouchItems();DrawPocket();}
+			if(QuickBar)DrawQuickBar();
 		}
 		if(messageTime>0 && !DeskLive && !(arena.Visible && phase==Phase.Result && resultTime>.6f)){Box(new(480,85,640,48),Ink,Bronze);Text(message,800,109,21,Yellow);}
 		if(ShowCardTips) DrawCardTip();

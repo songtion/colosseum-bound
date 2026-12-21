@@ -412,6 +412,7 @@ public partial class Game
                 {
                     occupied.Add(new(x-w*.5f-8,y-(count>0?51:20),w+16,68));
                     StatusMarks(f,p,w,count>0);
+                    BuildTargets(f,p,w);
                 }
             }
             if(streamerMode && phase==Phase.Fight)

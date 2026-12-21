@@ -138,6 +138,7 @@ public partial class Game
         var trait=Run.Traits[id];
         string effect=CardEffect(id,level),text=trait.Explain;
         if(Run.Route(id) is {} route)return $"{route} 판정 추가 · {effect} 지급. 실제 피해 없이 카드만 발동";
+        if(run.Series && Run.HasMilestone(id))return $"{BaseTrigger(id)} +{effect} · {Run.MilestoneRule(id)} (레벨 ×{Run.LevelRate(level)})";
         if(id==Run.Pain)return $"내 선수가 정타를 맞거나 피격 판정이 생길 때마다 {effect}";
         if(id==Run.Heart)return $"힘 10당 피격 수당 {effect} · 패링을 피격으로 바꿔도 적용";
         if(id==Run.Archmage)return $"지능 10당 스킬 수당 {effect} · 카드로 만든 스킬에도 적용";
@@ -314,7 +315,8 @@ public partial class Game
         bool example=lesson && phase==Phase.Shop;
         int partner=saleSlot>=0?run.PartnerOf(id):-1;
         string linked=run.Series?run.LinkedNames(id):null;
-        float height=IsStakeCard(id)?198:lesson?226:partner>=0 || linked!=null?192:159;
+        bool bonus=run.Series && Run.HasMilestone(id);
+        float height=bonus?(lesson?295:id is 10 or 46?260:236):IsStakeCard(id)?198:lesson?226:partner>=0 || linked!=null?192:159;
         // Keep the formula and the source card visible even during a payout.
         // Put the shelf inspection to the right of the glass so all prices
         // and the other two cards remain visible when comparing them.
@@ -337,7 +339,9 @@ public partial class Game
         if(offer)status=$"시작 · {(run.Series?Run.PathName(id):c.Tag)} · 티켓 2장";
         if(run.Series && !offer)status=Run.PathName(id)+" · "+(owned>=0?run.SlotTag(owned):c.Tag)+" · "+
             (owned>=0?$"Lv{run.CardLevels[owned]}":status);
+        if(saleSlot>=0 && !run.FreeCard && run.OpeningDiscount(id))status="첫날 할인 · 티켓 2장";
         Text(status,x+519,y+34,19,run.Series?BuildTint(id):Cyan,1,171);
+        if(bonus){BonusTip(id,r,owned>=0?run.CardLevels[owned]:1,lesson,example);return;}
         string text=CardDescription(id,owned>=0?run.CardLevels[owned]:1);
         if(lesson)
         {
@@ -481,14 +485,16 @@ public partial class Game
         Text($"Lv{level}",x-22,y+117,15,level>1?Yellow:White,0,40);
         SealMarks(new(x+21,y+117),id,pending);
         Text(trait.Name,x,y+164,19,White,0,118);
-        if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
+        bool showGoal=run.Series && Run.HasMilestone(id) && phase is Phase.Betting or Phase.Fight;
+        if(showGoal)Text(run.BuildProgress(id,level),x,y+185,15,Cyan,0,122);
+        else if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
         {
             var (state,tint)=StakeCondition(id);
             Text(state,x,y+185,15,tint,0,121);
         }
         else if(run.StarterReady(id))
             Text(StarterAction(id,true)+" +40%",x,y+185,15,Cyan,0,121);
-        if(run.Series && !IsStakeCard(id) && !run.StarterReady(id))
+        if(!showGoal && run.Series && !IsStakeCard(id) && !run.StarterReady(id))
             Text(Run.Route(id)??Run.PathName(id),x,y+185,15,BuildTint(id),0,120);
         if(pulse<=0)return;
         pen.DrawSetTransform(V.Zero);

@@ -56,7 +56,7 @@ public sealed partial class Run
             (after<0?"":" → "+Traits[Cards[after]].Name);
     }
     static readonly (int A,int B)[] BuildPairs={
-        (Pain,Heart),(Pain,Steel),(4,Pain),(4,27),(1,27),(0,25),(0,24),(0,7),
+        (0,Image),(0,Shadow),(8,Spellblade),(11,Wake),(10,Gawk),(12,Narrow),(Pain,Heart),(Pain,Steel),(4,Pain),(4,27),(1,27),(0,25),(0,24),(0,7),
         (0,2),(1,14),(2,Shadow),(8,Addiction),(8,Archmage),(8,Echo),(1,Rampage),
         (11,Forbidden),(11,16),(11,41),(11,17),(11,44),(16,43),(16,42),
         (5,22),(12,22),(5,46),(3,33),(3,10),(10,13),(10,40),(6,20),(6,49)
@@ -210,7 +210,7 @@ public sealed partial class Run
         int converted=0;
         string best=null;
         int depth=0;
-        void Visit(string key,string source,string path,int steps)
+        void Visit(string key,string source,string path,int steps,int origin=-1)
         {
             ref var w=ref wagers[f.Kind];
             if(key=="정타" && source!=null)
@@ -259,7 +259,7 @@ public sealed partial class Run
                 return Traits[id].When(f,key);
             }
             int before=Pot;
-            if(seat==null)Fire(f,key,opponent,Pays,source==null?null:source+" → "+key,doubles);
+            if(seat==null)Fire(f,key,opponent,Pays,source==null?null:source+" → "+key,doubles,origin);
             if(steps>depth && Pot>before)
             {
                 depth=steps;
@@ -267,7 +267,7 @@ public sealed partial class Run
             }
             for(int i=0;i<deck.Count;i++)
                 if((next&(1<<i))!=0)
-                    Visit(OutputOf(deck[i]),Traits[deck[i]].Name,path+" → "+OutputOf(deck[i]),steps+1);
+                    Visit(OutputOf(deck[i]),Traits[deck[i]].Name,path+" → "+OutputOf(deck[i]),steps+1,deck[i]);
         }
         Visit(root,null,root,0);
         if(best!=null && (LastRoute==null || Match.CurrentTick-RouteTick>55 || LastRoute.Length<=best.Length))

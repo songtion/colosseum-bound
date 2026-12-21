@@ -6,6 +6,7 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../ArenaGodot/BuildBonuses.cs" />
     <Compile Include="../ArenaGodot/CardBuilds.cs" Link="CardBuilds.cs" />
     <Compile Include="../ArenaGodot/Heirlooms.cs" Link="Heirlooms.cs" />
     <Compile Include="../ArenaGodot/RoyalBattle.cs" Link="RoyalBattle.cs" />

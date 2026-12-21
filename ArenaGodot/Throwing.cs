@@ -10,9 +10,17 @@ public partial class Game
 {
     SponsorHand hand;
     bool charging,openingPicked,quickGift;
+    int queuedSupply=-1;
     void PrimeOpeningGift()
     {
-        if(!run.GiftOnLoan || !run.CanThrow)return;
+        int prepared=queuedSupply;
+        queuedSupply=-1;
+        if(!run.CanThrow)return;
+        if(prepared>=0 && run.Inventory[prepared]>0 && !(prepared==22 && match.Royal==3))
+        {
+            ReadyThrow(prepared);return;
+        }
+        if(!run.GiftOnLoan)return;
         // An explicit choice goes straight into the hand. With the default
         // gift the arena stays unobstructed until the player first aims.
         if(openingPicked)ReadyThrow(run.FirstGift);
@@ -145,7 +153,7 @@ public partial class Game
         foreach(var s in shots)s.Model.QueueFree();
         shots.Clear();
         bursts.Clear();
-        openingPicked=false;
+        openingPicked=false;queuedSupply=-1;
         CancelAim();
     }
     static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <548;
@@ -525,19 +533,19 @@ public partial class Game
         var b=PlanThrow(out float needed);
         bool off=(!b.OnStone || b.RollsOff) && !HalfSight;
         var hue=off?Red:Yellow;
-        Text(charging?"놓아서 투척":"좌클릭 유지",591,585,16,White,0,96);
-        pen.DrawRect(new(642,573,282,24),Ink);
-        pen.DrawRect(new(645,576,276*charge,18),hue);
-        for(int i=1;i<10;i++)pen.DrawLine(new(645+i*27.6f,576),new(645+i*27.6f,594),Ink,2);
-        Text($"{(int)(charge*100)}%",968,585,21,hue);
+        Text(charging?"놓아서 투척":"좌클릭 유지",517,585,15,White,0,93);
+        pen.DrawRect(new(571,573,188,24),Ink);
+        pen.DrawRect(new(574,576,182*charge,18),hue);
+        for(int i=1;i<10;i++)pen.DrawLine(new(574+i*18.2f,576),new(574+i*18.2f,594),Ink,2);
+        Text($"{(int)(charge*100)}%",794,585,18,hue);
         if(!HalfSight && needed is >0 and <=1)
         {
-            float x=645+276*needed;
+            float x=574+182*needed;
             pen.DrawLine(new(x,571),new(x,599),Ink,5);
             pen.DrawLine(new(x,571),new(x,599),White,2);
         }
         string hint=HalfSight?"손가락이 없어 끝이 안 보인다":!charging?"바닥 조준 · 우클릭 취소":
             off?b.OnStone?"굴러서 장외 위험":"장외":charge>=needed?"조준점 도달":"더 멀리 던지려면 유지";
-        Text(hint,1105,585,17,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,200);
+        Text(hint,913,585,15,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,169);
     }
 }

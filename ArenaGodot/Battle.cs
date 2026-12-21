@@ -312,8 +312,12 @@ public sealed partial class Battle
     public int GoalOn(int day)
     {
         if (day < _easyDay) return (day & 1) == 1 ? 3 : 2;
+        return StandardGoal(_seed,day);
+    }
+    internal static int StandardGoal(int seed,int day)
+    {
         if (day == 1) return 4;
-        int r = new Random(unchecked(_seed * 17 + day * 0x3b9aca07) ^ 0x1f3d5b79).Next(100);
+        int r = new Random(unchecked(seed * 17 + day * 0x3b9aca07) ^ 0x1f3d5b79).Next(100);
         for (int i = 0; i < GoalOdds.Length; ++i) if ((r -= GoalOdds[i]) < 0) return 4 - i;
         return 4;
     }

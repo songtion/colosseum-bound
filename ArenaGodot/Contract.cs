@@ -20,6 +20,7 @@ public sealed partial class Run
         public int BoutNumber {get;init;}
         public int DailyCount {get;init;}
         public bool AdjustableStake {get;init;}
+        public bool RankMarket {get;init;}
         // Co-op shares the arena seed, but each seat draws its own notes.
         public int? RunSeed { get; init; }
         public bool SharedCalendar { get; init; }
@@ -136,7 +137,7 @@ public sealed partial class Run
             StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
             RoomGrowth=Phase==Phase.Fight && growthSeats.Count>0?growthSeats.Select(s=>s with {}).ToArray():null,
             Calendar=Series?CalendarDay:0,SingleDays=singleDays,BoutNumber=Bout,DailyCount=BoutsToday,SeriesPrincipal=Series?Principal:null,
-            SeriesTarget=Series?ContractCount:null,AdjustableStake=Series,Heirlooms=SaveLegacy(),
+            SeriesTarget=Series?ContractCount:null,AdjustableStake=Series,RankMarket=Series && !formerMarket,Heirlooms=SaveLegacy(),
             Memo=(int[])Memo.Clone(), Training=(int[])Training.Clone(),
             Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
             SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup, Numb=Numb, FingerWine=FingerWine, Fingers=Fingers,
@@ -236,7 +237,7 @@ public sealed partial class Run
         else
         {
             Require(s.Phase==Phase.Fight && s.Wagers.Length==8 && s.Wagers.All(w=>
-                w.VirtualHits>=0 && w.Incoming>=0 && w.Rerolls>=0 &&
+                w.Build.Valid && w.VirtualHits>=0 && w.Incoming>=0 && w.Rerolls>=0 &&
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
                 w.StarterGold>=0 && w.StarterGold<=Math.Max(StarterBonus,series?(int)(((long)StarterBonus*s.Stake+OpeningStake-1)/OpeningStake):ScaleAward(StarterBonus,s.Stake)) &&
                 (!w.StarterArmed && w.StarterGold==0 || day==2 && (!series || s.BoutNumber==1) && s.FirstPurchase!=null &&
@@ -262,6 +263,7 @@ public sealed partial class Run
             Waived=s.Waived,LastLoan=s.LastLoan,DealCard=s.DealCard,SignedPicks=s.SignedPicks,KeepsakeGold=s.KeepsakeGold,
             DeliveryItem=s.DeliveryItem,DeliveryResult=s.DeliveryResult,usedFreeItem=s.UsedFreeItem,FreeCard=s.FreeCard,
             openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
+            formerMarket=series && !s.RankMarket && s.Phase!=Phase.Betting,
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
             CalendarDay=day,singleDays=s.SingleDays,Series=series,Bout=series?s.BoutNumber:1,BoutsToday=!series?1:s.Phase==Phase.Shop?s.DailyCount:Math.Max(s.BoutNumber,DailyBouts),
             ContractCount=count,seriesPrincipal=series?s.SeriesPrincipal??Debts[s.Round]:0,

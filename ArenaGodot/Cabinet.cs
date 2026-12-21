@@ -9,10 +9,10 @@ public partial class Game
     static readonly Color Ink=new("0c0c0a"), Wine=new("350a09"), Dark=new("161310"), Bronze=new("8e6946"),
         Brass=new("c7a468"), Yellow=new("ffc24b"), Red=new("ff3829"), White=new("eadfc2"),
         Soft=new("b8a688"), Cyan=new("9acbc0"), Green=new("c0cc84"), Violet=new("c8b29b");
-    static readonly Rect2 MainBtn=new(1300,556,272,60),
-        EndBtn=new(943,537,428,76);
-    static readonly Rect2 StakeMinus=new(596,559,62,54),StakeBox=new(664,559,232,54),
-        StakePlus=new(902,559,62,54),StakeAll=new(970,559,98,54);
+    Rect2 MainBtn=>QuickBar?new(1432,556,148,60):new(1300,556,272,60);
+    static readonly Rect2 EndBtn=new(943,537,428,76);
+    static readonly Rect2 StakeMinus=new(362,559,54,54),StakeBox=new(423,559,212,54),
+        StakePlus=new(642,559,54,54),StakeAll=new(703,559,83,54);
     static Color ChipColor(int i)=>i==0?Cyan:i==1?Yellow:new Color("d79bea");
     // Raise or lower the wager in steps up to the limit, or jump to the limit.
     bool StakeClick()
@@ -128,9 +128,10 @@ public partial class Game
         run.RaiseStake(direction*run.StakeStepNow);
         StakeSound(before,direction>0);
     }
-    // Sponsor items lie loose in the pouch at the bottom right, on the upper row.
+    // Arena hotkeys share their hit boxes with the visible item strip. The vendor keeps its pouch.
     Rect2 SupplyBtn(int i)
     {
+        if(QuickBar)return QuickSlot(i);
         float step=Math.Min(84,336f/Math.Max(1,HotSlots));
         return new(1222+i*step,744,Math.Min(70,step-6),62);
     }
@@ -213,11 +214,11 @@ public partial class Game
         {
             var pick=run.Pick;
             Chip(new V(46,585),Cyan,16);
-            if(pick==null)Text("검투사를 클릭해서 한 명을 지목해",74,585,21,White,-1,490);
+            if(pick==null)Text("검투사 한 명을 지목해",74,585,20,White,-1,272);
             else
             {
-                Text(pick.Name+"  ·  "+pick.Job,74,585,22,Cyan,-1,330);
-                Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),576,585,23,Yellow,1,160);
+                Text(pick.Name+"  ·  "+pick.Job,74,573,20,Cyan,-1,268);
+                Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),74,598,18,Yellow,-1,268);
             }
             Button(StakeMinus,"−"+run.StakeStepNow,Bronze,21,run.Stake>run.StakeFloor);
             Box(StakeBox,Dark,stakePulse>0?Yellow:Brass,false);
@@ -233,7 +234,7 @@ public partial class Game
         {
             if(aim>=0)DrawPower();
             else if(quickGift && !paused)
-                Text($"{Run.Items[run.FirstGift]} 준비  ·  경기장에서 좌클릭을 꾹 눌렀다 놓기",846,585,19,Yellow,0,659);
+                Text($"{Run.Items[run.FirstGift]} 준비  ·  경기장에서 좌클릭을 꾹 눌렀다 놓기",731,585,17,Yellow,0,514);
             else if(recent!=null && comboTime>0)
             {
                 var combo=recent.ActionName!=null?rewards[recent.Who.Kind]:null;
@@ -245,9 +246,10 @@ public partial class Game
                 string tail="  =  "+(grouped?combo.Gold:recent.Gold)+"G";
                 int sz=(int)(32*scale);
                 float width=font.GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
-                if(width>682)
+                float limit=phase==Phase.Fight?524:682, center=phase==Phase.Fight?733:817;
+                if(width>limit)
                 {
-                    sz=(int)(sz*682/width);
+                    sz=(int)(sz*limit/width);
                     if(sz<18)
                     {
                         expr=grouped?combo.Label:recent.ActionName??recent.Key;
@@ -255,15 +257,15 @@ public partial class Game
                     }
                     width=font.GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
                 }
-                Text(expr,817-width/2,584,sz,recent.Mask!=0?Cyan:White,-1);
-                Text(tail,817+width/2,584,sz,Yellow,1);
+                Text(expr,center-width/2,584,sz,recent.Mask!=0?Cyan:White,-1);
+                Text(tail,center+width/2,584,sz,Yellow,1);
             }
             else if(phase==Phase.Fight && feedTime>0)
-                Text(feedText,819,585,23,feedTint,0,635);
-            else Text(phase==Phase.Fight && run.Inventory.Any(n=>n>0)?$"1~{HotSlots}로 들기  ·  경기장에서 길게 눌렀다 놓기":StakeLine(),860,586,21,White,0,600);
+                Text(feedText,733,585,21,feedTint,0,518);
+            else Text(phase==Phase.Fight && run.Inventory.Any(n=>n>0)?$"숫자키로 들기  ·  경기장을 꾹 눌렀다 놓기":StakeLine(),phase==Phase.Fight?733:860,586,20,White,0,phase==Phase.Fight?518:600);
             if(phase==Phase.Fight)
             {
-                Button(MainBtn,paused?"계속   ▶":"일시 정지   II",Red);
+                Button(MainBtn,paused?"계속  ▶":aim>=0?"내려놓기":"일시 정지  II",Red,19);
             }
             else Button(MainBtn,run.MoreBouts?"다음 베팅  ▶":"사채업자에게  ▶",Red,21);
         }

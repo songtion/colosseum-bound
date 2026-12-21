@@ -9,6 +9,9 @@ static class Sim
     static void Main(string[] args)
     {
         int runs=args.Length>0?int.Parse(args[0]):200;
+        if(args.Contains("--builds")){ StrategyStudy.Builds(runs,args);return; }
+        if(args.Contains("--strategy")) { StrategyStudy.Compare(runs,args);return; }
+        if(args.Contains("--rank-study")) { RankStudy.Measure(runs,args);return; }
         if(args.Contains("--vault")) { VaultStudy.Compare(runs,args);return; }
         if(Environment.GetEnvironmentVariable("STAKE_TABLE")=="1")
         {
@@ -64,7 +67,9 @@ static class Sim
                     // Use pocket goods when possible.
                     for(int g=run.Pocket.Count-1;g>=0;g--) run.UseGood(g,run.Cards.Count>0?0:-1,run.Cards.Count>1?1:-1);
                     var order=run.Match.Fighters.OrderByDescending(f=>f.Power).ToList();
-                    if(policy=="dog") order.Reverse();
+                    if(int.TryParse(policy,out int rankPolicy) && rankPolicy is >=1 and <=8)
+                        order=order.Skip(rankPolicy-1).Concat(order.Take(rankPolicy-1)).ToList();
+                    else if(policy=="dog") order.Reverse();
                     else if(policy=="mid") order=order.Skip(3).Concat(order.Take(3)).ToList();
                     else if(policy=="need")
                     {

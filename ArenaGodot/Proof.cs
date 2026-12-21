@@ -19,7 +19,7 @@ public partial class Game
         proof=flag[8..];
         System.IO.Directory.CreateDirectory(proof);
         checkMode=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--checkpoint-probe="))?[19..] ?? "flow";
-        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk" or "inspect" or "series"?checkMode:"restart";
+        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk" or "inspect" or "builds" or "series"?checkMode:"restart";
         sound.Muted=true;
         IsCheck=true;
         step=-1;
@@ -732,6 +732,37 @@ public partial class Game
         }
     }
 
+    void CheckBuildView()
+    {
+        if(step<0)
+        {
+            title=false;
+            run=Run.Restore(new Run(347).BeginSeries(8).Capture() with {
+                Cards=new[]{4,11,10,46,12},CardLevels=new[]{2,2,5,1,3},Brands=null});
+            run.Inventory[0]=run.Inventory[2]=1;
+            BindRun();FinishEntry();
+            mouse=CardBtn(2).GetCenter();step=0;clock=0;return;
+        }
+        if(clock<.7f)return;
+        if(step==0)
+        {
+            Capture("build-bet");mouse=CardBtn(3).GetCenter();return;
+        }
+        if(step==1)
+        {
+            Capture("build-narrow");
+            Tap(SupplyBtn(1).GetCenter());
+            Verify(queuedSupply==2 && run.Inventory[2]==1,"prepare second slot");
+            run.Bet(match.Fighters[0]);Primary();
+            Verify(phase==Phase.Fight && aim==2 && !charging,"build combat with shield");
+            Supply(1);
+            match.OnEvent(run.Pick,match.Fighters[1],"패링",0);
+            match.OnEvent(run.Pick,match.Fighters[2],"상태이상",0);
+            Verify(run.BuildMarks(match.Fighters[1])==1 && run.BuildMarks(match.Fighters[2])==2,"build targets");
+            mouse=Vector2.Zero;
+        }
+        else { Capture("build-fight");GD.Print("BUILD HUD OK");GetTree().Quit(); }
+    }
     void CheckSeries()
     {
         if(clock<.45f)return;
@@ -750,7 +781,7 @@ public partial class Game
                 {
                     fixture.Bet(fixture.Match.Fighters.MinBy(f=>f.Power));fixture.Start();fixture.Step(120);fixture.OpenShop();
                 }
-                run=Run.Restore(fixture.Capture() with {Gold=1000000,Cards=new[]{0,3},CardLevels=new[]{3,4},Brands=null});
+                run=Run.Restore(fixture.Capture() with {Gold=Run.SeriesDebts.Sum(),Cards=new[]{0,3},CardLevels=new[]{3,4},Brands=null});
                 BindRun();arena.Visible=false;FinishEntry();
                 while(!run.FinalContract)
                 {
@@ -847,6 +878,7 @@ public partial class Game
     {
         if(!IsCheck)return;
         clock+=.016667f;
+        if(checkMode=="builds"){CheckBuildView();return;}
         if(checkMode=="series"){CheckSeries();return;}
         if(checkMode=="inspect"){CheckInspector();return;}
         if(checkMode=="royal"){CheckRoyal();return;}
