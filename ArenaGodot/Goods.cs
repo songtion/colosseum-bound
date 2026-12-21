@@ -143,7 +143,7 @@ public sealed partial class Run
                 if(TwinCard>=0) return "오늘은 이미 인장을 찍었다";
                 return Cards.Count==0?"카드가 없다":slot?null:"카드를 골라야 한다";
             case Gilding:
-                if(!Cards.Zip(CardLevels,(c,l)=>l).Any(l=>l<MaxCardLevel)) return "올릴 카드가 없다";
+                if(!CardLevels.Any(l=>l<MaxCardLevel)) return "올릴 카드가 없다";
                 return !slot?"카드를 골라야 한다":CardLevels[card]>=MaxCardLevel?"이미 최대 레벨이다":null;
             case Bundle:
                 return Cards.Count>=CardCap?"카드 칸이 가득 찼다":BundleCard()<0?"더 받을 카드가 없다":null;
@@ -175,7 +175,7 @@ public sealed partial class Run
             case Horn: Trumpet=true; break;
             case Rabbit: Charm=true; break;
             case TwinSeal: TwinCard=Cards[card]; break;
-            case Gilding: CardLevels[card]++; break;
+            case Gilding: RaiseCard(card); break;
             case Bundle: Grant(BundleCard(),-1); break;
             case Brand: Brands[card]=Array.IndexOf(Tags,SlotTag(source)); break;
         }
@@ -207,15 +207,23 @@ public sealed partial class Run
     }
 
     // Selling an owned card back to the machine: half its ticket price per level, at least one ticket.
-    public int SellValue(int slot) => slot>=0 && slot<Cards.Count ? Math.Max(1,(2+Traits[Cards[slot]].Rarity)*CardLevels[slot]/2) : 0;
+    public int SellValue(int slot) => slot>=0 && slot<Cards.Count ?
+        (int)Math.Clamp((2L+Traits[Cards[slot]].Rarity)*CardLevels[slot]/2,1,int.MaxValue) : 0;
     public bool CanSell(int slot) => Phase==Phase.Shop && slot>=0 && slot<Cards.Count && Cards[slot]!=Plank && !BloodBound(Cards[slot]);
+    public int SaleBonus(int slot)
+    {
+        if(!CanSell(slot) || Cards[slot]==Junker)return 0;
+        long units=Math.Min(int.MaxValue,(long)CardLevels[slot]*LevelOf(Junker));
+        return (int)Math.Min(int.MaxValue-Gold,15*units);
+    }
     public bool Sell(int slot)
     {
         if(!CanSell(slot)) return false;
-        int value=SellValue(slot), level=CardLevels[slot];
+        int value=SellValue(slot), bonus=SaleBonus(slot);
         RemoveCard(slot);
         GainTickets(value,"카드 판매");
-        if(Cards.Contains(Junker)) Gold=(int)Math.Min(int.MaxValue,(long)Gold+15*level);
+        Gold+=bonus;
+        if(Cards.Contains(Junker))TrainCard(Junker);
         Cancel();
         return true;
     }

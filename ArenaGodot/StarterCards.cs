@@ -61,7 +61,7 @@ public sealed partial class Run
         Sale[2]=other.Length>0 ? other[shop.Next(other.Length)] : -1;
         return true;
     }
-    public bool StarterOffer(int slot) => starterShelf && Phase==Phase.Shop && Match.Day==1 &&
+    public bool StarterOffer(int slot) => starterShelf && Phase==Phase.Shop && CalendarDay==1 &&
         Reroll==5 && slot is 0 or 1 && Starters.Contains(Sale[slot]) && FirstPurchase==null;
 
     // Only one slot gets a 50% chance at a partner. Prefer the exact follow-up
@@ -99,7 +99,7 @@ public sealed partial class Run
     }
 
     public bool StarterReady(int id) => FirstPurchase?.Card==id && Cards.Contains(id) &&
-        (Match.Day==1 && Phase==Phase.Shop || Match.Day==2 &&
+        (CalendarDay==1 && Phase==Phase.Shop || CalendarDay==2 && Bout==1 &&
             (Phase==Phase.Betting || Phase==Phase.Fight && Pick is {Alive:true} p && wagers[p.Kind].StarterGold==0));
 
     // The usual card trigger arms the bonus. The first matching action
@@ -107,7 +107,7 @@ public sealed partial class Run
     // This flat pot payment never calls Link or consumes a seal.
     void FollowStarter(Fighter pick,Fighter opponent,string key,ref Wager w)
     {
-        if(Match.Day!=2 || Phase!=Phase.Fight || w.StarterGold>0 ||
+        if(CalendarDay!=2 || Bout!=1 || Phase!=Phase.Fight || w.StarterGold>0 ||
             FirstPurchase is not {Card:var id} || !Cards.Contains(id)) return;
         if(w.StarterArmed && id switch
         {

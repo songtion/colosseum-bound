@@ -84,7 +84,7 @@ public sealed partial class Run
         new("동반 입상","역전","함께 생존",20,22,(f,k)=>k=="생존")
             { Rarity=2, Explain="지목 선수가 살아남으면 다른 생존자 1명당 20G" },
         new("유언장","처형","사망",0,26)
-            { Rarity=2, Badge="30%", Explain="지목한 선수가 죽어도 판 위의 돈 30%를 건진다. 레벨마다 +10%" },
+            { Rarity=2, Badge="30%", Explain="탈락 시 판 위의 돈 30% 회수. 레벨당 +10%p로 최대 60%. 5레벨부터 회수 시 판돈의 10%씩 추가" },
         new("마지막 숨","역전","패시브 후",5,24)
             { Rarity=1, Explain="패시브 발동 후 4초 동안 정타·스킬마다 5G" },
         // 23
@@ -131,7 +131,7 @@ public sealed partial class Run
         new("임종","독","지속 피해 처치",50,22)
             { Rarity=1, Explain="내 선수의 중독·화상 피해로 상대가 죽으면 50G" },
         new("맹독 배양","독","배수",0,26)
-            { Rarity=2, Badge="+5%", Explain="상태이상을 걸 때마다 모든 카드 지급이 영구히 +5%. 최대 +100%" },
+            { Rarity=2, Badge="+5%", Explain="상태이상을 걸 때마다 모든 카드 수당 +5%. 최대 20회 누적. 강화하면 회당 배수가 커진다" },
         new("함정꾼","독","함정",8,18)
             { Explain="내가 던진 함정에 다른 선수가 걸릴 때마다 1명당 8G" },
         new("구사일생","역전","빈사 생존",50,22)
@@ -143,7 +143,7 @@ public sealed partial class Run
         new("밑바닥","역전","약자의 한 방",15,22)
             { Rarity=1, Explain="전투력 6~8위 선수를 지목했을 때 처치·패시브 발동마다 15G" },
         new("전광판","기록","점수판 배수",0,26)
-            { Rarity=2, Badge="점수 ×", Explain="내 선수의 처치 1번마다 점수판 배수 +0.25, 최대 ×2" },
+            { Rarity=2, Badge="점수 ×", Explain="처치 1번마다 점수판 배수 +0.25. 최대 4회. 강화하면 처치당 배수가 커진다" },
         new("피의 영수증","기록","판 곱",0,26)
             { Rarity=2, Badge="판 ×", Explain="내 선수가 준 피해 100마다 판 위의 돈 전체에 ×+0.04" },
         new("왕좌","기록","딜왕",30,18)
@@ -155,7 +155,7 @@ public sealed partial class Run
         new("무임승차","기록","무혈 생존",60,22)
             { Rarity=1, Explain="처치 0에 생존자 중 준 피해가 가장 적으면 60G" },
         new("개근상","기록","점수판 배수",0,26)
-            { Rarity=2, Badge="개근", Explain="지목 선수가 살 때마다 점수판 배수 영구 +0.25, 최대 ×2. 죽으면 처음부터" },
+            { Rarity=2, Badge="개근", Explain="연속 생존 1회마다 다음 경기 점수판 배수 +0.25. 최대 4회. 탈락하면 연속 기록 초기화" },
         new("훈장함","기록","칭호",10,22)
             { Rarity=1, Explain="내 선수가 점수판에서 받은 칭호 1개마다 10G" },
         new("부고","기록","사망",12,22)
@@ -166,9 +166,9 @@ public sealed partial class Run
         new("잘린 손가락","역전","배수",0,22)
             { Rarity=1, Badge="손가락", Explain="잘린 손가락 1개마다 모든 카드 ×+0.25" },
         new("고물상","기록","카드 판매",0,18)
-            { Badge="판매", Explain="내 카드를 팔 때마다 그 카드 레벨 × 15G를 더 받는다" },
+            { Badge="판매", Explain="다른 카드를 팔면 판매한 카드 레벨 × 고물상 레벨 × 15G 추가 지급" },
         new("담보 장부","역전","급전",0,22)
-            { Rarity=1, Badge="급전 ×2", Explain="급전을 받을 때 사채업자가 같은 돈을 한 번 더 얹어 준다. 손가락은 그대로 잘린다" },
+            { Rarity=1, Badge="급전", Explain="급전 수령액 ×(1 + 담보 장부 레벨). 추가 빚과 잘리는 손가락 수는 그대로" },
         // 63: growth cards. Their factors multiply on top of everything else and have no cap.
         new("눈덩이","연타","성장 배수",0,26)
             { Rarity=2, Badge="×성장", Explain="카드 지급이 발생할 때마다 다음 카드 수당 배수 +1. 다음 경기에는 ×1로 돌아온다" },
@@ -269,7 +269,9 @@ public sealed partial class Run
     // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
     public static readonly int[] Loans = {80,100,150,250,500,900};
     public static readonly int[] Debts = {95,220,750,2800,6000,12000};
-    public const int MaxCards=5, MaxCardLevel=6, StakeStep=5, MinStake=5, OpeningStake=20;
+    public const int MaxCards=5, StakeStep=5, MinStake=5, OpeningStake=20;
+    // The save format stores levels as positive integers. No gameplay cap.
+    public const int MaxCardLevel=int.MaxValue;
     // A broke player is handed an emergency advance before the next match.
     // The emergency advance scales with the contract: a tenth of its debt
     // (20G at least, rounded to 5G), booked at half again as much.
@@ -329,12 +331,12 @@ public sealed partial class Run
     public int TableCap => Has(Perk.AllInPermit)?int.MaxValue:Up((long)Principal*TableShares[StakeCap]/100,StakeStep);
     // The least a wager may be: 5G or a tenth of the purse, so a rich player
     // cannot sit a match out on pocket change, and never more than the purse.
-    public int StakeFloor => Math.Min(Gold,Math.Max(MinStake,Down((long)Gold*FloorOfPurse/100,StakeStep)));
+    public int StakeFloor => Series ? Math.Min(Gold,UnitStake) : Math.Min(Gold,Math.Max(MinStake,Down((long)Gold*FloorOfPurse/100,StakeStep)));
     // A quarter of this contract's debt may always be staked, so a thin purse
     // can still swing for what it owes instead of creeping by halves.
     public int BaseLimit => (int)Math.Min(int.MaxValue/2,(long)Principal*BaseShare/100);
     int PurseLimit => AllIn ? Gold : Down((long)Gold*StakeShares[StakeCap]/100,StakeStep);
-    public int StakeLimit => Math.Max(StakeFloor,Math.Min(Gold,Math.Min(TableCap,Math.Max(PurseLimit,BaseLimit))));
+    public int StakeLimit => Series ? StakeFloor : Math.Max(StakeFloor,Math.Min(Gold,Math.Min(TableCap,Math.Max(PurseLimit,BaseLimit))));
     public bool TableBound => StakeLimit<Gold && StakeLimit==TableCap;
     public bool BaseBound => StakeLimit<Gold && !TableBound && StakeLimit==BaseLimit && BaseLimit>PurseLimit;
     // Coarser steps for bigger wagers, about twenty clicks from floor to limit.
@@ -344,12 +346,43 @@ public sealed partial class Run
     // Fingers cut off by the lender over the whole run. Throws lose the far half of the guide.
     public const int MaxFingers=9;
     public int Fingers { get; private set; }
-    public int RushPaid => RushGold*(Cards.Contains(Collateral)?2:1);
+    int rushReceived;
+    int RushQuote => (int)Math.Min(int.MaxValue,(long)RushGold*(1L+LevelOf(Collateral)));
+    public int RushPaid => Rushed?rushReceived:RushQuote;
     public bool Rushed { get; private set; }
     public int RushDebt => Rush*RushCost;
     public int Due { get; private set; } = Debts[0];
     public int Deadline { get; private set; } = 3;
-    public int Remaining => Deadline - Match.Day;
+    // Battle.Day is the serial number used by deterministic replay and network orders.
+    // Only the last bout of a calendar day opens the cellar.
+    public bool Series {get;private set;}
+    public int CalendarDay {get;private set;}=1;
+    public int Bout {get;private set;}=1;
+    public int BoutsToday {get;private set;}=1;
+    public bool MoreBouts=>Bout<BoutsToday;
+    public int Remaining => Deadline - CalendarDay;
+    static readonly int[] Units={1,2,4,6,8,12};
+    public int UnitStake=>Units[Round];
+    // Every ordered 2..4 schedule totalling 10..12 has equal weight.
+    static readonly int[] Schedules={244,334,343,344,424,433,434,442,443,444};
+    int ScheduledCount(int offset=0)
+    {
+        if(!Series)return 1;
+        int day=CalendarDay+offset-(Deadline-Term-(Extended?1:0));
+        var rng=new Random(unchecked(seed*397 ^ Round*0x345781 ^ 0x714721));
+        int plan=Schedules[rng.Next(Schedules.Length)];
+        return day switch {1=>plan/100,2=>plan/10%10,3=>plan%10,_=>rng.Next(2,5)};
+    }
+    public string FixtureList=>string.Join(" · ",Enumerable.Range(0,Remaining+1)
+        .Select(i=>(i==0?"오늘 ":$"{CalendarDay+i}일 ")+ScheduledCount(i)+"경기"));
+    public Run BeginSeries()
+    {
+        if(Phase!=Phase.Betting || Match.Day!=1)throw new InvalidOperationException();
+        Series=true;
+        BoutsToday=ScheduledCount();
+        Stake=UnitStake;
+        return this;
+    }
     public int Selection { get; private set; } = -1;
     public bool DeadlinePassed => Phase==Phase.Shop && Remaining==0 && Due>0;
     public int Reroll { get; private set; }
@@ -502,6 +535,7 @@ public sealed partial class Run
     public void OpenShop()
     {
         if(Phase!=Phase.Result) return;
+        if(MoreBouts){NextMatch();return;}
         if(Due==0 && Round==Debts.Length-1){Phase=Phase.Won;return;}
         Phase=Phase.Shop;
         FreeCard=Has(Perk.Undertaker) && Pick is {Alive:false};
@@ -517,7 +551,7 @@ public sealed partial class Run
         int draw=Reroll;
         var shop = new Random(unchecked(seed ^ (Match.Day*0x361962e9) ^ (draw*0x712d219)));
         var pool=Enumerable.Range(0,Traits.Length).Where(i=>LevelOf(i)<MaxCardLevel && !Banned.Contains(i)).ToList();
-        bool opening=Match.Day==1 && draw==5;
+        bool opening=CalendarDay==1 && draw==5;
         SuggestedCard=opening ? -1 : SuggestPartner(shop,pool);
         // Each place on the shelf first draws a grade, then a card of that
         // grade. Rare cards come more often in later pacts.
@@ -597,16 +631,23 @@ public sealed partial class Run
         Cancel();
         return true;
     }
+    bool RaiseCard(int slot)
+    {
+        if(CardLevels[slot]>=MaxCardLevel)return false;
+        CardLevels[slot]++;
+        return true;
+    }
     // Owned cards level up in place. A new card fills a free slot or the given one.
     void Grant(int id,int index)
     {
         int owned=Cards.IndexOf(id);
-        if(owned>=0) { CardLevels[owned]=Math.Min(MaxCardLevel,CardLevels[owned]+1); return; }
+        if(owned>=0) { RaiseCard(owned); return; }
         if(index<0) { Cards.Add(id); CardLevels.Add(1); Brands.Add(-1); }
         else
         {
             UnbindCard(Cards[index]);
             Memo[Cards[index]]=0;
+            Training[Cards[index]]=0;
             if(SealCard==Cards[index]) SealCard=-1;
             Cards[index]=id; CardLevels[index]=1; Brands[index]=-1;
         }
@@ -629,17 +670,23 @@ public sealed partial class Run
         }
         NextMatch();
     }
-    // Proof only: an advance and its finger without playing down to an empty purse.
-    internal void ForceRush()
+    // Record what was actually paid before the ledger can gain a level.
+    void TakeRush()
     {
         Rushed=true;
-        Gold+=RushPaid;
+        rushReceived=Math.Min(int.MaxValue-Gold,RushQuote);
+        Gold+=rushReceived;
         Due+=RushCost;
         Rush++;
         Fingers=Math.Min(MaxFingers,Fingers+1);
+        if(Cards.Contains(Collateral))TrainCard(Collateral);
     }
+    // Proof only: an advance and its finger without playing down to an empty purse.
+    internal void ForceRush()=>TakeRush();
     void NextMatch()
     {
+        if(MoreBouts)Bout++;
+        else {CalendarDay++;Bout=1;BoutsToday=ScheduledCount();}
         Match.PlanDay(PendingRoyal,FreedKind,BribeKind,BribeTarget,CoercedKind);
         Match.NextDay();
         StartSideDay();
@@ -651,15 +698,8 @@ public sealed partial class Run
         ResetPayout();
         Survival=Actions=Pot=Forfeit=settledOdds=0;
         // Nobody sits out a match. The lender covers an empty purse at his price.
-        Rushed=Gold<MinStake;
-        if(Rushed)
-        {
-            // The lender takes a finger as collateral for every advance.
-            Gold+=RushPaid;
-            Due+=RushCost;
-            Rush++;
-            Fingers=Math.Min(MaxFingers,Fingers+1);
-        }
+        if(Gold<(Series?UnitStake:MinStake)) TakeRush();
+        else Rushed=false;
         // Keep the last wager size as the default, limited to what is left.
         Stake=Limit(Stake);
         ClearDay();

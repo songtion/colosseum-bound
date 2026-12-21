@@ -287,7 +287,8 @@ public sealed partial class Run
     }
 
     // Hand a card to the lender for half its price per level, off the debt.
-    public int PawnValue(int slot) => (Traits[Cards[slot]].Price+(Rare(Cards[slot])?6:0))*CardLevels[slot]/2;
+    public int PawnValue(int slot) => (int)Math.Min(int.MaxValue,
+        (Traits[Cards[slot]].Price+(Rare(Cards[slot])?6L:0))*CardLevels[slot]/2);
     public bool CanPawn(int slot) => Phase==Phase.Shop && Due>0 && slot>=0 && slot<Cards.Count && Cards[slot]!=Plank && !BloodBound(Cards[slot]);
     public bool Pawn(int slot)
     {

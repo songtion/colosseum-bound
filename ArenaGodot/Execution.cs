@@ -97,7 +97,7 @@ public partial class Game
             pen.DrawLine(new(505,325+dy),new(1095,325+dy),new Color(Bronze,fade),2);
             Text("사   망",800,405+dy,82,new Color(Red,fade));
             pen.DrawLine(new(505,478+dy),new(1095,478+dy),new Color(Bronze,fade),2);
-            Text($"{match.Day}일 차    ·    미납 {run.Due}G    ·    잔액 {run.Gold}G",800,538+dy,24,new Color(Soft,fade));
+            Text($"{run.CalendarDay}일 차    ·    미납 {run.Due}G    ·    잔액 {run.Gold}G",800,538+dy,24,new Color(Soft,fade));
         }
         if(Executing)return;
         if(run.CanRetryStarter)DrawRetry();

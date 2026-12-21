@@ -35,6 +35,10 @@ using System.Text.Json;
     if (r.MaxHp != g.MaxHp || r.Hp != g.Hp || restored.Fighters[0].Strength != f.Strength)
         throw new InvalidOperationException("attribute points lost on restore");
 }
+if(args.FirstOrDefault()=="growth"){GrowthChecks.RunAll();return;}
+if(args.FirstOrDefault()=="series"){SeriesChecks.RunAll();return;}
+if(Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY")==null)SeriesChecks.RunAll();
+if(Environment.GetEnvironmentVariable("ARENA_ECONOMY_ONLY")==null)GrowthChecks.RunAll();
 // The fixtures below replay seeded fights recorded before matchups and attribute points existed.
 Battle.Matchups = false;
 Battle.Attributes = false;

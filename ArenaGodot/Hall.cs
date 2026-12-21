@@ -237,7 +237,7 @@ public partial class Game
         if(station==Station.Ledger){DrawDeskScene();DrawWallet();return;}
         DrawWallet();
         Box(new(1184,21,387,60),Ink,Bronze);
-        Text($"{match.Day}일 차    /    "+(run.Due==0?"상환 완료":run.Remaining==0?"오늘 자정 마감":run.Deadline+"일 차 마감"),1378,51,22,White);
+        Text($"{run.CalendarDay}일 차    /    "+(run.Due==0?"상환 완료":run.Remaining==0?"오늘 자정 마감":run.Deadline+"일 차 마감"),1378,51,22,White);
         if(station==Station.Walk)
         {
             void Tag(Vector3 p,string label)
@@ -267,9 +267,9 @@ public partial class Game
         Text("검투장 입구",800,638,28,Red);
         string line=run.DeadlinePassed?(run.Gold<run.Due?"빚을 못 갚았다. 이 문을 열면 사채업자가 네 목숨을 거둔다.":"오늘이 기한이다. 사채업자에게 먼저 빚을 갚아야 한다.")
             :renew?"이 계약의 마지막 경기였다. 다음 계약서에 서명하자."
-            :run.PendingRoyal>0?$"제{match.Day+1}일    /    {Run.RoyalRule(run.PendingRoyal)}"
-            :run.CanRenew?$"다음 경기를 치르면 조기 종료 보상이 줄어든다.   ·   남은 경기 {run.Remaining}회"
-            :$"제{match.Day+1}일   /   기본 생존 {match.GoalOn(match.Day+1)}명  ·  입장 후 계약과 공용주 적용";
+            :run.PendingRoyal>0?$"제{run.CalendarDay+1}일    /    {Run.RoyalRule(run.PendingRoyal)}"
+            :run.CanRenew?$"다음 경기를 치르면 조기 종료 보상이 줄어든다.   ·   남은 기간 {run.Remaining}일"
+            :$"제{run.CalendarDay+1}일   /   기본 생존 {match.GoalOn(match.Day+1)}명  ·  입장 후 계약과 공용주 적용";
         Text(line,800,700,22,White,0,1008);
         if(!run.DeadlinePassed)Text(SideGateLine(),800,737,17,Cyan,0,985);
         Button(HallOk,renew?"재계약":run.DeadlinePassed?"미납한 채 나가기":"철문 열기",Red,23,!run.DeadlinePassed||run.Gold<run.Due);

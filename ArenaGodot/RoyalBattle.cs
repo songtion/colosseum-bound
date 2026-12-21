@@ -43,7 +43,7 @@ public sealed partial class Battle
     bool _timedRelic;
     public float FloorScale=>Royal!=6 ? 1 : _ticks>=960 ? .8f : _ticks>=480 ? .9f : 1;
 
-    static bool LegalPlan(DayPlan p) => p is {Day:>=2 and <=64,Royal:>=0 and <=6,
+    static bool LegalPlan(DayPlan p) => p is {Day:>=2 and <=MaxReplayBouts,Royal:>=0 and <=6,
         Freed:>=-1 and <8, Bribe:>=-1 and <8, Target:>=-1 and <8, Coerced:>=-1 and <8}
         && (p.Bribe==-1 ? p.Target==-1 : p.Target>=0 && p.Bribe!=p.Target)
         && (p.Freed<0 || (p.Freed!=p.Bribe && p.Freed!=p.Target && p.Freed!=p.Coerced))
@@ -59,7 +59,7 @@ public sealed partial class Battle
 
     void ReadPlans(State s)
     {
-        if(s.Plans is {Length:>64} || s.OrderVersion is <0 or >1)throw new InvalidDataException("Invalid match timeline");
+        if(s.Plans is {Length:>MaxReplayBouts} || s.OrderVersion is <0 or >1)throw new InvalidDataException("Invalid match timeline");
         if(s.Plans==null)return;
         int last=1;
         foreach(var p in s.Plans)

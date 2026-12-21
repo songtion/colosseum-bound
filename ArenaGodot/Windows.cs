@@ -53,7 +53,7 @@ public partial class Game
         Box(new(724,75,850,532),new("22141b"),Bronze);
         Box(new(730,10,686,55),Ink,Brass);
         Text("지하 자판기",759,38,24,White,-1);
-        Text($"{match.Day}일 차   /   계약 {run.Round+1} · {Run.Debts.Length}",1040,38,20,Soft);
+        Text($"{run.CalendarDay}일 차   /   계약 {run.Round+1} · {Run.Debts.Length}",1040,38,20,Soft);
         Coin(new(1248,38),15);DrawBalance(1392,38);
         Text("카드 매입",754,116,25,Brass,-1);
         Text("카드 3장 동시 교체",1304,116,17,Soft,1);
@@ -78,102 +78,14 @@ public partial class Game
             pen.DrawLine(new(x+14,y+137),new(r.End.X-14,y+137),Bronze);
             Paragraph(c.Explain,x+16,y+162,17,229,White,3,25);
             // What the purchase changes for this rack.
-            string note=level>=Run.MaxCardLevel?"최대 레벨":level>0?CardUpgrade(id,level+1):"새 카드";
+            string note=level>0?CardUpgrade(id,NextCardLevel(level)):"새 카드";
             pen.DrawRect(new(x+10,r.End.Y-41,165,31),new Color("241916"));
             Text(note,x+92,r.End.Y-26,16,level>0?Yellow:Soft,0,157);
             Button(ShredBtn(i),run.ShredPrice==0?"분쇄":"분쇄 "+run.ShredPrice+"장",new Color("7d7468"),14,run.CanShred(i) && run.Tickets>=run.ShredPrice);
         }
-        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":"한 경기에서 서로 다른 카드가 터지면 연계가 올라. 같은 카드를 사면 레벨이 올라";
+        string tip=run.Selection>=0?"아래에서 교체할 카드 선택  ·  우클릭 취소":$"발동한 경기마다 도장 1개  ·  도장 {Run.TrainingGoal}개 또는 같은 카드 구매 시 레벨 +1";
         DrawGoodsRow(ref tip);
         Text(tip,1152,575,18,run.Selection>=0 || goodAim>=0?Yellow:Soft,0,790);
-    }
-    void Inspect(Fighter f)
-    {
-        const float K=.77f,w=688;
-        bool enchanted=match.Royal==5 && f.HasArt;
-        bool ordered=f.Pressured || f.Kind==match.Bribed;
-        float extra=(enchanted || ordered) ? 45 : 0,h=432+extra;
-        var p=actors[f.Kind].Base;
-        float gap=56,x=Math.Clamp(p.X>800?p.X-w*K-gap:p.X+gap,10,1590-w*K),y=126-extra*K;
-        V At(float px,float py)=>new(x+px*K,y+py*K);
-        void Fill(float px,float py,float pw,float ph,Color c)=>pen.DrawRect(new(At(px,py),new V(pw,ph)*K),c);
-        void Put(string s,float px,float py,int size,Color c,int anchor=0,float max=1000)
-        {
-            var a=At(px,py);
-            Text(s,a.X,a.Y,Mathf.RoundToInt(size*K),c,anchor,max*K);
-        }
-        Box(new(x,y,w*K,h*K),new("1a1213"),Brass);
-        Put((f.Legend?"★ ":"")+f.Name+(f.Survived>0?" "+Roman(f.Survived+1):"")+"  ·  "+f.Job,24,32,25,f.Legend?LegendGold:White,-1,300);
-        Put(f.Profile+"  /  "+f.Weapon,w-21,32,18,Soft,1,330);
-        int power=RankOf(f,g=>g.Power),life=RankOf(f,g=>g.MaxHp);
-        Put($"전투력 {f.Power}",24,76,21,White,-1,140);
-        Put($"({power}위)",172,76,21,RankColor(power),-1,70);
-        Fill(256,62,360,28,Ink);
-        Fill(259,65,354f*f.Hp/f.MaxHp,22,new Color("99212f"));
-        Put($"HP {f.Hp} / {f.MaxHp}",436,76,17,White);
-        Put($"({life}위)",w-21,76,19,RankColor(life),1,60);
-        // 공격력 and 방어력 sit under the health bar; the stat block shows only 힘/민첩/지능.
-        int atk=RankOf(f,g=>g.Attack),def=RankOf(f,g=>g.Defense);
-        Put("공격력",256,108,17,Soft,-1,60);
-        Put(f.Attack.ToString(),316,108,18,White,-1,44);
-        Put($"({atk}위)",352,108,17,RankColor(atk),-1,60);
-        Put("방어력",446,108,17,Soft,-1,60);
-        Put(f.Defense+"%",506,108,18,White,-1,44);
-        Put($"({def}위)",548,108,17,RankColor(def),-1,60);
-        var tags=Tags(f);
-        float tx=24;
-        void Chip(string s,Color c)
-        {
-            float cw=24+s.Length*17;
-            Fill(tx,128,cw,30,new Color(c.R*.25f,c.G*.25f,c.B*.25f));
-            Fill(tx,128,cw,2,c);
-            Put(s,tx+cw/2,143,17,c,0,cw);
-            tx+=cw+10;
-        }
-        if(f.Legend)Chip("전설",LegendGold);
-        foreach(var t in tags.Strong)Chip(t,RankGood);
-        if(tags.Weak!=null)Chip(tags.Weak,RankBad);
-        if(!f.Legend && tags.Strong.Length==0 && tags.Weak==null)Chip("평범",Soft);
-        pen.DrawLine(At(22,174),At(w-22,174),Bronze,2);
-        void Stat(int i,string key,string value,Func<Fighter,float> rank)
-        {
-            float sx=24+i*222,sy=204;
-            int r=RankOf(f,rank);
-            Put(key,sx,sy,19,Soft,-1,60);
-            Put(value,sx+112,sy,22,White,1,56);
-            Put($"({r}위)",sx+124,sy,18,RankColor(r),-1,70);
-        }
-        Stat(0,"힘",f.Strength.ToString(),g=>g.Strength);
-        Stat(1,"민첩",f.Agility.ToString(),g=>g.Agility);
-        Stat(2,"지능",f.Intellect.ToString(),g=>g.Intellect);
-        pen.DrawLine(At(22,234),At(w-22,234),Bronze,2);
-        void Ability(int i,string label,string name,string detail,Color tint)
-        {
-            float sy=262+45*i;
-            Fill(16,sy-20,w-32,40,i%2==0?Ink:new Color("241916"));
-            Fill(16,sy-19,4,38,tint);
-            Put(label,31,sy,17,Soft,-1,74);
-            Put(name,112,sy,19,tint,-1,170);
-            Put(detail,294,sy,17,White,-1,372);
-        }
-        if(f.HasArt)
-            Ability(0,"공격",f.ArtName+"  "+f.ArtCooldown.ToString("0.#")+"초",f.ArtDesc,ArtTint);
-        else
-            Ability(0,"공격",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
-        Ability(1,"스킬",f.Skill+"  "+f.Cooldown.ToString("0.#")+"초",f.SkillDesc,Brass);
-        Ability(2,"패시브",f.EquippedPassive+(f.PassiveSpent?" · 소진":" · 1회"),f.EquippedTrigger,PassiveTint);
-        Ability(3,"성격",f.Personality,f.PersonalityDesc,Cyan);
-        if(enchanted)
-            Ability(4,"무기고",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
-        else if(ordered)
-        {
-            var target=match.Fighters.Find(g=>g.Kind==match.BribeTarget);
-            if(f.Pressured)
-                Ability(4,"거래","협박","첫 6초간 근접 우선 · 방어력 −20%",Red);
-            else
-                Ability(4,"거래","매수","첫 6초간 "+target?.Name+" 추격"+(f.Personality=="앙심"?" · 피격 시 보복":""),Yellow);
-        }
-        if(run.Cards.Count>0)FitStamps(f);
     }
     void DrawEnding()
     {
@@ -181,7 +93,7 @@ public partial class Game
         Box(new(791,211,733,444),Dark,Brass);
         Text("전액 상환",1157,299,51,Yellow);
         Text("빚은 끝났어. 오늘부턴 자네 돈이야.",1157,397,25,White);
-        Text($"{match.Day}일 차   ·   남은 빚 {run.Due}G   ·   잔액 {run.Gold}G",1157,464,22,Soft);
+        Text($"{run.CalendarDay}일 차   ·   남은 빚 {run.Due}G   ·   잔액 {run.Gold}G",1157,464,22,Soft);
         Button(EndBtn,"시작 메뉴",Red,29);
     }
     void DrawHelp()
@@ -190,13 +102,13 @@ public partial class Game
         Box(new(299,106,1002,679),Dark,Brass);
         Text("콜로세움 바운드",800,165,36,Yellow);
         string[] rows={
-            "검투사 위에 마우스를 올려 기술을 확인해. 지목한 선수가 죽이거나 죽을 때 화면이 다가가며 느려져.",
+            "선수 위에 마우스를 올려 정보를 확인해. 클릭하면 베팅과 함께 정보창이 고정돼. 빈 곳을 클릭하면 창만 닫혀.",
             "전투력은 스킬과 성격을 빼고 계산해. 약할수록 배당이 높아.",
             "상성: 힘(강타·중갑) > 민첩(관통·경갑) > 지능(마법·천옷) > 힘. 유리하면 피해 ×1.2, 불리하면 ×0.85.",
-            $"한 선수에게 베팅. 기본 판돈은 최소 {Run.MinStake}G 또는 잔액 {Run.FloorOfPurse}% 중 큰 금액부터. 올인 허가증을 받으면 잔액 전부 베팅 가능.",
+            run?.Series==true?"매 경기 한 명을 선택한다. 판돈은 계약마다 고정되며 하루 마지막 경기 후 지하실로 돌아간다.":$"한 선수에게 베팅. 기본 판돈은 최소 {Run.MinStake}G 또는 잔액 {Run.FloorOfPurse}% 중 큰 금액부터. 올인 허가증을 받으면 잔액 전부 베팅 가능.",
             "생존 보상은 (판돈 + 카드 수당 × 최종 연계 + 판 위 보너스) × 배당. 판돈 비례 보상은 베팅이 확정된 금액 기준.",
             "첫 상점에서 먼저 산 시작 카드의 동작을 이으면 다음 경기 한 번, 판돈의 40%가 판 위에 추가돼.",
-            "같은 카드를 또 사면 레벨이 올라. 큰손·전 재산·소심한 도박꾼은 판돈에 따라 배수를 올려. 목숨값은 처치할 때마다 연계 수당을 더해.",
+            $"카드가 발동한 경기마다 탈락해도 도장 1개. {Run.TrainingGoal}개 모으면 레벨 +1. 같은 카드를 또 사면 도장은 그대로 두고 즉시 레벨 +1.",
             "관중 열기가 가득 차면 열광이 터져. 앵콜 같은 열광 카드와 조항이 이때 돈을 벌어.",
             "경기가 끝나면 점수판에서 기록 카드가 터져. 칭호는 관련 카드나 조항이 있을 때만 돈이 돼.",
             "재계약마다 쪽지 3장 중 1장 선택. 흰 쪽지는 계속 유지되고 붉은 쪽지는 다음 계약에 적용돼. 밀랍에 마우스를 올리면 효과 확인.",

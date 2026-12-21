@@ -73,19 +73,35 @@ public sealed partial class Run
     // the keg's fuse, the culture's strength, the attendance streak.
     public readonly int[] Memo = new int[Traits.Length];
 
-    // A duplicate is worth more than a second card: every level adds two shares.
-    public static readonly int[] LevelPay={1,3,5,7,9,11};
-    public static int LevelRate(int level) => LevelPay[Math.Clamp(level,1,MaxCardLevel)-1];
+    // One seal per active match, independent of how many fighters, hits or
+    // repricings were involved. Progress belongs to the owned card, not its slot.
+    public const int TrainingGoal=3;
+    public readonly int[] Training=new int[Traits.Length];
+    public int TrainingMask => Phase is Phase.Fight or Phase.Result ? payout?.ActiveSlots??0 : 0;
+    public int RaisedMask => Phase==Phase.Result ? payout?.RaisedSlots??0 : 0;
+    bool TrainCard(int id)
+    {
+        int slot=Slot(id);
+        if(slot<0 || CardLevels[slot]>=MaxCardLevel)return false;
+        if(++Training[id]<TrainingGoal)return false;
+        Training[id]=0;
+        return RaiseCard(slot);
+    }
+
+    // Duplicates and training use the same progression. Each level adds two shares.
+    public static int LevelRate(int level) => (int)Math.Clamp(2L*level-1,1,int.MaxValue);
     public int CardValue(int slot) => CardValueFor(slot,Pick);
-    int CardValueFor(int slot,Fighter fighter)
+    public int CardValueAtLevel(int slot,int level) => CardValueFor(slot,Pick,level);
+    int CardValueFor(int slot,Fighter fighter,int? level=null)
     {
         int id=Cards[slot];
         long gain=id==HeadPrice?HeadUnit(Stake):Traits[id].Gain+(id==Whetstone?Memo[id]:0);
         if(id!=23 && Phase==Phase.Fight && fighter!=null && wagers[fighter.Kind].FirstHit && Cards.Contains(23)) gain++;
-        return (int)Math.Min(int.MaxValue,gain*LevelRate(CardLevels[slot])*(id==TwinCard?2:1));
+        return (int)Math.Min(int.MaxValue,gain*LevelRate(level??CardLevels[slot])*(id==TwinCard?2:1));
     }
     // Cards without a wage grow by half a step a level.
-    public double Boost(int slot) => 1+.5*(Math.Clamp(CardLevels[slot],1,MaxCardLevel)-1);
+    public static double LevelBoost(int level) => 1+.5*(Math.Max(1,level)-1);
+    public double Boost(int slot) => LevelBoost(CardLevels[slot]);
     int Slot(int id) => Cards.IndexOf(id);
 
     // A paid slot joins once for this match. Further payments, including
@@ -144,7 +160,7 @@ public sealed partial class Run
         if((s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
             Add((Match.BestStreak[pick.Kind]>=3?3:1)*Boost(s),"연쇄 살인",s);
         if((s=Slot(Cocktail))>=0 && w.Mix) Add(Boost(s),"칵테일",s);
-        if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05,"맹독 배양",s);
+        if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05*Boost(s),"맹독 배양",s);
         if(slot+1<Cards.Count && Cards[slot+1]==Ledger) Add(Boost(slot+1),"장부 조작",slot+1);
         double rate=(1+extra)*NoteMult(slot,pick,why);
         void Multiply(double factor,string name)
@@ -385,12 +401,16 @@ public sealed partial class Run
         Forfeit=Pot;
         Pot=0;
         if(Forfeit>0) OnForfeit?.Invoke(Forfeit);
-        int share=(will>=0?30+10*(CardLevels[will]-1):0)+(Has(Perk.Condolence)?25:0);
-        share=Math.Min(SalvageCap,share);
+        int willLevel=will>=0?CardLevels[will]:0;
+        int share=(int)Math.Min(SalvageCap,(will>=0?20+10L*willLevel:0)+(Has(Perk.Condolence)?25:0));
         int recovered=(int)((long)earned*share/100);
         if(recovered>0)
-            Pay(pick,"유언장",recovered,will>=0?1<<will:0,opponent:killer,
-                terms:$"판 위의 돈 {earned}G × {share}%");
+        {
+            // Keep the salvage limit. Higher ranks pay an independent stake bonus.
+            long bonus=((long)TotalStake*Math.Max(0,willLevel-4)+5)/10;
+            Pay(pick,"유언장",(int)Math.Min(int.MaxValue,recovered+bonus),will>=0?1<<will:0,opponent:killer,
+                terms:$"판 위의 돈 {earned}G × {share}%"+(bonus>0?$" + 판돈 보너스 {bonus}G":""));
+        }
         // A single card's wage travels to tomorrow, not the link multiplier
         // or a second guaranteed refund. Never carry money already recovered.
         if(Has(Perk.Keepsake))KeepsakeGold=Math.Min(best,Math.Max(0,earned-recovered));
@@ -441,8 +461,8 @@ public sealed partial class Run
     {
         double extra=0;
         int s;
-        if((s=Slot(Billboard))>=0) extra+=Math.Min(1,.25*pick.Kills*Boost(s));
-        if((s=Slot(Attendance))>=0) extra+=Math.Min(1,.25*Memo[Attendance]*Boost(s));
+        if((s=Slot(Billboard))>=0) extra+=.25*Math.Min(4,pick.Kills)*Boost(s);
+        if((s=Slot(Attendance))>=0) extra+=.25*Memo[Attendance]*Boost(s);
         if(ScribeCup) extra+=1;
         return 1+extra;
     }
@@ -498,7 +518,7 @@ public sealed partial class Run
         if(js>=0 && payout.Links>=4)
         {
             Pay(pick,"대박 정산",(int)Math.Min(int.MaxValue,earned*CardLevels[js]),1<<js,
-                terms:$"카드 수익 {earned}G ×{CardLevels[js]+1}");
+                terms:$"카드 수익 {earned}G ×{CardLevels[js]+1L}");
         }
     }
 
@@ -542,8 +562,8 @@ public sealed partial class Run
             int id=Cards[i];
             long gold=Record(id,i);
             // The ghostwriter signs the card to its left a second time.
-            if(id==Ghostwriter && i>0) gold=(long)(Record(Cards[i-1],i-1)*Boost(i));
-            else if(id is Billboard or Attendance && board>1) { mask|=1<<i; continue; }
+            if(id==Ghostwriter && i>0) gold=(long)Math.Min(int.MaxValue,Record(Cards[i-1],i-1)*Boost(i));
+            else if(id==Billboard && pick.Kills>0 || id==Attendance && Memo[Attendance]>0) { mask|=1<<i; continue; }
             if(gold<=0) continue;
             gold=values[i]=Rounded(gold*board*NoteMult(i,pick));
             mask|=1<<i;
@@ -556,7 +576,7 @@ public sealed partial class Run
         int eligible=Pot-w.StarterGold;
         if(pot>1 && eligible>0)
         {
-            int bonus=(int)Math.Min(int.MaxValue-Gold-Pot,(long)Math.Round(eligible*(pot-1)));
+            int bonus=Math.Min(int.MaxValue-Gold-Pot,Rounded(eligible*(pot-1)));
             if(bonus>0)
             {
                 int used=0;
@@ -573,6 +593,8 @@ public sealed partial class Run
                 if(Has(Perk.Gravity) && w.Falls>0)names.Add("중력의 축복");
                 if(Sworn(Oath.Glory) && titles.Count>=3)names.Add("황제의 총애");
                 payout.TableNames=string.Join("·",names);
+                payout.ActiveSlots|=used;
+                RememberCards(used);
                 payout.Flat+=bonus;
                 payout.TableBonus=bonus;
                 Pot+=bonus;
@@ -592,19 +614,27 @@ public sealed partial class Run
         if(pick.Alive && Cards.Contains(Attendance)) Memo[Attendance]=Math.Min(4,Memo[Attendance]+1);
         if(Cards.Contains(Streak)) Memo[Streak]=pick.Alive?Math.Min(99,Memo[Streak]+1):0;
         int s=Slot(Scalper);
-        if(s>=0)
+        if(s>=0 && w.LinkLen>=3)
         {
-            if(w.LinkLen>=3) GainTickets(CardLevels[s],"암표상");
+            GainTickets(CardLevels[s],"암표상");
+            payout.ActiveSlots|=1<<s;
+            RememberCards(1<<s);
         }
         s=Slot(Keg);
         if(s>=0 && Memo[Keg]>=5)
         {
+            // Remove the spent slot before granting progress to its neighbours.
+            int lower=(1<<s)-1;
+            payout.ActiveSlots=(payout.ActiveSlots&lower)|((payout.ActiveSlots>>1)&~lower);
             RemoveCard(s);
             GainTickets(2,"화약통 환급");
         }
+        for(int i=0;i<Cards.Count;i++)
+            if((payout.ActiveSlots&(1<<i))!=0 && TrainCard(Cards[i]))payout.RaisedSlots|=1<<i;
     }
     void RemoveCard(int slot)
     {
+        Training[Cards[slot]]=0;
         Memo[Cards[slot]]=0;
         if(SealCard==Cards[slot]) SealCard=-1;
         UnbindCard(Cards[slot]);
@@ -657,6 +687,7 @@ public sealed partial class Run
             Gold+=credited;
         }
         RememberCards(mask);
+        if(payout!=null)payout.ActiveSlots|=mask;
         OnPayment?.Invoke(new(who,key,basis,1,mask,credited)
         {
             Expression=expression, Opponent=opponent, Frenzy=frenzied, Pending=pending, Combo=combo>1?comboName:null, Factor=combo, Revalued=revalued,

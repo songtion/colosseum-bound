@@ -250,6 +250,7 @@ public partial class Game
         }
         pen.DrawLine(new(269,489),new(1331,489),Bronze,1);
         if(tip!=null)Text(tip,800,510,16,White,0,1028);
+        else if(run.TrainingMask!=0)DrawGrowthReceipt();
         else
         {
             Text("처치 · 도움 · 준 피해 최댓값은 금색으로 표시",281,510,15,Brass,-1);

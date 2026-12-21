@@ -152,13 +152,12 @@ public partial class Game
             }
             // A lifted card and its floating receipt share this header space.
             if(cardPulse[i]>0 || receiptTime[i]>.36f)continue;
-            bool leveled=run.CardLevels[i]>1;
-            string mark=paid?(run.ChainFactor>1?(leveled?"":$"{n}줄 ")+$"×{run.ChainFactor}":"발동")
+            string mark=paid?(run.ChainFactor>1?$"{n}줄 ×{run.ChainFactor}":"발동")
                 :n+1+"줄 대기";
             Color tint=paid?Yellow:Soft;
-            Text(mark,leveled?r.Position.X+34:r.GetCenter().X,r.Position.Y-2,14,tint,0,leveled?61:125);
+            Text(mark,r.GetCenter().X,r.Position.Y-2,14,tint,0,r.Size.X-8);
             if(paid)
-                pen.DrawRect(new(r.Position.X+8,r.Position.Y+5,leveled?52:r.Size.X-16,3),new Color(tint,.86f));
+                pen.DrawRect(new(r.Position.X+8,r.Position.Y+5,r.Size.X-16,3),new Color(tint,.86f));
         }
     }
     void DrawPocket()
@@ -610,7 +609,7 @@ public partial class Game
             float cx=r.GetCenter().X,y=r.Position.Y;
             DrawEtching(id,new(cx-60,y+16,120,120),Bronze);
             Text(Run.Traits[id].Name,cx,y+160,20,White,0,190);
-            Text("Lv"+run.CardLevels[i],cx,y+192,16,Cyan,0,190);
+            Text($"Lv{run.CardLevels[i]}  ·  도장 {run.Training[id]}/{Run.TrainingGoal}",cx,y+192,16,Cyan,0,190);
             pen.DrawLine(new(r.Position.X+18,y+216),new(r.End.X-18,y+216),Bronze,1);
             Text("빚 −"+Math.Min(run.Due,run.PawnValue(i))+"G",cx,y+252,24,Yellow,0,190);
         }

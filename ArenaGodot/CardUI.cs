@@ -72,7 +72,8 @@ public partial class Game
             guide=$"{Run.Traits[id].Name}  ·  {StarterAction(id)}  ·  다음 경기 1회 판돈의 40% 추가";
         else if(run.PartnerOf(run.SuggestedCard) is >=0 and var partner)
             guide=$"연계 추천   {Run.Traits[partner].Name} + {Run.Traits[run.SuggestedCard].Name}  ·  한 경기에서 둘 다 발동";
-        if(guide!=null)Text(guide,790,585,20,Yellow,0,716);
+        else guide="같은 카드를 사면 도장은 유지되고 즉시 레벨 +1  ·  카드를 팔거나 교체하면 성장 초기화";
+        Text(guide,790,585,20,Yellow,0,716);
     }
     static bool IsStakeCard(int id) => id is >=Run.HighRoller and <=Run.Cautious;
     string StakeEffect(int id,int level) => id switch
@@ -82,9 +83,114 @@ public partial class Game
         Run.Cautious=>$"첫 ×{run.StakeBoost(id,level)}",
         _=>$"×{run.StakeBoost(id,level):0.##}"
     };
-    string CardUpgrade(int id,int level) => IsStakeCard(id)
-        ? $"Lv{level} 강화  ·  {StakeEffect(id,level)}"
-        : $"Lv{level} 강화  ·  수당 ×{Run.LevelRate(level)}";
+    static int NextCardLevel(int level)=>(int)Math.Min(Run.MaxCardLevel,(long)level+1);
+
+    // Compare the unit that changes: a proc's wage, a multiplier step, or a
+    // non-gold reward. A multiplier card doesn't earn a flat wage of its own.
+    string CardEffect(int id,int level)
+    {
+        if(id==Run.HeadPrice && phase!=Phase.Shop && run.Cards.IndexOf(id) is >=0 and var head)
+            return run.CardValueAtLevel(head,level)+"G";
+        if(IsStakeCard(id))return StakeEffect(id,level);
+        var trait=Run.Traits[id];
+        if(trait.Gain>0)
+        {
+            int slot=run.Cards.IndexOf(id);
+            long wage=slot>=0?run.CardValueAtLevel(slot,level):Math.Min(int.MaxValue,(long)trait.Gain*Run.LevelRate(level));
+            return wage+"G";
+        }
+        double boost=Run.LevelBoost(level);
+        return id switch
+        {
+            21=>level<=4?$"{20+10*level}%":$"{Run.SalvageCap}% + 판돈 {10L*(level-4)}%",
+            24 or 40 or 65=>$"+{.5*boost:0.###}",
+            30 or 36=>$"×{1+boost:0.###}",
+            31=>$"티켓 {level}장",
+            37=>$"×{1+.5*boost:0.###}",
+            44=>$"+{5*boost:0.##}%",
+            50 or 56 or 60=>$"+{.25*boost:0.###}",
+            51=>$"+{.04*boost:0.###}",
+            59=>$"복제 ×{boost:0.##}",
+            61=>$"+{15L*level}G",
+            62 or 64=>$"×{1L+level}",
+            63=>$"+{boost:0.##}",
+            _=>trait.Badge
+        };
+    }
+    // Match the body to the current unit payout. Only the first gold token
+    // is a wage; later amounts can be a permanent increment or a refund.
+    string CardDescription(int id,int level)
+    {
+        var trait=Run.Traits[id];
+        string effect=CardEffect(id,level),text=trait.Explain;
+        if(trait.Gain>0)
+        {
+            string wage=trait.Gain+"G";
+            int at=text.IndexOf(wage,StringComparison.Ordinal);
+            if(at>=0)text=text[..at]+effect+text[(at+wage.Length)..];
+        }
+        if(level<=1)return text;
+        double boost=Run.LevelBoost(level);
+        return id switch
+        {
+            21=>$"탈락 시 판 위의 돈 {effect} 회수. 판돈 보너스는 회수액이 있을 때 지급",
+            24=>$"정타 10번마다 이번 경기 모든 카드 배수 {effect}",
+            30=>$"바로 왼쪽 카드 수당 {effect}. 대신 경기마다 남은 빚 +3%",
+            31=>$"한 경기에서 3줄 이상 연계하면 {effect} 지급",
+            33=>$"8초 내 연속 처치 시 {effect}. 더블이면 모든 카드 ×{1+boost:0.##}, 트리플이면 ×{1+3*boost:0.##}",
+            36=>$"경기장 바깥 20%에 서 있는 동안 모든 카드 {effect}",
+            37=>$"모든 카드 {effect}. 밀려나는 거리 1.5배. 분쇄·담보 불가",
+            40=>$"상대를 낙사시킬 때마다 판 위의 돈 전체 배수 {effect}",
+            41=>$"상태이상 2종이 동시에 걸리면 {effect}. 이후 그 경기 모든 카드 ×{1+boost:0.##}",
+            44=>$"상태이상 1회당 카드 수당 {effect}. 20회까지 누적",
+            48=>$"마지막 처치 시 {effect} · 단독 생존 시 판돈의 {750L*Run.LevelRate(level)}% 추가",
+            50=>$"처치 1회당 점수판 배수 {effect}. 한 경기 4회까지 적용",
+            51=>$"피해 100을 줄 때마다 판 위의 돈 전체 배수 {effect}",
+            54=>$"도움 1회당 {effect} · 도움왕이면 판돈의 {150L*Run.LevelRate(level)}% 추가",
+            56=>$"연속 생존 1회당 다음 점수판 배수 {effect}. 4회 누적. 탈락 시 초기화",
+            59=>$"바로 왼쪽 기록 카드의 점수판 수당 {effect}. 배수 카드는 제외",
+            60=>$"잘린 손가락 1개마다 모든 카드 배수 {effect}",
+            61=>$"다른 카드를 팔 때 판매 카드 레벨당 {effect} 지급",
+            62=>$"급전 수령액 {effect}. 추가 빚과 잘리는 손가락 수는 그대로",
+            63=>$"카드 지급마다 다음 카드 수당 배수 {effect}. 다음 경기에는 ×1로 초기화",
+            64=>$"4줄 이상 연계하고 생존하면 이번 경기 카드 수익 {effect}",
+            65=>$"연속 생존 1회당 카드 수당 배수 {effect}. 탈락하면 ×1로 초기화",
+            _=>text
+        };
+    }
+    string CardUpgrade(int id,int level)=>$"Lv{level} 강화  ·  {CardEffect(id,level)}";
+    bool PendingSeal(int slot)=>phase==Phase.Fight && slot>=0 && (run.TrainingMask & 1<<slot)!=0;
+    void SealMarks(V center,int count,bool pending)
+    {
+        for(int i=0;i<Run.TrainingGoal;i++)
+        {
+            var p=center+V.Right*(i-(Run.TrainingGoal-1)*.5f)*15;
+            bool earned=i<count, active=pending && i==count;
+            var tint=active?Cyan:earned?Yellow:Brass;
+            pen.DrawColoredPolygon(new[]{p+V.Up*6,p+V.Right*5,p+V.Down*6,p+V.Left*5},tint);
+            DrawOrnament(p,active?Cyan:earned?Yellow:Ink);
+        }
+    }
+    void CardGrowthTip(int id,Rect2 r,int slot,bool buying)
+    {
+        int level=slot<0?1:run.CardLevels[slot],next=NextCardLevel(level);
+        bool pending=PendingSeal(slot);
+        int marks=run.Training[id];
+        bool ready=pending && marks+1==Run.TrainingGoal;
+        float x=r.Position.X,y=r.End.Y-68;
+        pen.DrawLine(new(x+15,y),new(x+520,y),Bronze);
+        Text("도장",x+23,y+21,16,Soft,-1);
+        SealMarks(new(x+88,y+21),marks,pending);
+        pen.DrawLine(new(x+126,y+10),new(x+126,y+32),Bronze);
+        Text($"Lv{level}  {CardEffect(id,level)}",x+216,y+21,18,White,0,162);
+        Text("→",x+322,y+21,18,Brass);
+        Text($"Lv{next}  {CardEffect(id,next)}",x+430,y+21,18,ready?Cyan:Yellow,0,178);
+        string rule=buying && slot>=0?$"같은 카드 구매 시 즉시 Lv{next}  ·  도장 유지"
+            :id is 61 or 62?$"{(id==61?"다른 카드 판매":"급전 수령")}마다 도장 1개  ·  {Run.TrainingGoal}개 모으면 레벨 +1"
+            :pending?ready?"이번 경기 발동  ·  정산 시 레벨 +1":"이번 경기 발동  ·  탈락해도 정산 시 도장 +1"
+            :$"탈락해도 발동한 경기마다 도장 1개  ·  {Run.TrainingGoal}개 모으면 레벨 +1";
+        Text(rule,x+270,y+47,16,pending?Cyan:Soft,0,496);
+    }
 
     // Conditions are live while wagering and locked to the opening purse in combat.
     (string,Color) StakeCondition(int id)
@@ -109,7 +215,7 @@ public partial class Game
     void StakeCardTip(int id,Rect2 r,int owned,bool buying)
     {
         int current=owned<0?0:run.CardLevels[owned];
-        int level=Math.Clamp(current+(buying?1:0),1,Run.MaxCardLevel);
+        int level=buying?NextCardLevel(current):Math.Max(current,1);
         string rarity=Run.Traits[id].Rarity switch {2=>"희귀",1=>"고급",_=>"일반"};
         string status=buying && current>0 && level>current?$"Lv{current} → Lv{level}":$"{rarity} · Lv{level}";
         string boost=StakeEffect(id,level);
@@ -136,8 +242,7 @@ public partial class Game
         string link=head?"연계에 포함":"연계 카드 수는 그대로";
         if(phase==Phase.Shop)
         {
-            string offer=buying && current>0?$"{StakeEffect(id,current)} → {boost}":boost;
-            Text($"{offer}  ·  {link}",x+270,y+176,17,Yellow,0,506);
+            Text($"{boost}  ·  {link}",x+270,y+176,17,Yellow,0,506);
             return;
         }
         var (state,tint)=StakeCondition(id);
@@ -157,24 +262,29 @@ public partial class Game
         // Keep the formula and the source card visible even during a payout.
         // Put the shelf inspection to the right of the glass so all prices
         // and the other two cards remain visible when comparing them.
-        var r=saleSlot>=0 ? new Rect2(1038,106,540,height)
-            : phase==Phase.Shop ? PopupNear(new V(540,height))
-            : new Rect2(Math.Clamp(cx-270,18,1042),536-height,540,height);
+        float total=height+68;
+        var r=saleSlot>=0 ? new Rect2(1038,106,540,total)
+            : phase==Phase.Shop ? PopupNear(new V(540,total))
+            : new Rect2(Math.Clamp(cx-270,18,1042),536-total,540,total);
         float x=r.Position.X, y=r.Position.Y;
         Slab(new Rect2(r.Position+new V(5,6),r.Size).Grow(5),new Color(0,0,0,.6f));
         Box(r,new Color("1c1411"),Brass);
         DrawEtching(id,new(x+14,y+14,131,131),Bronze);
         int owned=run.Cards.IndexOf(id);
+        CardGrowthTip(id,r,owned,saleSlot>=0);
+        r.Size=new V(r.Size.X,height);
         Text(c.Name,x+163,y+34,25,White,-1,177);
         pen.DrawLine(new(x+162,y+58),new(x+520,y+58),Bronze,2);
         if(IsStakeCard(id)){StakeCardTip(id,r,owned,saleSlot>=0);return;}
-        string status=owned>=0?$"Lv{run.CardLevels[owned]}"+(run.CardLevels[owned]>1?$" (수당 ×{Run.LevelRate(run.CardLevels[owned])})":""):(Run.Rare(id)?"희귀":"");
+        string status=owned>=0?$"{c.Tag}  ·  Lv{run.CardLevels[owned]}":c.Rarity switch{2=>"희귀",1=>"고급",_=>"일반"};
+        if(owned>=0 && saleSlot>=0)status=$"보유 Lv{run.CardLevels[owned]}  ·  강화";
         if(offer)status=$"시작 · {c.Tag} · 티켓 2장";
         Text(status,x+519,y+34,19,Cyan,1,171);
+        string text=owned>=0?CardDescription(id,run.CardLevels[owned]):c.Explain;
         if(lesson)
         {
             if(example)Text(LastAction(id),x+163,y+82,18,Soft,-1,356);
-            Text(c.Explain,x+163,y+(example?111:86),18,White,-1,356);
+            Text(text,x+163,y+(example?111:86),18,White,-1,356);
             Text(StarterAction(id),x+163,y+(example?139:116),18,Yellow,-1,356);
             pen.DrawLine(new(x+15,r.End.Y-68),new(x+521,r.End.Y-68),Bronze);
             Text((example?"다음 경기 1회 · 판돈의 40%":$"이번 경기 1회 · 판돈의 40% (+{run.StarterBonusAmount}G)")+" · 생존 배당 적용",x+270,r.End.Y-46,18,Cyan,0,505);
@@ -184,7 +294,6 @@ public partial class Game
             return;
         }
         if(partner>=0)Text($"연계 추천  ·  {Run.Traits[partner].Name}와 같은 경기에서 발동",x+270,r.End.Y-24,18,Cyan,0,510);
-        string text=c.Explain;
         const int size=19;
         float Width(string str)=>font.GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
         if(Width(text)<=354)Text(text,x+163,y+100,size,White,-1,354);
@@ -295,19 +404,17 @@ public partial class Game
             DrawOrnament(new(x+side*52,y+141),trim);
         }
         int level=run.CardLevels[i];
-        bool fixedAmount=trait.Gain>0 || (id==Run.HeadPrice && phase!=Phase.Shop);
-        string badge=fixedAmount?run.CardValue(i)+"G":IsStakeCard(id)?StakeEffect(id,level):trait.Badge;
+        string badge=id==21 && level>4?$"+{10L*(level-4)}%":CardEffect(id,level);
         Text(badge,x,y+141,22,pulse>0?White:Yellow,0,66);
         if(run.TwinCard==id)Text("쌍둥이 ×2",x,y+12,14,Cyan,0,110);
-        if(level>1)
-        {
-            // A leveled card says so, and what it is worth, at a glance.
-            var tab=new Rect2(r.End.X-74,y-9,80,24);
-            Slab(tab.Grow(1),Ink,5);
-            Slab(tab,level>=Run.MaxCardLevel?Yellow:Brass,4);
-            string rank=IsStakeCard(id) && id!=Run.HeadPrice?"Lv"+level:"Lv"+level+"  ×"+Run.LevelRate(level);
-            Text(rank,tab.GetCenter().X,tab.GetCenter().Y,15,Ink,0,72);
-        }
+        // Chain, sale and fighter-fit marks all share the top edge. Put the
+        // level and a pending cyan seal on the foot of the etching instead.
+        bool pending=PendingSeal(i);
+        var tab=new Rect2(x-47,y+106,94,22);
+        Slab(tab.Grow(1),pending?Cyan:level>1?Brass:Bronze,5);
+        Slab(tab,Ink,4);
+        Text($"Lv{level}",x-22,y+117,15,level>1?Yellow:White,0,40);
+        SealMarks(new(x+21,y+117),run.Training[id],pending);
         Text(trait.Name,x,y+164,19,White,0,118);
         if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
         {

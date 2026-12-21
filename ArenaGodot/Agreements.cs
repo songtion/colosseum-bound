@@ -91,7 +91,7 @@ public sealed partial class Run
         Rush=0;
         Due=Principal;
         Gold=(int)Math.Min(int.MaxValue,(long)Gold+LastLoan);
-        Deadline=Match.Day+Term;
+        Deadline=CalendarDay+Term;
         // The clause chosen with the notes is written into the new pact.
         if(Clause>=0) AcceptDeal(Clause);
         Clause=DealCard=-1;

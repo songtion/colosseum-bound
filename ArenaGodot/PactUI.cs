@@ -100,7 +100,7 @@ public partial class Game
         string tickets="티켓 "+(run.RepayTickets+run.BonusTickets)+"장";
         if(run.BonusCopies==0 || renewing && replaceSlot==-2)return tickets;
         int card=run.BonusTrait, level=run.LevelOf(card);
-        int after=Math.Min(level+run.BonusCopies,Run.MaxCardLevel);
+        long after=Math.Min((long)level+run.BonusCopies,Run.MaxCardLevel);
         return tickets+"  +  "+Run.Traits[card].Name+(level==0?$" Lv{after}":$" Lv{level} → Lv{after}");
     }
     void DrawLedger()
@@ -110,7 +110,7 @@ public partial class Game
         Box(panel,new("160f0d"),Brass);
         Text($"제{run.Round+1}계약   /   {Run.Debts.Length}",281,509,21,Soft,-1);
         Text(run.CanRenew?"완납 증서":"사채업자의 장부",800,508,28,run.CanRenew?Yellow:White);
-        Text($"남은 경기  {run.Remaining}회",1318,509,20,Soft,1);
+        Text($"남은 기간  {run.Remaining}일",1318,509,20,Soft,1);
         pen.DrawLine(new(280,543),new(1320,543),Bronze,2);
         int extra=run.DealDebt+run.RushDebt;
         Text("원금 "+run.Principal+"G",303,575,21,Soft,-1);
@@ -120,7 +120,7 @@ public partial class Game
         Text("남은 빚 "+run.Due+"G",1301,575,23,run.Due==0?Green:Red,1,252);
         Box(new(282,610,1036,70),Ink,Bronze,false);
         bool early=run.RewardDays>0 && !FinalPact;
-        Text(early?$"{run.RewardDays}경기 포기 시":"계약 만료 시",309,645,21,Brass,-1,184);
+        Text(early?$"{run.RewardDays}일 포기 시":"계약 만료 시",309,645,21,Brass,-1,184);
         Text(BonusSummary(),531,645,22,Yellow,-1,484);
         if(early && run.BonusCopies>0)
         {
@@ -159,7 +159,7 @@ public partial class Game
         if(run.Clause>=0)
             Text("특약   "+Run.Deals[run.Clause].Name+"   ·   "+run.DealGain(run.Clause)+"   ·   "+run.DealCost(run.Clause),800,515,19,Red,0,1130);
         else Text("“판이 커졌어. 내 몫도 그만큼 커졌고. 카드와 쪽지로 불린 건 그대로 들고 가.”",800,515,19,White,0,1130);
-        Text((run.RewardDays>0?$"{run.RewardDays}경기 포기":"정상 만료")+"  ·  "+BonusSummary(),800,559,22,Brass,0,1130);
+        Text((run.RewardDays>0?$"{run.RewardDays}일 포기":"정상 만료")+"  ·  "+BonusSummary(),800,559,22,Brass,0,1130);
         if(MustExchange)
         {
             Text(Run.Traits[run.BonusTrait].Explain,800,596,18,White,0,1120);

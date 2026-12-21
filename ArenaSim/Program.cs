@@ -38,6 +38,7 @@ static class Sim
         for(int seed=1;seed<=runs;seed++)
         {
             var run=new Run(seed*7919);
+            if(args.Contains("--series"))run.BeginSeries();
             var rng=new Random(seed);
             run.OnPayment=p=>{
                 keys[p.Key]=keys.GetValueOrDefault(p.Key)+p.Gold;
@@ -47,7 +48,7 @@ static class Sim
             run.OnHazard=(h,strike)=>{ if(strike) hazards[h.Name.Split(' ').Last()]=hazards.GetValueOrDefault(h.Name.Split(' ').Last())+1; };
             run.OnDoom=()=>dooms++;
             int guard=0;
-            while(run.Phase is not (Phase.Won or Phase.Lost) && guard++<200)
+            while(run.Phase is not (Phase.Won or Phase.Lost) && guard++<400)
             {
                 if(run.Phase==Phase.Betting)
                 {
@@ -108,7 +109,7 @@ static class Sim
                         int q=run.BaseOdds(f), b=Array.FindIndex(cuts,c=>q<c);
                         seen[b]++; if(f.Alive){lived[b]++;paid[b]+=q/4.0;}
                     }
-                    if(run.Pick.Alive){ survived++; potSum+=run.Actions; incomeSum+=run.Actions+run.Survival; }
+                    if(run.Pick.Alive){ survived++; potSum+=run.SettledPot; incomeSum+=run.Actions+run.Survival; }
                 }
                 else if(run.Phase==Phase.Result) run.OpenShop();
                 else if(run.Phase==Phase.Shop)
@@ -135,6 +136,7 @@ static class Sim
                     run.Advance();
                 }
             }
+            if(run.Phase is not (Phase.Won or Phase.Lost))throw new Exception("simulation stalled");
             if(run.Phase==Phase.Won) cleared[^1]++;
             endGold+=run.Gold;
         }

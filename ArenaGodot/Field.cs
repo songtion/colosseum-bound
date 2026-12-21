@@ -22,6 +22,7 @@ public partial class Game
             Hit=Swing=Death=Evade=Charge=Block=Counter=Loft=0;
             Facing=-Math.Sign(f.Pos.X)*.52f;
             Body.Build(f);
+            Body.RefreshPortrait();
             Body.Scale=Vector3.One*TierSize[f.Tier];
             Show(true);
         }

@@ -11,6 +11,8 @@ dotnet run --project ArenaChecks -c Release -- 0
 dotnet run --project ArenaChecks -c Release
 ```
 
+카드 성장만 확인할 때는 `dotnet run --project ArenaChecks -c Release -- growth`를 실행한다. 세 경기에 걸친 자동 강화, 탈락과 생존, 카드 순서 변경, 경기 중 저장, 정산 후 이어하기, 6레벨 이후 수당과 고배율 정산을 검사한다.
+
 시드 수 뒤에 **상환금 여섯 개**와 카드 티켓 가격 비율을 차례로 지정할 수 있다. 상환금은 양의 정수 여섯 개를 쉼표로 구분한다. 두 번째 예시는 1차 상환금을 90G로 바꾸고 카드 가격을 현행의 75%로 반올림한다. 최소 가격은 티켓 한 장이다. 조정값은 기본 규칙 검사가 끝난 뒤 해당 실험에서만 적용한다.
 
 ```powershell

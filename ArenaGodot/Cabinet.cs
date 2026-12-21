@@ -17,6 +17,7 @@ public partial class Game
     // Raise or lower the wager in steps up to the limit, or jump to the limit.
     bool StakeClick()
     {
+        if(run.Series)return false;
         int before=run.Stake;
         if(StakeMinus.HasPoint(mouse))run.RaiseStake(-run.StakeStepNow);
         else if(StakePlus.HasPoint(mouse))run.RaiseStake(run.StakeStepNow);
@@ -122,6 +123,7 @@ public partial class Game
     }
     void StakeWheel(int direction)
     {
+        if(run.Series)return;
         int before=run.Stake;
         run.RaiseStake(direction*run.StakeStepNow);
         StakeSound(before,direction>0);
@@ -195,7 +197,8 @@ public partial class Game
     {
         DrawWallet();
         Box(new(589,7,422,60),Dark,Brass);
-        Text($"{match.Day}일 차",657,37,25,Yellow);Text(phase==Phase.Betting?"베팅 중":$"생존 {match.Alive}인",794,37,23,White);
+        Text($"{run.CalendarDay}일 차",657,37,25,Yellow);
+        Text(run.Series?$"{run.Bout}/{run.BoutsToday} 경기":phase==Phase.Betting?"베팅 중":$"생존 {match.Alive}인",794,37,23,White);
         Text("최종 "+match.Goal+"인",929,37,21,Cyan);
         pen.DrawLine(new(721,24),new(721,51),Bronze,2);pen.DrawLine(new(862,24),new(862,51),Bronze,2);
         Button(MenuButton,"메뉴",Bronze,18);
@@ -216,6 +219,15 @@ public partial class Game
                 Text(pick.Name+"  ·  "+pick.Job,74,585,22,Cyan,-1,330);
                 Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),576,585,23,Yellow,1,160);
             }
+            if(run.Series)
+            {
+                Box(new(597,559,471,54),Dark,Brass,false);
+                Coin(new(622,586),13);
+                Text($"판돈 {run.Stake}G",649,586,22,Yellow,-1,130);
+                Text(run.MoreBouts?$"오늘 남은 경기  {run.BoutsToday-run.Bout+1}회":"마지막 경기  ·  이후 상점",913,586,18,Cyan,0,269);
+            }
+            else
+            {
             Button(StakeMinus,"−"+run.StakeStepNow,Bronze,21,run.Stake>run.StakeFloor);
             Box(StakeBox,Dark,stakePulse>0?Yellow:Brass,false);
             Coin(new(StakeBox.Position.X+27,586),13);
@@ -223,6 +235,7 @@ public partial class Game
             DrawNotch();
             Button(StakePlus,"+"+run.StakeStepNow,Bronze,21,run.Stake<run.StakeLimit);
             Button(StakeAll,run.Stake>=run.StakeLimit?"회수":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
+            }
             DrawBetOutcomes();
             Button(MainBtn,"개전   ▶",Red,27,run.Bets.Count>0 && run.CanStartStake);
         }
@@ -262,7 +275,7 @@ public partial class Game
             {
                 Button(MainBtn,paused?"계속   ▶":"일시 정지   II",Red);
             }
-            else Button(MainBtn,"사채업자에게  ▶",Red,21);
+            else Button(MainBtn,run.MoreBouts?"다음 베팅  ▶":"사채업자에게  ▶",Red,21);
         }
     }
     string StakeLine()
@@ -299,14 +312,17 @@ public partial class Game
         }
         if(phase==Phase.Shop)
         {
-            Row(0,"빈손이면",$"급전 {run.RushGold}G · 빚 +{run.RushCost}G",Yellow);
+            Row(0,"빈손이면",$"급전 {run.RushPaid}G · 빚 +{run.RushCost}G",Yellow);
             Row(1,"생존 보상","(판돈 + 팟) × 배당",Cyan);
             Row(2,"탈락","판돈 몰수",Red);
+            Row(3,"도장 +1","카드 발동 경기마다",White);
+            Row(4,"레벨 +1",$"도장 {Run.TrainingGoal}개 또는 재구매",Yellow);
             return;
         }
         if(phase==Phase.Betting)
         {
-            Row(0,run.Has(Run.Perk.AllInPermit)?"올인 허가증":"판돈 범위",$"{run.StakeFloor}~{run.StakeLimit}G",White);
+            if(run.Series)Row(0,"경기 일정",run.FixtureList,White);
+            else Row(0,run.Has(Run.Perk.AllInPermit)?"올인 허가증":"판돈 범위",$"{run.StakeFloor}~{run.StakeLimit}G",White);
             if(run.Insured) Row(1,"보험료",$"−{run.InsuranceFee}G · 탈락 시 +{run.InsuranceRefund}G",Cyan);
             else if(run.TiedBand) Row(1,"공동 순위","표시된 좌석만 가능",Green);
             else if(run.RestrictedPick) Row(1,"계약 조건",run.Leashed?"4~6위만 베팅":"5~8위만 베팅",Red);

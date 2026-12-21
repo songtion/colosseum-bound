@@ -104,8 +104,11 @@ static class Extra
         Check(!cards.UseGood(0) && !cards.UseGood(0, 7) && cards.CardValue(0) == 10, "seal without a card");
         Check(cards.UseGood(0, 0) && cards.TwinCard == 3 && cards.CardValue(0) == 20 && cards.CardValue(1) == 2, "twin seal");
         Check(cards.UseGood(0, 1) && cards.LevelOf(0) == 2 && cards.CardValue(1) == 6 && cards.Pocket.Count == 0, "gilding");
-        var maxed = With(new Run(8), 100, new[] { 3 }, new[] { Run.Gilding }, new[] { Run.MaxCardLevel });
-        Check(!maxed.UseGood(0, 0) && maxed.Pocket.Count == 1, "gilding above the top level");
+        var gilded = With(new Run(8), 100, new[] { 3 }, new[] { Run.Gilding }, new[] { 6 });
+        gilded.Training[3] = 2;
+        Check(gilded.UseGood(0, 0) && gilded.LevelOf(3) == 7 && gilded.Training[3] == 2, "gilding beyond Lv6");
+        var maxed = With(new Run(8), 100, new[] { 3 }, new[] { Run.Gilding }, new[] { int.MaxValue });
+        Check(!maxed.UseGood(0, 0) && maxed.Pocket.Count == 1, "gilding must not overflow the save format");
         var brand = With(new Run(8), 100, new[] { 3, 0, 2 }, new[] { Run.Brand, Run.Brand });
         Check(brand.TagCountOf("연타")==2 && !brand.UseGood(0, 0) && !brand.UseGood(0, 1, 2) &&
             !brand.UseGood(0, 0, 0), "brand needs a card and a different tag");
@@ -750,6 +753,27 @@ static class Extra
         Check(clear.Pawn(0) && clear.Due == 0 && clear.CanRenew && !clear.CanPawn(0), "pawn above the debt");
         var bet = With(new Run(5), 50, new[] { 3 });
         Check(!bet.Pawn(0) && !bet.Shred(0), "pawn or shred outside the cellar");
+
+        // Selling and taking an advance each pay at the old level before training the utility card.
+        const int junker = 61, ledger = 62;
+        var sale = With(Shop(5, 0), 0, new[] { 0, junker, 3 }, levels: new[] { 2, 6, 1 });
+        sale.Training[junker] = sale.Training[0] = Run.TrainingGoal - 1;
+        Check(sale.SaleBonus(0) == 15 * 2 * 6 && sale.SaleBonus(1) == 0 && sale.LevelOf(junker) == 6, "Junker preview");
+        Check(sale.Sell(0) && sale.Gold == 15 * 2 * 6 && sale.LevelOf(junker) == 7 &&
+            sale.Training[junker] == 0 && sale.Training[0] == 0, "sale trains Junker and clears sold card");
+        Check(sale.Sell(1) && sale.Gold == 15 * (2 * 6 + 7) && sale.Training[junker] == 1, "new Junker rate");
+        int before = sale.Gold;
+        Check(sale.Sell(0) && sale.Gold == before && sale.Training[junker] == 0, "Junker cannot pay for itself");
+        var rich = With(Shop(5, 0), 0, new[] { 19, junker }, levels: new[] { int.MaxValue, int.MaxValue });
+        Check(rich.PawnValue(0) == int.MaxValue && rich.SellValue(0) == int.MaxValue &&
+            rich.Sell(0) && rich.Tickets == int.MaxValue && rich.Gold == int.MaxValue, "trading overflow");
+        var rush = With(Shop(5, 0), 0, new[] { ledger }, levels: new[] { 6 });
+        rush.Training[ledger] = Run.TrainingGoal - 1;
+        int quote = rush.RushGold * 7, debt = rush.Due + rush.RushCost;
+        Check(rush.RushPaid == quote && rush.LevelOf(ledger) == 6, "rush preview changed ledger");
+        rush.Advance();
+        Check(rush.Gold == quote && rush.RushPaid == quote && rush.Due == debt && rush.Fingers == 1 &&
+            rush.LevelOf(ledger) == 7 && rush.Training[ledger] == 0, "rush trains ledger after payment");
         Console.WriteLine($"Thinning OK | rare {rareMean:F1} against {commonMean:F1} per {shelves} shelves, shred, pool floor, pawn");
     }
 

@@ -382,11 +382,13 @@ public sealed partial class Battle
         }
     }
 
+    // Six contracts of up to four days with up to four bouts each.
+    const int MaxReplayBouts=96;
     public static Battle Restore(State state)
     {
         // Generous bounds above a full run, including long or heavily sponsored matches.
         const int maxTicks = 60 * 300;
-        if (state is null || state.Day is < 1 or > 64 || state.Ticks is < 0 or > maxTicks ||
+        if (state is null || state.Day is < 1 or > MaxReplayBouts || state.Ticks is < 0 or > maxTicks ||
             state.Pickups is null or { Length: > 8192 } || !double.IsFinite(state.Pending) ||
             state.Pending < -TickTolerance || state.Pending > (double)float.MaxValue * 60)
             throw new InvalidDataException("Invalid battle checkpoint.");
@@ -1021,12 +1023,16 @@ public sealed partial class Battle
         else if (!g.Active(6)) g.Push = dir * (crit ? 5.5f : 2.1f);
     }
 
+    const float DamageFloor=.87f, DamageSpread=.26f;
+    // Neutral, non-critical attack before armour, matchups and combat effects.
+    public static (int Min,int Max) BaseDamageRange(Fighter f) =>
+        ((int)MathF.Round(f.Attack*DamageFloor),(int)MathF.Round(f.Attack*(DamageFloor+DamageSpread)));
     private int RollDamage(Fighter f, Fighter g, float scale, out bool crit)
     {
         crit = f.Active(1) || _rng.NextSingle() < f.Crit;
         float pressure = 1f + .13f * Math.Max(0, Time - 23);
         float damage = f.Attack * (1 - .01f * g.Defense) * scale * (crit ? 1.5f : 1)
-            * (.87f + .26f * _rng.NextSingle()) * pressure * (f.Fury > 0 ? 1.3f : 1);
+            * (DamageFloor + DamageSpread * _rng.NextSingle()) * pressure * (f.Fury > 0 ? 1.3f : 1);
         return (int)MathF.Round(damage);
     }
 

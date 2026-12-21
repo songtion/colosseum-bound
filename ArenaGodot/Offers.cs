@@ -227,7 +227,7 @@ public sealed partial class Run
         if(o.Kind is 0 or 8 && o.Arg>=Cards.Count) return false;
         switch(o.Kind)
         {
-            case 0: CardLevels[o.Arg]=Math.Min(MaxCardLevel,CardLevels[o.Arg]+1); break;
+            case 0: if(!RaiseCard(o.Arg))return false; break;
             case 1: for(int i=0;i<ComboLevels.Length;i++) ComboLevels[i]++; break;
             case 2: PocketBonus++; break;
             case 4: Fortune=Math.Min(MaxLuck,Fortune+FortuneStep); break;

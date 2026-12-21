@@ -506,32 +506,41 @@ static class Econ
         Check(!r.NeedsExchange(0) && r.BuyTrait(0) && r.Cards.Count == 1 && r.LevelOf(first) == 2 &&
             r.Gold == cash && r.Tickets == tickets - r.CardPrice(first), "level up");
         var rack = Enumerable.Range(0, Run.Traits.Length).Where(id => id != second).Take(5).ToArray();
-        r = Run.Restore(r.Capture() with { Cards = rack, Brands = null, CardLevels = new[] { Run.MaxCardLevel, 1, Run.MaxCardLevel-1, 1, 1 }, Sale = new[] { rack[0], second, rack[2] } });
+        r = Run.Restore(r.Capture() with { Cards = rack, Brands = null, CardLevels = new[] { 6, 1, 100, 1, 1 }, Sale = new[] { rack[0], second, rack[2] } });
+        r.Training[rack[0]] = 1;
+        r.Training[rack[3]] = 2;
         cash = r.Gold; tickets = r.Tickets;
-        Check(!r.BuyTrait(0) && r.LevelOf(rack[0]) == Run.MaxCardLevel && r.Gold == cash, "level above the cap");
-        r = Run.Restore(r.Capture() with { Gold = cash, Sale = new[] { -1, second, rack[2] } });
-        Check(!r.NeedsExchange(2) && r.BuyTrait(2) && r.Cards.Count == 5 && r.LevelOf(rack[2]) == Run.MaxCardLevel, "level up in a full rack");
+        var limit = Run.Restore(r.Capture() with { CardLevels = new[] { int.MaxValue, 1, 100, 1, 1 } });
+        Check(!limit.BuyTrait(0) && limit.Tickets == tickets && limit.LevelOf(rack[0]) == int.MaxValue, "unrepresentable upgrade charged tickets");
+        Check(r.BuyTrait(0) && r.LevelOf(rack[0]) == 7 && r.Gold == cash && r.Tickets == tickets - r.CardPrice(rack[0]) &&
+            r.Training[rack[0]] == 1, "purchase beyond Lv6 preserves training");
+        Check(!r.NeedsExchange(2) && r.BuyTrait(2) && r.Cards.Count == 5 && r.LevelOf(rack[2]) == 101, "level up in a full rack");
         cash = r.Gold; tickets = r.Tickets;
         Check(r.NeedsExchange(1) && r.BuyTrait(1) && r.Selection == 1 && r.Gold == cash && r.Cards.SequenceEqual(rack),
             "full rack must ask for an exchange");
         Check(!r.Replace(7) && r.Replace(3) && r.Cards[3] == second && r.CardLevels[3] == 1 && r.Selection == -1 &&
-            r.Gold == cash && r.Tickets == tickets - r.CardPrice(second) && r.Sale[1] == -1, "exchange");
+            r.Gold == cash && r.Tickets == tickets - r.CardPrice(second) && r.Sale[1] == -1 &&
+            r.Training[rack[3]] == 0 && r.Training[second] == 0, "exchange resets training");
         r = Resume(r);
-        Check(r.Cards[3] == second && r.CardLevels.SequenceEqual(new[] { Run.MaxCardLevel, 1, Run.MaxCardLevel, 1, 1 }), "rack after restore");
-        // Maxed cards leave the shelf.
+        Check(r.Cards[3] == second && r.CardLevels.SequenceEqual(new[] { 7, 1, 101, 1, 1 }) && r.Training[rack[0]] == 1, "rack after restore");
+        // Level alone must not remove a card from a legal shelf, including across days.
+        r = Run.Restore(r.Capture() with { Banned = Enumerable.Range(Run.MinPool, Run.Traits.Length - Run.MinPool).ToArray() });
         r.Advance();
+        bool returned = false;
         for (int day = 0; day < 2; ++day)
         {
             PlayToShop(r);
             r = Run.Restore(r.Capture() with { Gold = 1000 });
+            var baseline = Run.Restore(r.Capture() with { CardLevels = Ones(r.Cards.Count) });
             for (int i = 0; i < 12; ++i)
             {
-                Check(!r.Sale.Contains(rack[0]) && !r.Sale.Contains(rack[2]), "maxed card on the shelf");
-                r.Shuffle();
+                Check(r.Shuffle() && baseline.Shuffle() && r.Sale.SequenceEqual(baseline.Sale), "shelf lost high-level card");
+                returned |= r.Sale.Contains(rack[0]) || r.Sale.Contains(rack[2]);
             }
             if (r.Remaining > 0) r.Advance();
         }
-        Console.WriteLine($"Shop OK | {shelves} shelves of three cards, level up, cap, exchange | {string.Join(" ", counts)}");
+        Check(returned, "high-level upgrades missing from the shelf");
+        Console.WriteLine($"Shop OK | {shelves} shelves of three cards, levels beyond 6, exchange | {string.Join(" ", counts)}");
     }
 
     public static void TestDebt()
@@ -639,7 +648,11 @@ static class Econ
         Bad(state with { Cards = new[] { 0, Run.Traits.Length } }, "unknown card");
         Bad(state with { Brands = null, CardLevels = new[] { 1 } }, "level count");
         Bad(state with { Brands = null, CardLevels = new[] { 0, 1 } }, "level zero");
-        Bad(state with { Brands = null, CardLevels = new[] { 1, Run.MaxCardLevel + 1 } }, "level above the cap");
+        Bad(state with { Brands = null, CardLevels = new[] { 1, -1 } }, "negative level");
+        Bad(state with { Training = new[] { -1 } }, "negative training");
+        Bad(state with { Training = new[] { Run.TrainingGoal } }, "unapplied training");
+        Bad(state with { Training = new int[Run.Traits.Length + 1] }, "unknown training ID");
+        Check(Run.Restore(state with { Training = null }).Training.All(n => n == 0), "legacy save has training");
         Bad(state with { Cards = new[] { 0, 1, 2, 3, 4, 5 }, Brands = null, CardLevels = Ones(6) }, "six cards");
         Bad(state with { Sale = new[] { 1, 1, 2 } }, "duplicate stock");
         Bad(state with { Sale = new[] { 1, 2 } }, "short shelf");
@@ -695,9 +708,10 @@ static class Econ
         var owned = new Run(71);
         PlayToShop(owned);
         rack[4] = bonus;
-        owned = Run.Restore(owned.Capture() with { Gold = owned.Due, Cards = rack, Brands = null, CardLevels = Ones(5) });
-        Check(owned.Repay() && !owned.BonusNeedsExchange && owned.Renew() && owned.LevelOf(bonus) == 2 &&
-            owned.Cards.Count == 5, "owned bonus card");
+        owned = Run.Restore(owned.Capture() with { Gold = owned.Due, Cards = rack, Brands = null, CardLevels = new[] { 1, 1, 1, 1, 6 } });
+        owned.Training[bonus] = 2;
+        Check(owned.Repay() && !owned.BonusNeedsExchange && owned.Renew() && owned.LevelOf(bonus) == 7 &&
+            owned.Cards.Count == 5 && owned.Training[bonus] == 2, "owned bonus card keeps training past Lv6");
 
         // One purchase on credit per contract, at 150% rounded up.
         Check(Run.CreditCost(12,true) == 18 && Run.CreditCost(9,true) == 14 && Run.CreditCost(25,true) == 38, "credit price");

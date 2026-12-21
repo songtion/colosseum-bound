@@ -178,7 +178,8 @@ public partial class Game
                     DrawEtching(id,new Rect2(card.Position.X+16,card.Position.Y+8,124,112),chosen||hot?Yellow:Bronze);
                     var c=Run.Traits[id];
                     Text(c.Name,px/2,card.Position.Y+136,19,White,0,146);
-                    if(run.StarterOffer(i))Text($"시작 · {c.Tag} · 판돈 40%",px/2,card.Position.Y+160,15,Cyan,0,146);
+                    if(run.LevelOf(id) is >0 and var ownedLevel)Text($"강화   Lv{ownedLevel} → Lv{NextCardLevel(ownedLevel)}",px/2,card.Position.Y+160,15,Yellow,0,146);
+                    else if(run.StarterOffer(i))Text($"시작 · {c.Tag} · 판돈 40%",px/2,card.Position.Y+160,15,Cyan,0,146);
                     else if(run.PartnerOf(id)>=0)Text(Run.Rare(id)?"희귀 · 연계 추천":"연계 추천",px/2,card.Position.Y+160,15,Cyan,0,146);
                     else if(Run.Rare(id))Text("희귀",px/2,card.Position.Y+160,15,Yellow,0,146);
                 }
@@ -197,9 +198,9 @@ public partial class Game
             PriceTag(2,i,run.CardPrice(id),run.Tickets>=run.CardPrice(id),run.FreeCard?"첫 장 무료":null);
             if(hot && !ShredBtn(i).HasPoint(mouse))
             {
-                var c=Run.Traits[id];int level=run.LevelOf(id);
-                tip=level>=Run.MaxCardLevel?"최대 레벨":level>0?CardUpgrade(id,level+1):"새 카드  ·  눌러서 구매";
-                if(run.FreeCard && level<Run.MaxCardLevel)tip="관짝 장사  ·  카드 1장 무료   /   "+tip;
+                int level=run.LevelOf(id);
+                tip=level>0?CardUpgrade(id,NextCardLevel(level)):"새 카드  ·  눌러서 구매";
+                if(run.FreeCard)tip="관짝 장사  ·  카드 1장 무료   /   "+tip;
             }
         }
         // Gifts and traps.
@@ -343,9 +344,10 @@ public partial class Game
             if(!SellBtn(i).HasPoint(mouse))continue;
             string name=Run.Traits[run.Cards[i]].Name;
             if(!run.CanSell(i)){Say(run.BloodBound(run.Cards[i])?"절단기로 받은 카드는 판매할 수 없다":name+"은(는) 저주라 팔 수 없다");sound.Play("remove");return true;}
-            if(sellPick!=i){sellPick=i;sound.Play("select");Say($"{name}  ·  한 번 더 누르면 티켓 {run.SellValue(i)}장에 판다");return true;}
-            int value=run.SellValue(i);
-            if(run.Sell(i)){sellPick=-1;sound.Play("buy");Say($"{name} 판매  ·  티켓 +{value}장");}
+            int bonus=run.SaleBonus(i);
+            string reward=$"티켓 {run.SellValue(i)}장"+(bonus>0?$"  ·  고물상 +{bonus}G":"");
+            if(sellPick!=i){sellPick=i;sound.Play("select");Say($"{name}  ·  한 번 더 누르면 판매  ·  {reward}");return true;}
+            if(run.Sell(i)){sellPick=-1;sound.Play("buy");Say($"{name} 판매  ·  {reward}");}
             return true;
         }
         sellPick=-1;
@@ -373,9 +375,9 @@ public partial class Game
             var t=Run.Traits[id];
             Text(t.Name,row.Position.X+64,row.Position.Y+17,18,White,-1,170);
             if(Run.Rare(id))Text("희귀",row.Position.X+64,row.Position.Y+40,14,Yellow,-1,90);
-            Text("Lv"+level+(level>=Run.MaxCardLevel?" 최대":""),row.Position.X+250,row.Position.Y+17,16,level>=Run.MaxCardLevel?Yellow:White,-1,90);
-            Text(IsStakeCard(id)?StakeEffect(id,level):run.CardValue(i)+"G",row.Position.X+250,row.Position.Y+40,14,Soft,-1,90);
-            if(same)Text(level>=Run.MaxCardLevel?"더 못 올림":$"사면 Lv{level+1}",row.End.X-104,row.GetCenter().Y,16,Yellow,1,110);
+            Text($"Lv{level}  ·  도장 {run.Training[id]}/{Run.TrainingGoal}",row.Position.X+202,row.Position.Y+17,16,White,-1,136);
+            Text(CardEffect(id,level),row.Position.X+202,row.Position.Y+40,14,Soft,-1,136);
+            if(same)Text($"사면 Lv{NextCardLevel(level)}",row.End.X-104,row.GetCenter().Y,16,Yellow,1,110);
             var sb=SellBtn(i);
             bool can=run.CanSell(i), hot=sb.HasPoint(mouse) && !handShown, armed=sellPick==i;
             pen.DrawRect(sb,armed?new Color("6b4a10"):hot&&can?new Color("3a2a18"):new Color("231a14"));
@@ -580,9 +582,10 @@ public partial class Game
             case PCard when i<run.Cards.Count:
             {
                 var c=Run.Traits[run.Cards[i]];
-                string head=c.Name+"  Lv"+run.CardLevels[i];
-                if(desk==Desk.Pawn)return (head,c.Explain,$"맡기면 빚 −{Math.Min(run.Due,run.PawnValue(i))}G  ·  "+(deskChoice==i?"한 번 더 누르면 맡긴다":"누르면 고른다"));
-                return (head,c.Explain,"이 카드를 내주고 "+Run.Traits[run.BonusTrait].Name+"를 받는다");
+                string head=$"{c.Name}   Lv{run.CardLevels[i]}  ·  {CardEffect(run.Cards[i],run.CardLevels[i])}  ·  도장 {run.Training[run.Cards[i]]}/{Run.TrainingGoal}";
+                string effect=CardDescription(run.Cards[i],run.CardLevels[i]);
+                if(desk==Desk.Pawn)return (head,effect,$"맡기면 빚 −{Math.Min(run.Due,run.PawnValue(i))}G  ·  "+(deskChoice==i?"한 번 더 누르면 맡긴다":"누르면 고른다"));
+                return (head,effect,"이 카드를 내주고 "+Run.Traits[run.BonusTrait].Name+"를 받는다");
             }
             case PSlip: return ("새 카드 포기","압류품 카드 "+Run.Traits[run.BonusTrait].Name+"는 받지 않고 지금 카드를 그대로 둔다.",null);
             case PContract:
@@ -663,7 +666,7 @@ public partial class Game
         Row(328,"상환",run.Prepaid+"G",new Color("2d6a60"));
         pen.DrawLine(new(40,368),new(336,368),InkBrown,2);
         bool early=run.RewardDays>0 && !FinalPact;
-        PlainText(early?$"{run.RewardDays}경기 포기 시":"계약 만료 시",188,410,26,InkBrown,320);
+        PlainText(early?$"{run.RewardDays}일 포기 시":"계약 만료 시",188,410,26,InkBrown,320);
         PlainText(BonusSummary(),188,456,26,InkRed,320);
         if(early && run.BonusCopies>0)DrawEtching(run.BonusTrait,new Rect2(148,478,80,58),Bronze);
         PlainText(run.CanRenew?"완납 증서":"남은 빚",552,60,34,InkBrown,320);
@@ -674,7 +677,7 @@ public partial class Game
             PlainText("완 납",552,230,64,InkRed,170);
         }
         else PlainText(run.Due+"G",552,226,96,InkRed,320);
-        PlainText($"남은 경기 {run.Remaining}회  ·  가진 돈 {run.Gold}G",552,360,26,InkBrown,330);
+        PlainText($"남은 기간 {run.Remaining}일  ·  가진 돈 {run.Gold}G",552,360,26,InkBrown,330);
         int pay=Math.Min(run.Gold,run.Due);
         string act=run.CanRenew?(early?"조기 종료 · 재계약":"재계약하기"):pay>0?$"{pay}G 갚기":run.Due==0?"":"갚을 돈이 없다";
         if(act.Length>0)
@@ -744,7 +747,7 @@ public partial class Game
         Box(r,chosen?new("39160f"):hot?new("261813"):Ink,chosen?Yellow:hot?White:Bronze,false);
         DrawEtching(id,new(43,14,120,120),Bronze);
         Text(Run.Traits[id].Name,103,156,20,White,0,190);
-        Text("Lv"+run.CardLevels[i],103,186,16,Cyan,0,190);
+        Text($"Lv{run.CardLevels[i]}  ·  도장 {run.Training[id]}/{Run.TrainingGoal}",103,186,16,Cyan,0,190);
         if(pawn)
         {
             pen.DrawLine(new(18,214),new(188,214),Bronze,1);
@@ -787,7 +790,7 @@ public partial class Game
             PlainText("대가  ·  "+run.DealCost(run.Clause),320,225,18,InkRed,590);
         }
         else PlainText("카드와 흰 쪽지의 효과는 다음 계약에도 유지",320,211,18,InkBrown,590);
-        PlainText((run.RewardDays>0?$"{run.RewardDays}경기 포기":"정상 만료")+"  ·  "+BonusSummary(),320,258,19,InkBrown,590);
+        PlainText((run.RewardDays>0?$"{run.RewardDays}일 포기":"정상 만료")+"  ·  "+BonusSummary(),320,258,19,InkBrown,590);
         if(MustExchange)
         {
             PlainText(Run.Traits[run.BonusTrait].Name+"  ·  "+Run.Traits[run.BonusTrait].Explain,320,290,16,InkBrown,590);

@@ -11,6 +11,9 @@ public sealed partial class Run
         int[] Sale, int Stake, int Round, int CreditDebt, int Rush)
     {
         public SideState Side { get; init; }
+        public int Calendar {get;init;}
+        public int BoutNumber {get;init;}
+        public int DailyCount {get;init;}
         // Co-op shares the arena seed, but each seat draws its own notes.
         public int? RunSeed { get; init; }
         public bool SharedCalendar { get; init; }
@@ -81,6 +84,8 @@ public sealed partial class Run
         // The expansion: what cards remember, standing favours, clauses of the
         // pact, the day's drinks and the notes already taken at this renewal.
         public int[] Memo { get; init; }
+        // Indexed by trait ID, independent of the order of the rack.
+        public int[] Training { get; init; }
         public int Perks { get; init; }
         public int Oaths { get; init; }
         public int PactMatches { get; init; }
@@ -123,7 +128,9 @@ public sealed partial class Run
             PocketBonus=PocketBonus, OfferDay=OfferDay, Clause=Clause, Redials=Redials, Doubled=Doubled,
             Marked=Marked, Hoard=Hoard, Reserve=Reserve, Pot=Pot, Forfeit=Forfeit, Hype=hype, HypeTick=hypeTick, FrenzyUntil=FrenzyUntil,
             StakeCap=StakeCap, StakeLevel=StakeLevel, ItemBonus=ItemBonus, Tickets=Tickets,
-            Memo=(int[])Memo.Clone(), Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
+            Calendar=Series?CalendarDay:0,BoutNumber=Bout,DailyCount=BoutsToday,
+            Memo=(int[])Memo.Clone(), Training=(int[])Training.Clone(),
+            Perks=(int)Perks, Oaths=(int)Oaths, PactMatches=PactMatches, PactDeaths=PactDeaths,
             SealCard=SealCard, Signed=Signed, SignedName=SignedName, Drinks=Drinks, Bloodwine=Bloodwine, ScribeCup=ScribeCup, Numb=Numb, FingerWine=FingerWine, Fingers=Fingers,
             Stirred=Stirred, GoalShift=GoalShift, OfferTaken=OfferTaken, BoardTitles=BoardTitles, SettledOdds=settledOdds
         };
@@ -134,16 +141,22 @@ public sealed partial class Run
         {
             if(!ok)throw new InvalidDataException("Invalid contract");
         }
-        Require(s?.Battle!=null && s.Battle.Day>0 && s.Battle.Day<=Debts.Length*(Term+1));
+        Require(s?.Battle!=null && s.Battle.Day>0);
+        bool series=s.Calendar!=0;
+        int day=series?s.Calendar:s.Battle.Day;
+        Require(day>0 && day<=Debts.Length*(Term+1));
+        if(series)Require(s.DailyCount is >=2 and <=4 && s.BoutNumber>=1 && s.BoutNumber<=s.DailyCount &&
+            s.Battle.Day-s.BoutNumber>=2*(day-1) && s.Battle.Day-s.BoutNumber<=4*(day-1) &&
+            (s.Phase!=Phase.Shop || s.BoutNumber==s.DailyCount));
         Require(s.Phase is Phase.Betting or Phase.Fight or Phase.Result or Phase.Shop);
         Require(s.Round>=0 && s.Round<Debts.Length);
         // A well-funded player can sign twice in the same visit. Only battles
         // advance the day, so the renewal count is not a minimum day number.
         int term=Term+(s.Extended?1:0);
         Require(s.Deadline>=(s.Round==0?0:1)+term && s.Deadline<=(Term+1)*s.Round+term &&
-            s.Battle.Day<=s.Deadline && (s.Battle.Day>s.Deadline-term ||
+            day<=s.Deadline && (day>s.Deadline-term ||
             // Signed today in the cellar: the new pact starts with the next match.
-            (s.Phase==Phase.Shop && s.Battle.Day==s.Deadline-term)));
+            (s.Phase==Phase.Shop && day==s.Deadline-term)));
         Require(s.OpeningPrincipal is >=1 and <=1000000);
         Require(s.Waived>=0 && s.LastLoan>=0 && s.DealCard>=-1 && s.DealCard<Traits.Length &&
             s.SignedPicks>=0 && s.SignedPicks<=s.Battle.Day && s.KeepsakeGold>=0);
@@ -159,7 +172,7 @@ public sealed partial class Run
         Require(s.ComboLevels==null || (s.ComboLevels.Length==Combos.Length &&
             s.ComboLevels.Select((v,i)=>v>=ComboStart[i] && v<=10_000).All(ok=>ok)));
         Require(s.CreditDebt>=0 && s.CreditDebt<=maxCredit && s.CreditDebt%3!=1 &&
-            s.Rush>=0 && s.Rush<=term && s.Due>=0 && s.Due<=int.MaxValue/2);
+            s.Rush>=0 && s.Rush<=term*(series?4:1) && s.Due>=0 && s.Due<=int.MaxValue/2);
         bool begun=s.Phase!=Phase.Betting;
         Require(s.Pocket is {Length:<=PocketSize+MaxPocketBonus} && s.Pocket.Length<=PocketSize+s.PocketBonus && s.Pocket.All(g=>g>=0 && g<Goods.Length));
         int maxPrice=(int)Math.Ceiling(Goods.Max(g=>g.Price)*PriceStep.Max());
@@ -194,7 +207,8 @@ public sealed partial class Run
         Require(ValidSides(s));
         Require(s.Cards is {Length:<=MaxRack} && (s.Cards.Length<=MaxCards || s.Side?.Sixth==true) && s.Cards.All(i=>i>=0 && i<Traits.Length) &&
             s.Cards.Distinct().Count()==s.Cards.Length);
-        Require(s.CardLevels?.Length==s.Cards.Length && s.CardLevels.All(v=>v is >=1 and <=MaxCardLevel));
+        Require(s.CardLevels?.Length==s.Cards.Length && s.CardLevels.All(v=>v>0));
+        Require(s.Training==null || (s.Training.Length<=Traits.Length && s.Training.All(v=>v is >=0 and <TrainingGoal)));
         Require(s.Sale?.Length==3 && s.Sale.All(i=>i>=-1 && i<Traits.Length) &&
             s.Sale.Where(i=>i>=0).Distinct().Count()==s.Sale.Count(i=>i>=0));
         Require(s.Phase!=Phase.Shop || s.Reroll>=5);
@@ -207,7 +221,7 @@ public sealed partial class Run
             Require(s.Phase==Phase.Fight && s.Wagers.Length==8 && s.Wagers.All(w=>
                 w.DodgeUntil>=0 && w.DodgeUntil<=s.Battle.Ticks+120 &&
                 w.StarterGold>=0 && w.StarterGold<=Math.Max(StarterBonus,ScaleAward(StarterBonus,s.Stake)) &&
-                (!w.StarterArmed && w.StarterGold==0 || s.Battle.Day==2 && s.FirstPurchase!=null &&
+                (!w.StarterArmed && w.StarterGold==0 || day==2 && (!series || s.BoutNumber==1) && s.FirstPurchase!=null &&
                     (w.StarterGold==0 || !w.StarterArmed && w.StarterGold<=Math.Max(s.Pot,s.Forfeit))) &&
                 w.PassiveUntil>=0 && w.PassiveUntil<=s.Battle.Ticks+240 &&
                 w.StatusMask>=0 && w.StatusMask<(1<<Fighter.Elements.Length) && w.StolenTenths is >=0 and <10 &&
@@ -231,6 +245,7 @@ public sealed partial class Run
             DeliveryItem=s.DeliveryItem,DeliveryResult=s.DeliveryResult,usedFreeItem=s.UsedFreeItem,FreeCard=s.FreeCard,
             openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
             Phase=s.Phase,Gold=s.Gold,Actions=s.Actions,Survival=s.Survival,Due=s.Due,
+            CalendarDay=day,Series=series,Bout=series?s.BoutNumber:1,BoutsToday=series?s.DailyCount:1,
             Deadline=s.Deadline,Reroll=s.Reroll,Stake=s.Stake,
             starterShelf=s.StarterShelf, FirstPurchase=s.FirstPurchase, Retry=s.Retry, SuggestedCard=s.SuggestedCard,
             Round=s.Round,CreditDebt=s.CreditDebt,Rush=s.Rush,Bloody=s.Bloody,Extended=s.Extended,
@@ -243,6 +258,9 @@ public sealed partial class Run
             GoalShift=s.GoalShift,OfferTaken=s.OfferTaken,BoardTitles=s.BoardTitles,settledOdds=s.SettledOdds
         };
         s.Memo?.CopyTo(run.Memo,0);
+        if(s.Training!=null)
+            foreach(int id in s.Cards)
+                if(id<s.Training.Length)run.Training[id]=s.Training[id];
         s.ComboLevels?.CopyTo(run.ComboLevels,0);
         run.Pocket.AddRange(s.Pocket);
         if(s.PocketPrices!=null)run.pocketPrices.AddRange(s.PocketPrices);

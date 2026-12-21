@@ -125,6 +125,7 @@ public partial class Game
                 case Key.Escape:
                     if(title || pauseMenu || help)MenuBack();
                     else if(aim>=0)CancelAim();
+                    else if(pinnedFighter!=null)CloseInspection();
                     else if(phase==Phase.Shop && station!=Station.Walk)return false;
                     else EnterPause();
                     return true;
@@ -176,7 +177,7 @@ public partial class Game
             Box(new(-112,-57,224,114),new Color("460b09"),new Color("b0291c"));
             Text("바운드",0,-3,67,new("fc4b2f"));
             pen.DrawSetTransform(V.Zero);
-            Text("살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
+            Text(seriesTrial?"연전 실험  ·  혼자 하기  ·  하루 2~4경기":"살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
             for(int i=0;i<4;i++)
             {
                 bool resume=i==(saved!=null?0:1);
@@ -199,7 +200,7 @@ public partial class Game
                 if(resume)
                 {
                     string status=saved==null?(saveBroken?"기록 오류":"기록 없음"):
-                        $"{saved.Contract.Battle.Day}일 차 · {PhaseLabel(saved.Contract.Phase)} · {saved.Contract.Gold}G";
+                        $"{(saved.Contract.Calendar>0?saved.Contract.Calendar:saved.Contract.Battle.Day)}일 차 · {PhaseLabel(saved.Contract.Phase)} · {saved.Contract.Gold}G";
                     Text(status,612,y,17,active?Yellow:tint,1,265);
                 }
             }
@@ -210,7 +211,7 @@ public partial class Game
             pen.DrawRect(new(0,0,1600,900),new Color(.016f,.008f,.006f,.75f));
             Box(new(512,180,576,494),Dark,Bronze);
             Text("일시 정지",800,242,36,White);
-            Text($"{match.Day}일 차    ·    {PhaseLabel(phase)}    ·    {run.Gold}G",800,294,19,Brass);
+            Text($"{run.CalendarDay}일 차    ·    {PhaseLabel(phase)}    ·    {run.Gold}G",800,294,19,Brass);
             for(int i=0;i<3;i++)Button(PauseRow(i),i==0?"계속하기":i==1?"저장 후 시작 메뉴":"저장 후 종료",i==focus?Red:Bronze,23);
             Text("Esc   돌아가기",800,616,18,Soft);
         }

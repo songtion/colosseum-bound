@@ -66,7 +66,7 @@ public partial class Game
     void OfferLoan()
     {
         loanNote=(proof==null || checkMode is "loan" or "cut") && run.Phase==Phase.Betting && run.Bets.Count==0 &&
-            (run.Rushed || (run.Due>0 && run.Remaining==Run.Term-1 && !run.Extended && !(loanRun==run && loanRound==run.Round)));
+              (run.Rushed || (run.Bout==1 && run.Due>0 && run.Remaining==Run.Term-1 && !run.Extended && !(loanRun==run && loanRound==run.Round)));
         if(!loanNote)return;
         loanRun=run;loanRound=run.Round;
         loanPaid=false;loanLine=0;loanTime=lineTime=paidTime=cutTime=0;

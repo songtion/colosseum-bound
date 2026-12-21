@@ -185,7 +185,7 @@ public partial class Game
     }
     void OpeningCall()
     {
-        Call(match.Goal==1?$"제{match.Day}일!  오늘은 단 한 명만 걸어 나갑니다!":$"제{match.Day}일!  여덟 중 {match.Goal}명만 걸어 나갑니다!",match.Goal==1?Red:White,2.4f,2);
+        Call(match.Goal==1?$"제{run.CalendarDay}일!  이번엔 단 한 명만 걸어 나갑니다!":$"제{run.CalendarDay}일!  여덟 중 {match.Goal}명만 걸어 나갑니다!",match.Goal==1?Red:White,2.4f,2);
         var order=match.Fighters.OrderBy(_=>random.Next()).Take(2).ToArray();
         for(int i=0;i<order.Length;i++)
             Speak(order[i],Taunts[order[i].Kind][random.Next(2)],1.1f+1.2f*i);

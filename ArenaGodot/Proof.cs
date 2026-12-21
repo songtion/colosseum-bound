@@ -19,7 +19,7 @@ public partial class Game
         proof=flag[8..];
         System.IO.Directory.CreateDirectory(proof);
         checkMode=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--checkpoint-probe="))?[19..] ?? "flow";
-        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk"?checkMode:"restart";
+        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk" or "inspect" or "series"?checkMode:"restart";
         sound.Muted=true;
         IsCheck=true;
         step=-1;
@@ -732,10 +732,58 @@ public partial class Game
         }
     }
 
+    void CheckSeries()
+    {
+        if(clock<.45f)return;
+        if(step<0)
+        {
+            Verify(seriesTrial,"series trial launch");
+            title=false;
+            run=new Run(347).BeginSeries();
+            BindRun();FinishEntry();mouse=Vector2.Zero;
+            step=0;clock=0;return;
+        }
+        if(step==0)
+        {
+            Verify(phase==Phase.Betting && run.Stake==1 && run.Bets.Count==0,"independent 1G bet");
+            run.Bet(match.Fighters.MaxBy(f=>f.Power));
+            step++;clock=0;return;
+        }
+        if(step==1)
+        {
+            Capture($"bet-{run.CalendarDay}-{run.Bout}");
+            if(run.CalendarDay==2)
+            {
+                Verify(run.Bout==1 && run.Remaining==1,"next calendar day");
+                GD.Print("SERIES OK"); Forget();GetTree().Quit();return;
+            }
+            Tap(MainBtn.GetCenter());mouse=Vector2.Zero;
+            Verify(phase==Phase.Fight,"start bout");
+            run.Step(120);SkipSettle();return;
+        }
+        if(step==2 && resultTime>.9f)
+        {
+            Capture($"result-{run.Bout}");
+            Verify(SaveNow(),"series save");ReadProgress();
+            Verify(restored?.Bout==run.Bout && restored.Series && restored.FixtureList==run.FixtureList,"resume schedule");
+            bool more=run.MoreBouts;
+            int previous=run.Bout;
+            Tap(MainBtn.GetCenter());mouse=Vector2.Zero;
+            if(more)Verify(phase==Phase.Betting && run.CalendarDay==1 && run.Bout==previous+1,"same day");
+            else
+            {
+                Verify(phase==Phase.Shop && run.StarterOffer(0),"first day shop");
+                Primary();
+            }
+            FinishEntry();step=0;clock=0;
+        }
+    }
     void UpdateCheck()
     {
         if(!IsCheck)return;
         clock+=.016667f;
+        if(checkMode=="series"){CheckSeries();return;}
+        if(checkMode=="inspect"){CheckInspector();return;}
         if(checkMode=="royal"){CheckRoyal();return;}
         if(checkMode=="throw-input"){CheckThrowInput();return;}
         if(checkMode=="chain"){CheckMatchChain();return;}

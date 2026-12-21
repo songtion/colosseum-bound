@@ -14,6 +14,9 @@ public sealed partial class Run
         public int Flat { get; set; }
         public int Factor { get; set; }=1;
         public int Links { get; set; }
+        // Distinct from links. Stake modifiers and non-wage cards also train.
+        public int ActiveSlots { get; set; }
+        public int RaisedSlots { get; set; }
         public int Starter { get; set; }
         public int TableBonus { get; set; }
         public string TableNames { get; set; }="";
@@ -35,8 +38,9 @@ public sealed partial class Run
     public string PotMultiplierNames=>payout?.TableNames??"";
     public int ChainFactor => payout?.Factor??1;
     public int SettledPot => (int)Math.Min(int.MaxValue,(long)RawPot*ChainFactor+FlatPot);
-    public int MatchCombo(int length) => (length<2?1:ComboLevels[Math.Min(MaxLink,length)-2])+AllInBonus+
-        (length>=3 && Sworn(Oath.Trio)?2:0);
+    public int MatchCombo(int length) => (int)Math.Min(int.MaxValue,
+        (length<2?1L:ComboLevels[Math.Min(MaxLink,length)-2])+AllInBonus+
+        (length>=3 && Sworn(Oath.Trio)?2:0));
 
     // Freeze the purse before deducting either the stake or the insurance.
     // Money earned during a match can never switch an active trait off.
@@ -52,14 +56,14 @@ public sealed partial class Run
     public double StakeBoost(int id,int level) => id switch
     {
         HighRoller=>1.5+.25*(level-1),
-        AllFunds=>2+(level-1),
-        Cautious=>3+(level-1),
+        AllFunds=>2d+(level-1),
+        Cautious=>3d+(level-1),
         _=>1
     };
     static int HeadUnit(int amount) => Math.Max(1,(int)(((long)amount+5)/10));
     public int HeadValue(int level) => (int)Math.Min(int.MaxValue,(long)HeadUnit(Stake)*LevelRate(level));
     int AllInBonus => LevelOf(AllFunds) is >0 and var lv && StakeActive(AllFunds)
-        ? (int)StakeBoost(AllFunds,lv) : 0;
+        ? (int)Math.Min(int.MaxValue,StakeBoost(AllFunds,lv)) : 0;
     void ResetPayout() => payout=null;
     void OpenPayout() => payout=new(){ Purse=Gold,Minimum=StakeFloor };
 
@@ -74,11 +78,13 @@ public sealed partial class Run
             int links=Phase==Phase.Fight && Pick!=null ? Math.Min(MaxLink,Bits(wagers[Pick.Kind].Fired)) : 0;
             int purse=(int)Math.Min(int.MaxValue,(long)Reserve+Stake+InsuranceFee);
             payout=new(){Purse=purse, Minimum=Math.Min(purse,Math.Max(MinStake,Down((long)purse*FloorOfPurse/100,StakeStep))),
-                Flat=Math.Max(Forfeit,Math.Max(BankedPot,Pot)),Links=links,Factor=MatchCombo(links),
+                Flat=Math.Max(Forfeit,Math.Max(BankedPot,Pot)),Links=links,Factor=MatchCombo(links),ActiveSlots=FiredMask,
                 Starter=Pick==null?0:wagers[Pick.Kind].StarterGold};
             return;
         }
-        if(saved.Raw<0 || saved.Flat<0 || saved.Factor is <1 or >10009 || saved.Links is <0 or >MaxLink ||
+        if(saved.Raw<0 || saved.Flat<0 || saved.Factor<1 || saved.Links is <0 or >MaxLink ||
+            saved.ActiveSlots is <0 or >=1<<MaxRack || (saved.RaisedSlots&~saved.ActiveSlots)!=0 ||
+            Phase==Phase.Fight && saved.RaisedSlots!=0 ||
             saved.Purse<0 || saved.Minimum<0 || saved.Minimum>saved.Purse ||
             saved.Starter<0 || saved.Starter>Math.Max(StarterBonus,StarterBonusAmount) || saved.TableBonus<0 ||
             (long)saved.TableBonus+saved.Starter>saved.Flat ||
@@ -90,6 +96,7 @@ public sealed partial class Run
             (Phase==Phase.Fight && saved.Raw*(long)saved.Factor+saved.Flat!=Math.Max(Pot,Forfeit)))
             throw new InvalidDataException("Invalid payout");
         payout=saved.Snapshot();
+        if(Phase==Phase.Fight)payout.ActiveSlots|=FiredMask;
     }
 
     static int Rounded(double n) => (int)Math.Clamp(Math.Round(n),0,int.MaxValue);
@@ -183,6 +190,7 @@ public sealed partial class Run
             raw=(int)Math.Min(int.MaxValue,3L*raw);
             terms+=$" · 황금 {Side.GoldHits}/3 ×3";
         }
+        payout.ActiveSlots|=mask|lit;
         int factor=Link(ref w,mask,out string name);
         for(int i=0;i<Cards.Count;i++)
             if((lit&(1<<i))!=0)
@@ -244,7 +252,11 @@ public sealed partial class Run
         ref var w=ref wagers[pick.Kind];
         long capacity=int.MaxValue-(long)Gold-FlatPot;
         long rawTotal=Math.Min((long)RawPot+raw,capacity/factor);
-        int delta=(int)Math.Max(0,rawTotal*factor-(Pot-FlatPot));
+        // At the wallet limit the new factor can leave an indivisible remainder.
+        // Keep already earned coins in the flat subtotal when that happens.
+        long increase=rawTotal*factor-(Pot-FlatPot);
+        if(increase<0)payout.Flat+=(int)-increase;
+        int delta=(int)Math.Max(0,increase);
         int revalued=(int)Math.Min(delta,(long)RawPot*Math.Max(0,factor-ChainFactor));
         payout.Raw=(int)rawTotal;
         payout.Factor=factor;

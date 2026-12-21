@@ -10,6 +10,7 @@ public partial class Game : Node2D
 	// Every drawing helper paints through this; desk papers point it at their own page.
 	CanvasItem pen;
 	Run run;
+	bool seriesTrial;
 	Battle match=>run.Match;
 	Phase phase=>run.Phase;
 	Camera3D cam;
@@ -24,7 +25,7 @@ public partial class Game : Node2D
 	int speed=1, aim=-1;
 	bool paused, help;
 	V mouse;
-	Fighter hover;
+	Fighter hover, pinnedFighter;
 	Run.Payment recent;
 	public override void _Ready()
 	{
@@ -45,16 +46,19 @@ public partial class Game : Node2D
 		GetWindow().FocusExited+=StopCharge;
 		InitItemArt();
 		InitCheck();
+		seriesTrial=OS.GetCmdlineUserArgs().Contains("--series") ||
+			System.IO.Path.GetFileNameWithoutExtension(OS.GetExecutablePath()).EndsWith("-Series",StringComparison.OrdinalIgnoreCase);
 		if(InitLookBook()) return;
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
-			: "user://contract-v8.json");
+			: seriesTrial?"user://series-trial-v1.json":"user://contract-v8.json");
 		if(IsCheck && checkMode!="load")Forget();
 		ShowTitle();
 	}
 	void Reset()
 	{
 		run=IsCheck ? (checkMode is "loan" or "cut" ? new Run(347) : ProofRun(17)) : new Run(random.Next());
+		if(!IsCheck && seriesTrial)run.BeginSeries();
 		BindRun();
 	}
 	void BindRun()
@@ -78,7 +82,7 @@ public partial class Game : Node2D
 		ClearRewards();
 		LeaveHall();
 		paused=help=false;
-		hover=lookTarget=null;
+		hover=lookTarget=pinnedFighter=dismissedPreview=null;
 		ResetGaze();
 		ResetCash();
 		ResetCombatFx();
@@ -133,11 +137,17 @@ public partial class Game : Node2D
 			case Phase.Betting:
 				if(run.Bets.Count<1){ Say("검투사를 클릭해서 지목해 줘"); return; }
 				if(!run.CanStartStake){Say("보험료가 모자라. 판돈을 낮춰 줘.");return;}
-				hover=null; goodAim=goodCard=swapFrom=-1; FinishEntry(); LockAudience(); run.Start(); PrimeOpeningGift(); startTime=.85f; sound.Play("start"); OpeningCall(); break;
+				hover=pinnedFighter=null; goodAim=goodCard=swapFrom=-1; FinishEntry(); LockAudience(); run.Start(); PrimeOpeningGift(); startTime=.85f; sound.Play("start"); OpeningCall(); break;
 			case Phase.Fight:
+				hover=pinnedFighter=null;
 				if(aim>=0) {CancelAim();return;}
 				paused=!paused; break;
 			case Phase.Result:
+				if(run.MoreBouts)
+				{
+					run.OpenShop();
+					StartDay();sound.Play("select");return;
+				}
 				run.OpenShop(); sound.Play(phase==Phase.Won?"win":"shop"); arena.Visible=false; ClearThrows(); ResetCombatFx();
 				foreach(var a in actors) a.Show(false);
 				if(phase!=Phase.Won)EnterHall(); curtain=.28f; messageTime=0; break;
@@ -154,6 +164,7 @@ public partial class Game : Node2D
 	}
 	void Cancel()
 	{
+		pinnedFighter=null;
 		if(help){help=false;return;}
 		if(aim>=0 || quickGift) {CancelAim();return;}
 		if(CancelGood() || PocketDrop())return;
@@ -194,7 +205,11 @@ public partial class Game : Node2D
 		}
 		if(PactModal && PactInput(ev))return;
 		if(BottleInput(ev))return;
-		if(HandleViewerInput(ev))return;
+		if(HandleViewerInput(ev))
+		{
+			if(ev is InputEventMouseButton {Pressed:true,ButtonIndex:MouseButton.Left})pinnedFighter=null;
+			return;
+		}
 		if(HandleNavigation(ev) || run==null)return;
 		if(phase==Phase.Result && RecapInput(ev))return;
 		if(phase==Phase.Shop && HallInput(ev))return;
@@ -234,6 +249,16 @@ public partial class Game : Node2D
 		if(title||pauseMenu){ MenuClick();return; }
 		if(help) {help=false;return;}
 		if(PactModal){PactClick();return;}
+		if(pinnedFighter!=null)
+		{
+			// The panel covers part of the arena. Never bet on a hidden fighter.
+			if(InspectRect(pinnedFighter).HasPoint(mouse))
+			{
+				if(InspectClose(pinnedFighter).HasPoint(mouse))CloseInspection();
+				return;
+			}
+			pinnedFighter=null;
+		}
 		if(arena.Visible && MenuButton.HasPoint(mouse)){EnterPause();return;}
 		if(phase is Phase.Lost or Phase.Won)
 		{
@@ -252,9 +277,13 @@ public partial class Game : Node2D
 			if(StakeClick())return;
 			var f=UnderPointer();
 			if(f==null)return;
-			if(run.Bets.Contains(f)) {run.Undo();sound.Play("remove");}
-			else if(run.BetBlock(f) is {} why){Say(why);sound.Play("remove");}
-			else{run.Bet(f);sound.Play("select");}
+			if(run.Bets.Contains(f)) {run.Undo();CloseInspection();sound.Play("remove");}
+			else
+			{
+				pinnedFighter=f;
+				if(run.BetBlock(f) is {} why){Say(why);sound.Play("remove");}
+				else{run.Bet(f);sound.Play("select");}
+			}
 		}
 		else if(phase==Phase.Fight)
 		{
@@ -264,7 +293,8 @@ public partial class Game : Node2D
 				GrabSlot(i);
 				return;
 			}
-			if((aim>=0 || quickGift) && OnPitch(mouse))StartCharge();
+			if(paused && aim<0)pinnedFighter=UnderPointer();
+			else if((aim>=0 || quickGift) && OnPitch(mouse))StartCharge();
 		}
 	}
 	public override void _Process(double delta)
@@ -329,8 +359,7 @@ public partial class Game : Node2D
 			}
 			TickCoins(dt);
 		}
-		lookTarget=arena.Visible && !help && (phase==Phase.Betting || (phase==Phase.Fight && (idleTime<.65f || paused))) ? UnderPointer():null;
-		hover=phase==Phase.Betting || paused ? lookTarget:null;
+		UpdateInspection();
 		if(loanNote && !title && !pauseMenu && !help)TickLoan(dt);
 		TickCash(dt);
 		AutoSave(dt);

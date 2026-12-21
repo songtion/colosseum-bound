@@ -71,7 +71,7 @@ public partial class Game
             }
             else Button(b,RecapTabs[i],Bronze,19);
         }
-        Text(match.Royal!=0?Run.RoyalTitle(match.Royal)+$" · {match.Alive}명":$"{match.Day}일 차   ·   {match.Fighters.Count(f=>f.Alive)}명 생존",637,110,19,White,-1,186);
+        Text(match.Royal!=0?Run.RoyalTitle(match.Royal)+$" · {match.Alive}명":$"{run.CalendarDay}일 차   ·   {match.Fighters.Count(f=>f.Alive)}명 생존",637,110,19,White,-1,186);
         pen.DrawLine(new(841,95),new(841,125),Bronze,1);
         Text($"내 베팅   {pick.Kind+1}번 {pick.Name}",863,110,18,White,-1,170);
         Text(alive?"적중":"실패",1070,110,21,alive?Cyan:Red);
@@ -85,6 +85,28 @@ public partial class Game
         DrawHighlight(pick,alive);
         DrawSettle(pick,alive);
         DrawSponsors();
+    }
+
+    // This line is independent of the gold receipt, including on a lost bet.
+    void DrawGrowthReceipt()
+    {
+        int active=run.TrainingMask,raised=run.RaisedMask;
+        int count=System.Numerics.BitOperations.PopCount((uint)active);
+        float width=Math.Min(218,917f/count);
+        Text(raised!=0?"특성 강화":"성장 도장",281,510,17,raised!=0?Yellow:Cyan,-1,106);
+        int col=0;
+        for(int i=0;i<run.Cards.Count;i++)
+        {
+            if((active&(1<<i))==0)continue;
+            int id=run.Cards[i],level=run.CardLevels[i];
+            bool up=(raised&(1<<i))!=0;
+            float x=400+width*col++;
+            var tint=up?Yellow:Cyan;
+            float flash=Mathf.Clamp((1.65f-resultTime)*1.4f,0,1);
+            Slab(new(x,495,width-5,30),tint.Darkened(.84f-.18f*flash),3);
+            string amount=up?$"Lv{level-1} → {level}":$"{run.Training[id]}/{Run.TrainingGoal}";
+            Text(Run.Traits[id].Name+"  "+amount,x+(width-5)/2,510,16,tint,0,width-16);
+        }
     }
 
     // Both tabs follow the same clock. Looking at details never restarts a payout.
