@@ -34,29 +34,29 @@ static class BuildChecks
         r=Fixture(347,new[]{70,71});
         r.Pick.Hp=r.Pick.MaxHp/3;
         for(int i=0;i<5;i++)Act(r,"피격");
-        Check(r.RawPot==43,"low health and steel");
+        Check(r.RawPot==61,"low health and steel");
         before=r.RawPot;
         for(int i=0;i<4;i++)Act(r,"피격");
-        Check(r.RawPot-before==38,"steel shortens next target");
+        Check(r.RawPot-before==56,"steel shortens next target");
         r=Fixture(347,new[]{4,15});
         r.Match.OnEvent(r.Pick,Rival(1),"패링",0);Act(r,"패링");
         r=Resume(r);
         Check(r.BuildMarks(Rival())==1 && r.BuildMarks(Rival(1))==1,"two saved parry marks");
         before=r.RawPot;Hit();
-        Check(r.RawPot-before==24+15 && r.BuildMarks(Rival(1))==0,"counter collects two marks");
+        Check(r.RawPot-before==16+10 && r.BuildMarks(Rival(1))==0,"counter collects two marks");
         before=r.RawPot;Hit();Check(r.RawPot==before,"consumed counter");
         r=Fixture(347,new[]{1,14});
         Act(r,"회피");Hit();Act(r,"피격");
         Check(r.DodgeRun==1,"acrobat preserves one streak");
         r=Resume(r);before=r.RawPot;Act(r,"회피");Act(r,"회피");
-        Check(r.RawPot-before==15+40+12 && r.DodgeRun==3,"dodge payout resumes");
+        Check(r.RawPot-before==12+6 && r.DodgeRun==3,"dodge payout resumes");
         Act(r,"피격");Check(r.DodgeRun==0,"guard spent");
         r=Fixture(347,new[]{8,82});
         for(int j=0;j<9;j++)Hit();
         before=r.RawPot;Act(r,"스킬");
         Check(r.RawPot-before==14,"spellblade bank, virtual casts excluded");
         before=r.RawPot;Act(r,"스킬");Act(r,"스킬");
-        Check(r.RawPot-before==28,"third real cast paid once");
+        Check(r.RawPot-before==24,"third real cast paid once");
         r=Fixture(347,new[]{11,42});
         Act(r,"상태이상");Act(r,"상태이상");r=Resume(r);
         Check(r.BuildMarks(Rival())==2,"one saved grail mark");
@@ -65,19 +65,19 @@ static class BuildChecks
         r.Match.OnEvent(Rival(1),Rival(),"처치",1);
         var next=r.Match.Fighters.Single(g=>r.BuildMarks(g)==2);
         r.Match.OnEvent(r.Pick,next,"처치",1);
-        Check(r.RawPot-before==60 && r.Match.Fighters.All(g=>r.BuildMarks(g)==0),"mark once per target, spread once");
+        Check(r.RawPot-before==34 && r.Match.Fighters.All(g=>r.BuildMarks(g)==0),"mark once per target, spread once");
         r=Fixture(347,new[]{10});
         Rival().Pos=Battle.ArenaBounds*new System.Numerics.Vector2(.74f,0);
         Hit();Check(r.RawPot==0,"inner strike");
         Rival().Pos=Battle.ArenaBounds*new System.Numerics.Vector2(.76f,0);
-        Hit();Check(r.RawPot==8,"outer strike");
+        Hit();Check(r.RawPot==11,"outer strike");
         r=Fixture(347,new[]{10,39});
         r.Match.OnEvent(Rival(1),Rival(),"낙사",1);
-        Check(r.RawPot==40,"one spectator fall, both wages");
+        Check(r.RawPot==37,"one spectator fall, both wages");
         before=r.RawPot;Act(r,"낙사");
-        Check(r.RawPot-before==160,"bank spectator fall");
+        Check(r.RawPot-before==180,"bank spectator fall");
         before=r.RawPot;Act(r,"낙사");
-        Check(r.RawPot-before==140,"bank consumed");
+        Check(r.RawPot-before==160,"bank consumed");
         r=Fixture(347,new[]{10});
         Rival().Pos=Battle.ArenaBounds*new System.Numerics.Vector2(.99f,0);
         r.Pick.Pos=Rival().Pos-new System.Numerics.Vector2(.1f,0);
@@ -85,18 +85,18 @@ static class BuildChecks
         Check(Rival().Fallen && r.RawPot==80,"hook gives base plus one share, no direct jackpot");
         r=Fixture(347,new[]{46});
         r.Pick.Hp=r.Pick.MaxHp*7/10;Act(r,"피격");
-        Check(r.RawPot==10,"first warning");
+        Check(r.RawPot==20,"first warning");
         r=Resume(r);
         r.Pick.Hp=r.Pick.MaxHp/2;Act(r,"피격");
-        Check(r.RawPot==10,"warning stays spent after reload");
+        Check(r.RawPot==20,"warning stays spent after reload");
         r.Pick.Hp=r.Pick.MaxHp*4/10;Act(r,"피격");
-        Check(r.RawPot==30,"second warning");
+        Check(r.RawPot==50,"second warning");
         r.Pick.Hp=r.Pick.MaxHp;Act(r,"피격");
         r.Pick.Hp=r.Pick.MaxHp/4;Act(r,"피격");
-        Check(r.RawPot==30,"no repeat after healing");
+        Check(r.RawPot==50,"no repeat after healing");
         r=Fixture(347,new[]{46});
         r.Pick.Hp=r.Pick.MaxHp/4;r.Match.OnEvent(Rival(),r.Pick,"지속 피해",1);
-        Check(r.RawPot==30 && r.Capture().Memo[63]==1,"two thresholds in one payment");
+        Check(r.RawPot==50 && r.Capture().Memo[63]==1,"two thresholds in one payment");
         foreach(int id in new[]{10,46}){
             var wallet=new Run(347).BeginSeries(8);
             wallet.TakeHeirlooms(id,null,Run.Forgery.None,false);
@@ -118,44 +118,59 @@ static class BuildChecks
             int additional=0;
             r.OnEvent=(a,b,key,value)=>{
                 if(b==r.Pick && value>0 && key is ("정타" or "지속 피해" or "돌발" or "유품 타격"))
-                    additional=Math.Max(additional,b.Hp*10<=4*b.MaxHp?30:b.Hp*10<=7*b.MaxHp?10:0);
+                    additional=Math.Max(additional,b.Hp*10<=4*b.MaxHp?50:b.Hp*10<=7*b.MaxHp?20:0);
             };
             r.Step(120);
-            if(r.Pick.Alive){Check(r.RawPot==130+additional,"narrow finish payout");checks++;}
+            if(r.Pick.Alive){Check(r.RawPot==160+additional,"narrow finish payout");checks++;}
         }
         Check(checks>0,"survivor required");
         var start=new Run(347).BeginSeries(8).Capture();
         r=Run.Restore(start with {Cards=new[]{1},CardLevels=new[]{1},Brands=null});
         r.SetStake(5);r.Bet(r.Match.Fighters[0]);r.Start();
-        Act(r,"회피");r=Resume(r);Act(r,"회피");
-        Check(r.RawPot==17 && r.ChainLength==1 && r.Capture().Memo[63]==2,"fractional carry and single credit per action");
+        Act(r,"회피");
+        Check(r.RawPot==0 && r.FiredMask==0,"first dodge must not pay or link");
+        r=Resume(r);Act(r,"회피");
+        Check(r.RawPot==9 && r.ChainLength==1 && r.Capture().Memo[63]==1,"second real dodge after save");
+        Act(r,"회피");Act(r,"회피");r=Resume(r);Act(r,"회피");Act(r,"회피");
+        Check(r.RawPot==38 && r.ChainLength==1 && r.Capture().Memo[63]==3,"fractional carry and single credit per action");
         r.Step(120);r.OpenShop();r.Bet(r.Match.Fighters[0]);r.Start();
         Check(r.DodgeRun==0,"fresh bout");
+        Act(r,"회피");Act(r,"피격");Act(r,"회피");
+        Check(r.RawPot==10 && r.DodgeRun==1,"hit breaks streak but not pair progress");
         Console.WriteLine("Milestones OK | eight cards, partners, marks, gift push, fractions, reset");
     }
     public static void Verify()
     {
         Milestones();
+        foreach(int id in new[]{24,63,65,73,81})
+            Check(Run.SeriesBonus(id,100,20)==.25,"series multiplier cap "+id);
+        Check(Run.SeriesBonus(44,20,3)==.20 && Run.SeriesBonus(40,2,1)==1.3,"culture and plunge rates");
+        var hits=Fixture(347,new[]{0});
+        for(int n=1;n<=36;n++){hits.Pick.Hits=n;Act(hits,"정타");}
+        Check(hits.RawPot==12*2+20+35+50,"three successive hit rewards");
+        var caster=Fixture(347,new[]{8});
+        for(int n=1;n<=9;n++)Act(caster,"스킬");
+        Check(caster.RawPot==9*4+16+29+42,"three successive cast rewards");
         Check(Run.SeriesCards.Distinct().Count()==70 && Run.SeriesCards.GroupBy(Run.Family)
             .OrderBy(g=>g.Key).Select(g=>g.Count()).SequenceEqual(new[]{12,12,12,9,8,7,10}),"path sizes");
         var r=Fixture(347,new[]{1,74,0,82,8});
         Check(r.LinkedNames(82)=="잔상 → 마력검 → 공명","preview route");
         r.Pick.Hits=2;
         Act(r,"회피");
-        Check(r.RawPot==19 && r.ChainFactor==6 && r.Pot==114 && r.FiredMask==31 &&
+        Check(r.RawPot==8 && r.ChainFactor==4 && r.Pot==32 && r.FiredMask==30 &&
             r.LastRoute=="회피 → 정타 → 스킬" && r.Pick.Hits==2 && r.Pick.Casts==0,"mixed chain");
         Act(r,"회피");
-        Check(r.ChainLength==5 && r.RawPot==41 && r.Pot==246,"unique slots");
+        Check(r.ChainLength==5 && r.RawPot==27 && r.Pot==162,"unique slots");
         r=Fixture(5,new[]{74,82,8});
         for(int j=0;j<3;j++)Act(r,"회피");
         Check(r.RawPot==8 && r.ChainLength==3 && r.Pick.Hits==0,"virtual milestones");
         r=Fixture(5,new[]{1,4,83,84});
         Act(r,"회피");
-        Check(r.ChainLength==4 && r.RawPot==29 && r.Pick.Parries==0,"conversion cycle stops");
+        Check(r.ChainLength==4 && r.RawPot==17 && r.Pick.Parries==0,$"conversion cycle stops {r.RawPot} / {r.ChainLength}");
         r=Fixture(5,new[]{4,70,72,73});
         int hp=r.Pick.Hp;
         Act(r,"패링");
-        Check(r.RawPot==11+2+r.Pick.Strength/10 && r.Pick.Hp==hp && r.ChainLength==4,"parry into pain");
+        Check(r.RawPot==10+(int)Math.Round(2*(1+Math.Min(.25,.1*(r.Pick.Strength/10)))) && r.Pick.Hp==hp && r.ChainLength==4,"parry into pain");
         r=Fixture(5,new[]{8,79,77},levels:new[]{1,20,50});
         Act(r,"스킬");
         Check(r.RawPot==8 && r.ChainLength==2,"no recursive or stacked copies");

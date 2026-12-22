@@ -8,6 +8,7 @@ public partial class Gladiator
 {
     internal void DisarmInCellar(bool dead)
     {
+        if(painted!=null){ UnarmSculpted(dead); if(dead) RestOnBier(); return; }
         for(int k=0;k<2;k++)
         {
             int side=k*2-1;
@@ -60,7 +61,7 @@ public partial class Gladiator
     internal void GripBars(float clock,float dt,float depth)
     {
         Pose(clock,dt,0,0,0,0,0,0,0,false,false);
-        var chest=bones[Chest].Transform;
+        var chest=bones[Chest].Transform.Orthonormalized();
         for(int k=0;k<2;k++)
         {
             int s=k*2-1;

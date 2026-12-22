@@ -32,10 +32,10 @@ static class SeriesChecks
             series.OpenShop();
         }
         if(rounded==0 || series.Phase!=Phase.Shop)throw new Exception("unexercised rounding");
-        int[] prices={95,880,3000,18000,45000,135000,320000,720000};
+        int[] prices={95,880,3_000,48_000,190_000,700_000,2_450_000,8_500_000};
         for(int i=1;i<prices.Length;i++)
         {
-            series=Run.Restore(series.Capture() with {Gold=1000000});
+            series=Run.Restore(series.Capture() with {Gold=prices[i-1]});
             if(series.NextDue!=prices[i] || !series.Repay() || !series.Renew(series.BonusNeedsExchange?-2:-1) ||
                 series.Due!=prices[i] || Run.Restore(series.Capture()).Principal!=prices[i])
                 throw new Exception("contract preview, charge and save must agree");
@@ -68,6 +68,47 @@ static class SeriesChecks
                 throw new Exception("next series goal");
         }
         if(standard.NextDue!=220)throw new Exception("series prices leaked into standard play");
+    }
+
+    static void VerifyLateSaves()
+    {
+        foreach(var paper in new[]{Run.Forgery.None,Run.Forgery.Noble})
+        {
+            var run=new Run(347).BeginSeries(8);
+            run.TakeHeirlooms(-1,null,paper,false);
+            while(run.Phase==Phase.Betting)
+            {
+                run.Bet(run.Match.Fighters[0]);run.Start();run.Step(120);run.OpenShop();
+            }
+            for(int stage=2;stage<=8;stage++)
+            {
+                run=Run.Restore(run.Capture() with {Gold=run.Due});
+                if(!run.Repay() || !run.Renew(run.BonusNeedsExchange?-2:-1))
+                    throw new Exception("cannot reach late contract");
+                if(stage<7)continue;
+                int expected=stage==7?2_450_000:8_500_000;
+                if(paper==Run.Forgery.Noble)expected=expected*5/4;
+                using var save=new FileStream(Path.Combine(Path.GetTempPath(),Path.GetRandomFileName()),
+                    FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,4096,FileOptions.DeleteOnClose);
+                System.Text.Json.JsonSerializer.Serialize(save,run.Capture());
+                save.Position=0;
+                run=Run.Restore(System.Text.Json.JsonSerializer.Deserialize<Run.State>(save));
+                if(run.Principal!=expected || run.Due!=expected || run.Round!=stage-1)
+                    throw new Exception("late contract changed after save");
+                int old=stage==7?320_000:720_000;
+                var prior=Run.Restore(run.Capture() with {SeriesPrincipal=old,Due=old});
+                if(prior.Principal!=old || prior.Due!=old)throw new Exception("legacy principal changed");
+            }
+            run=Run.Restore(run.Capture() with {Gold=run.Due});
+            try
+            {
+                Run.Restore(run.Capture() with {SeriesPrincipal=run.Principal+1});
+                throw new Exception("invalid oversized principal accepted");
+            }
+            catch(InvalidDataException){}
+            if(!run.Repay() || run.Phase!=Phase.Won)throw new Exception("restored final contract cannot finish");
+        }
+        Console.WriteLine("Late saves OK | stages 7 and 8, regular, noble and legacy");
     }
 
     static void VerifyMarket()
@@ -122,10 +163,10 @@ static class SeriesChecks
         r.Bet(r.Match.Fighters.MaxBy(f=>r.OddsQuarters(f)));
         if(!r.StakeActive(Run.HighRoller))throw new Exception("opening price");
         r.Start();Kill();
-        if(r.RawPot!=90 || r.TrainingMask!=11 || r.FiredMask!=2)throw new Exception("first ×3 and high odds ×1.5");
+        if(r.RawPot!=144 || r.TrainingMask!=11 || r.FiredMask!=2)throw new Exception("first ×3 and high odds ×1.5");
         r=Run.Restore(r.Capture());
         Kill();
-        if(r.RawPot!=120)throw new Exception("first wage repeated on resume");
+        if(r.RawPot!=192)throw new Exception("first wage repeated on resume");
         r.Step(120);r.OpenShop();
         var state=r.Capture();
         foreach(int losses in new[]{0,1})
@@ -147,7 +188,7 @@ static class SeriesChecks
         r=Run.Restore(r.Capture() with {Gold=1000});
         if(!r.Repay() || !r.Renew())throw new Exception("second pact");
         r.Advance();
-        if(r.HeadValue(1)!=40 || r.HeadValue(2)!=120)throw new Exception("head price per contract");
+        if(r.HeadValue(1)!=64 || r.HeadValue(2)!=192)throw new Exception("head price per contract");
     }
 
     static void VerifyUpgradeAndRoom()
@@ -220,6 +261,7 @@ static class SeriesChecks
         VerifyUpgradeAndRoom();
         VerifyMarket();
         VerifyPricing();
+        VerifyLateSaves();
         VerifyTraits();
         for(int seed=0;seed<12;seed++)
         {

@@ -67,7 +67,7 @@ public sealed partial class Run
         Cautious=>3d+(level-1),
         _=>1
     };
-    int HeadUnit(int amount) => Series ? amount : Math.Max(1,(int)(((long)amount+5)/10));
+    int HeadUnit(int amount) => Series ? (int)Math.Min(int.MaxValue,(amount*8L+2)/5) : Math.Max(1,(int)(((long)amount+5)/10));
     public int HeadValue(int level) => (int)Math.Min(int.MaxValue,(long)HeadUnit(Stake)*LevelRate(level));
     int AllInBonus => LevelOf(AllFunds) is >0 and var lv && StakeActive(AllFunds)
         ? (int)Math.Min(int.MaxValue,StakeBoost(AllFunds,lv)) : 0;

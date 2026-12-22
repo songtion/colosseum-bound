@@ -131,7 +131,7 @@ public partial class Game
     // Arena hotkeys share their hit boxes with the visible item strip. The vendor keeps its pouch.
     Rect2 SupplyBtn(int i)
     {
-        if(QuickBar)return QuickSlot(i);
+        if(QuickBar)return GiftBox(i);
         float step=Math.Min(84,336f/Math.Max(1,HotSlots));
         return new(1222+i*step,744,Math.Min(70,step-6),62);
     }
@@ -152,31 +152,17 @@ public partial class Game
         float x=r.Position.X,y=r.Position.Y,a=r.End.X,b=r.End.Y;
         pen.DrawColoredPolygon(new V[]{new(x+d,y),new(a-d,y),new(a,y+d),new(a,b-d),new(a-d,b),new(x+d,b),new(x,b-d),new(x,y+d)},c);
     }
-    void Box(Rect2 r,Color fill,Color trim,bool studs=true)
-    {
-        Slab(r.Grow(2),new Color("090707"));
-        Slab(r,new Color("3a2821"));Slab(r.Grow(-1),trim);
-        Slab(r.Grow(-3),new Color("342420"));
-        Slab(r.Grow(-5),fill,4);
-        pen.DrawLine(r.Position+new V(9,2),new V(r.End.X-9,r.Position.Y+2),trim.Lightened(.12f),1);
-        if(!studs)return;
-        foreach(float x in new[]{r.Position.X+9,r.End.X-9})
-        foreach(float y in new[]{r.Position.Y+9,r.End.Y-9})
-        {
-            pen.DrawCircle(new(x,y),4,Ink);pen.DrawCircle(new(x,y),2.8f,Bronze);pen.DrawCircle(new(x-.5f,y-1),1.3f,White);
-        }
-    }
+    void Box(Rect2 r,Color fill,Color trim,bool studs=true)=>UiSkin.Panel(pen,r,fill,trim,studs);
     void Button(Rect2 r,string text,Color tint,int size=22,bool enabled=true)
     {
-        bool hot=r.HasPoint(mouse)&&!help;
-        if(!enabled)tint=new("8e786e");
-        Box(r,hot?tint.Darkened(.48f):tint.Darkened(.69f),hot?White:tint,false);
-        var q=r.Grow(-6);q.Size-=new V(0,5);
-        Slab(q,tint.Darkened(hot?.08f:.35f),3);
-        pen.DrawLine(q.Position+new V(4,1),new V(q.End.X-4,q.Position.Y+1),tint.Lightened(.25f),2);
-        Text(text,r.GetCenter().X,r.GetCenter().Y-1,size,enabled?White:Soft,0,r.Size.X-19);
+        bool hot=enabled && r.HasPoint(mouse) && !help, held=hot && Input.IsMouseButtonPressed(MouseButton.Left);
+        if(!enabled)tint=new("6f625a");
+        if(hot)pen.DrawRect(r.Grow(3),new Color(1,.74f,.32f,.16f));
+        UiSkin.Key(pen,held?r.Grow(-1):r,tint.Darkened(!enabled?.55f:hot?.05f:.24f),hot?new Color("ffe2a0"):enabled?Brass:Bronze.Darkened(.3f));
+        Text(text,r.GetCenter().X,r.GetCenter().Y+(held?1:-1),size,enabled?White:Soft,0,r.Size.X-19);
     }
-    void Coin(V p,float r)
+    void Coin(V p,float r)=>SpinCoin(p,r,.30f);
+    void FlatCoin(V p,float r)
     {
         pen.DrawCircle(p,r+1.5f,Ink);pen.DrawCircle(p,r,new Color("dc720b"));pen.DrawCircle(p-new V(0,1),r*.89f,Yellow);
         pen.DrawCircle(p-new V(0,1),r*.66f,new Color("f59912"));
@@ -191,7 +177,15 @@ public partial class Game
     }
     void Banner(string s,Color c)
     {
-        pen.DrawRect(new(0,233,1600,95),new Color(.06f,.02f,.06f,.78f));
+        UiSkin.Band(pen,new(0,205,1600,150),new Color(.05f,.015f,.03f,.86f));
+        float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,49).X/2+46;
+        foreach(int q in new[]{-1,1})
+        {
+            // A gilded rule and a lozenge on each side of the words.
+            pen.DrawPolygon(new V[]{new(800+q*w,278),new(800+q*(w+340),280),new(800+q*w,282)},new[]{Brass,new Color(Brass,0),Brass});
+            var o=new V(800+q*(w-8),280);pen.DrawColoredPolygon(new V[]{o+new V(0,-9),o+new V(9,0),o+new V(0,9),o+new V(-9,0)},Brass);
+            pen.DrawColoredPolygon(new V[]{o+new V(0,-5),o+new V(5,0),o+new V(0,5),o+new V(-5,0)},Red);
+        }
         Text(s,800,280,49,c);
     }
     void DrawTop()
@@ -391,10 +385,10 @@ public partial class Game
     }
     void DrawCabinet()
     {
-        pen.DrawRect(new(0,548,1600,352),new Color("211b17"));
-        pen.DrawRect(new(0,548,1600,4),Brass);
-        pen.DrawRect(new(0,553,1600,65),new Color(.06f,.03f,.06f,.79f));
-        pen.DrawLine(new(0,620),new(1600,620),Bronze,3);
+        UiSkin.Stone(pen,new(0,548,1600,352),new Color("2a211c"));
+        UiSkin.Stone(pen,new(0,553,1600,65),new Color("15100f"));
+        UiSkin.Beam(pen,new(-20,545,1640,9),Brass);
+        UiSkin.Beam(pen,new(-20,616,1640,7),Bronze);
         Box(new(16,628,374,260),Dark,Bronze);
         Box(new(400,628,780,260),Dark,Bronze);
         Box(new(1190,628,394,260),Dark,Bronze);
@@ -425,12 +419,12 @@ public partial class Game
         }
         DrawChainMarks();
         DrawCardReceipts();
-        DrawPouchBag();
+        DrawPouchBag();DrawHoard();
         foreach(var d in coins)
         {
             if(d.Y<697)continue;
-            if(d.Bounce==2) Coin(new(d.X,d.Y),d.Radius);
-            else {pen.DrawSetTransform(new(d.X,d.Y),0,new(.3f+.7f*Math.Abs(MathF.Sin(d.Angle)),1));Coin(V.Zero,d.Radius);pen.DrawSetTransform(V.Zero);}
+            if(d.Bounce==2) LyingCoin(new(d.X,d.Y),d.Radius,(int)(d.X*3));
+            else SpinCoin(new(d.X,d.Y),d.Radius,d.Angle);
         }
         int subtotal=phase==Phase.Shop?CashNumber:Math.Max(0,run.Actions+run.Survival-run.Gold+CashNumber);
         if(run.OpeningChoice)return;

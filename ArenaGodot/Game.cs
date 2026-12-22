@@ -31,7 +31,7 @@ public partial class Game : Node2D
 	{
 		pen=this;
 		DisplayServer.WindowSetMinSize(new Vector2I(960,540));
-		TextureFilter=TextureFilterEnum.Linear;
+		TextureFilter=TextureFilterEnum.LinearWithMipmaps;
 		seals=GD.Load<Texture2D>("res://Art/Seals.png");
 		oaths=GD.Load<Texture2D>("res://Art/Oaths.png");
 		font=GD.Load<Font>("res://Art/Galmuri.ttf");
@@ -42,12 +42,13 @@ public partial class Game : Node2D
 		AddChild(sound=new ArenaAudio());
 		InitActors();
 		BuildRoyalBox();
-		cam.AddChild(hand=new SponsorHand());
+		cam.AddChild(viewModel=new Node3D());viewModel.AddChild(hand=new SponsorHand());viewModel.AddChild(rack=new GiftRack(hand));
 		GetWindow().FocusExited+=StopCharge;
-		InitItemArt();
+		InitItemArt();InitTreasure();
 		InitCheck();
 		seriesTrial=!IsCheck || checkMode=="series";
-		if(InitLookBook()) return;
+		if(HeroModels.BakeAll()){ Visible=false; SetProcess(false); GetTree().Quit(); return; }
+		if(InitLookBook() || InitHeroShot()) return;
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
 			: seriesTrial?"user://series-trial-v1.json":"user://contract-v8.json");
@@ -227,7 +228,7 @@ public partial class Game : Node2D
 		}
 		if(ev is InputEventMouseMotion motion)
 		{
-			if(slotDrag && (motion.ButtonMask & MouseButtonMask.Left)!=0 && OnPitch(motion.Position))DragOntoPitch(motion.Position);
+			if(slotDrag && (motion.ButtonMask & MouseButtonMask.Left)!=0 && OnPitch(motion.Position) && !OverGift(motion.Position))DragOntoPitch(motion.Position);
 			else if(charging)TrackAim(motion.Position);
 		}
 		if(ev is not InputEventMouseButton mb)return;
@@ -241,7 +242,7 @@ public partial class Game : Node2D
 		else
 		{
 			// A quick flick can release over the arena before any motion event arrives there.
-			if(slotDrag && OnPitch(mouse))DragOntoPitch(mouse);
+			if(slotDrag && OnPitch(mouse) && !OverGift(mouse))DragOntoPitch(mouse);
 			EndSlotDrag();
 			if(!help && aim>=0 && charging)ReleaseThrow();
 		}
@@ -303,7 +304,9 @@ public partial class Game : Node2D
 	}
 	public override void _Process(double delta)
 	{
+		if(frameLog) LogFrames(delta);
 		if(lookBook!=null){ StepLookBook(); return; }
+		if(heroShot!=null){ StepHeroShot(); return; }
 		float dt=Math.Min(.0667f,(float)delta);
 		now+=dt;
 		if(!IsCheck) mouse=GetGlobalMousePosition();
@@ -330,6 +333,7 @@ public partial class Game : Node2D
 			// Charging follows the hold duration even when the simulation caps a slow frame.
 			UpdateHand((float)delta);
 		}
+		TickRack(dt);TickStock(dt);
 		float motion=dt;
 		if(!help && !paused)
 		{
@@ -397,7 +401,7 @@ public partial class Game : Node2D
 			DrawSealTip();
 			if(phase==Phase.Result && resultTime>.6f) DrawResult();
 			if(phase==Phase.Fight && paused && hover==null) Banner("일시 정지",White);
-			if(startTime>.25f && !ThrowView && (!CoopLive || fightGo)) Banner("개  전",Yellow);
+			if(startTime>.25f && !ThrowView && (!CoopLive || fightGo)) DrawOpening();
 			if(phase is Phase.Betting or Phase.Fight)DrawDrunk();
 			DrawItemFlash();
 		}
@@ -413,7 +417,7 @@ public partial class Game : Node2D
 		{
 			if(run.OpeningChoice)DrawOpeningGift();
 			else {if(!QuickBar)DrawPouchItems();DrawPocket();}
-			if(QuickBar)DrawQuickBar();
+			if(QuickBar)DrawGifts();
 		}
 		if(messageTime>0 && !DeskLive && !(arena.Visible && phase==Phase.Result && resultTime>.6f)){Box(new(480,85,640,48),Ink,Bronze);Text(message,800,109,21,Yellow);}
 		if(ShowCardTips) DrawCardTip();

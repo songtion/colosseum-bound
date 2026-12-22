@@ -15,6 +15,7 @@ public partial class Game
         public Node3D Root, Body;
         public Node3D[] Legs=Array.Empty<Node3D>(), Arms=Array.Empty<Node3D>();
         public StandardMaterial3D Skin;
+        public ShaderMaterial Paint;
         public float Height;
         public Beast Current;
         public float Walk, Death, Flash, Yaw;
@@ -53,6 +54,7 @@ public partial class Game
         arena.AddChild(rig.Root);
         rig.Body=Joint(rig.Root,Vector3.Zero);
         var b=rig.Body;
+        if(HeroModels.Enabled)return SculptBeast(kind,rig);
         Color white=new("e8e0cc"), black=new("1a1210"), eye=new("ff3a12");
         switch(kind)
         {
@@ -145,6 +147,33 @@ public partial class Game
                 break;
             }
         }
+        return rig;
+    }
+
+    // The sculpted animal on the very same joints.
+    static BeastRig SculptBeast(BeastKind kind,BeastRig rig)
+    {
+        var parts=HeroModels.Parts("beast-"+kind);
+        rig.Paint=HeroModels.Finish();
+        void Wear(Node3D joint,string part)=>joint.AddChild(new MeshInstance3D{Name=part,Mesh=parts[part],MaterialOverride=rig.Paint,
+            CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+        Wear(rig.Body,"Body");
+        Vector3[] legs=kind switch
+        {
+            BeastKind.Boar=>new Vector3[]{new(-.25f,.48f,.48f),new(.25f,.48f,-.48f),new(.25f,.48f,.48f),new(-.25f,.48f,-.48f)},
+            BeastKind.Tiger=>new Vector3[]{new(-.2f,.66f,.6f),new(.2f,.66f,-.6f),new(.2f,.66f,.6f),new(-.2f,.66f,-.6f)},
+            _=>new Vector3[]{new(-.38f,1.3f,0),new(.38f,1.3f,0)}
+        };
+        rig.Legs=legs.Select(p=>Joint(rig.Body,p)).ToArray();
+        // The sculpt lists front legs as 0 and 2, like the joints above.
+        for(int i=0;i<legs.Length;i++)Wear(rig.Legs[i],"Leg"+i);
+        if(kind==BeastKind.Giant)
+        {
+            rig.Body.Scale=Vector3.One*1.25f;
+            rig.Arms=new[]{-1,1}.Select(s=>Joint(rig.Body,new(s*.9f,2.45f,0))).ToArray();
+            for(int i=0;i<2;i++)Wear(rig.Arms[i],"Arm"+i);
+        }
+        rig.Height=kind switch{BeastKind.Boar=>1.45f,BeastKind.Tiger=>1.6f,_=>4.2f};
         return rig;
     }
 
@@ -254,6 +283,15 @@ public partial class Game
         rig.Root.Position=Pos(at,.02f+y)+new Vector3(MathF.Sin(rig.Yaw),0,MathF.Cos(rig.Yaw))*lean;
         rig.Root.Rotation=new(0,rig.Yaw,0);
         rig.Body.Rotation=new(pitch,0,roll);
+        if(rig.Paint!=null)
+        {
+            // Breath swells the ribs; a wounded stagger kicks the body sideways.
+            float breath=1+.012f*MathF.Sin(now*(2.6f+3*stride))*(m.Alive?1:0),size=m.Kind==BeastKind.Giant?1.25f:1;
+            rig.Body.Scale=new Vector3(breath,1+(breath-1)*.6f,1)*size;
+            float hurt=Math.Max(0,rig.Flash/.12f);
+            rig.Body.Rotation+=new Vector3(-.05f*hurt,0,.05f*hurt);
+            rig.Paint.SetShaderParameter("reaction",new Vector3(hurt,0,m.Windup>0?.45f+.45f*MathF.Sin(now*30):0));
+        }
         rig.Flash-=dt;
         rig.Skin.AlbedoColor=rig.Flash>0?new Color(1,.45f,.4f):m.Windup>0&&MathF.Sin(now*30)>0?new Color(1,.75f,.6f):Colors.White;
     }

@@ -66,7 +66,7 @@ public partial class Cellar
         }
         Box(-.075f,.694f,0,.06f,.907f,.117f,0x443935);
         Frame();
-        cleaver=Commit("Forfeit",shader);
+        cleaver=Commit("Forfeit",shader); DressCleaver();
     }
 
     // The timeline is sampled in absolute seconds, including at low frame rates.

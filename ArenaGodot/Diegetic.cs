@@ -138,6 +138,12 @@ public partial class Game
     }
     void GoodBottle(int id,V bottom,float h,float alpha=1)
     {
+        if(drinkArt is {Ready:true})
+        {
+            // Drawn from the model on the machine's shelf.
+            float w3=h*1.08f;pen.DrawCircle(bottom+new V(2,-1),h*.20f,new Color(0,0,0,.30f*alpha));
+            drinkArt.Draw(pen,id,new Rect2(bottom.X-w3*.375f,bottom.Y-w3*.96f,w3*.75f,w3),new Color(1,1,1,alpha));return;
+        }
         var glass=Color.FromHsv((id*.137f+.05f)%1f,.55f,.62f,alpha);
         float w=h*.46f;
         var body=new Rect2(bottom.X-w*.5f,bottom.Y-h*.62f,w,h*.62f);
@@ -158,8 +164,7 @@ public partial class Game
             int id=run.Sale[i];
             bool hot=SaleBtn(i).HasPoint(mouse) && goodAim<0, chosen=run.Selection==i;
             Page(t);
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("140b0d"));
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color(1,1,1,.035f),false,2);
+            if(!HeroModels.Enabled)pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("140b0d"));
             if(id<0)
             {
                 PlainText("판매 완료",px/2,SlotPy/2,22,new Color("6d5a48"),px-20);
@@ -212,15 +217,15 @@ public partial class Game
             var t=SlotXf(1,j);float px=SlotPx(1);
             bool owned=run.Inventory[item]>0, room=run.ItemKindsHeld<run.ItemCap, hot=GoodsBtn(j).HasPoint(mouse);
             Page(t);
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("0f0c0e"));
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color(1,1,1,.035f),false,2);
+            if(!HeroModels.Enabled)pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("0f0c0e"));
             if(owned)
             {
                 PlainText("보유 중",px/2,SlotPy/2,22,Cyan,px-20);
                 EndPage();PriceTag(1,j,run.ItemCost(item),false,"보유");continue;
             }
             float bob=hot?-6:0;
-            ItemIcon(item,new V(px/2,78+bob),hot?112:104);
+            if(!HeroModels.Enabled)ItemIcon(item,new V(px/2,78+bob),hot?112:104);
+            else UiSkin.Panel(pen,new Rect2(8,143,px-16,32),new Color("2a0d10"),hot?Yellow:Brass,false);
             Text(Run.Items[item],px/2,158,19,Run.Hostile(item)?new Color("ff9a86"):White,0,px-16);
             if(!room)pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color(0,0,0,.45f));
             EndPage();
@@ -236,13 +241,14 @@ public partial class Game
             var t=SlotXf(0,j);float px=SlotPx(0);
             bool hot=BlackBtn(j).HasPoint(mouse);
             Page(t);
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("120a10"));
-            pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color(1,1,1,.035f),false,2);
+            if(!HeroModels.Enabled)pen.DrawRect(new Rect2(0,0,px,SlotPy),new Color("120a10"));
             if(id<0){PlainText("판매 완료",px/2,SlotPy/2,22,new Color("6d5a48"),px-20);EndPage();continue;}
             var g=Run.Goods[id];
-            GoodBottle(id,new V(px*.27f,178+(hot?-6:0)),150);
-            Text(g.Name,px*.62f,70,21,White,0,px*.66f);
-            Text(Run.SharedBottle(id)?"지목 전 선택":g.Anytime?"언제든 사용":"베팅 때 사용",px*.62f,104,15,Soft,0,px*.66f);
+            if(!HeroModels.Enabled)GoodBottle(id,new V(px*.27f,178+(hot?-6:0)),150);
+            else UiSkin.Panel(pen,new Rect2(px*.47f,46,px*.50f,82),new Color("2a0d10"),hot?Yellow:Brass,false);
+            float nameX=px*(HeroModels.Enabled?.72f:.62f),nameW=px*(HeroModels.Enabled?.45f:.66f);
+            Text(g.Name,nameX,70,21,White,0,nameW);
+            Text(Run.SharedBottle(id)?"지목 전 선택":g.Anytime?"언제든 사용":"베팅 때 사용",nameX,104,15,Soft,0,nameW);
             EndPage();
             PriceTag(0,j,run.GoodCost(id),run.Gold>=run.GoodCost(id) && run.Pocket.Count<run.PocketCap,gold:true);
             if(hot)tip=run.GoodOffer(id)+(run.Pocket.Count>=run.PocketCap?"  ·  주머니가 가득":"");
@@ -261,11 +267,15 @@ public partial class Game
         EndPage();
         bool canRoll=run.Gold>=run.ShuffleCost, rollHot=RefreshBtn.HasPoint(mouse);
         Page(ButtonXf);
-        pen.DrawRect(new Rect2(0,0,150,250),new Color("2a1512"));
+        if(!HeroModels.Enabled)pen.DrawRect(new Rect2(0,0,150,250),new Color("2a1512"));
         Text("다시 뽑기",75,30,19,Brass,0,140);
+        if(!HeroModels.Enabled)
+        {
         pen.DrawCircle(new V(75,112),52,Ink);
         pen.DrawCircle(new V(75,112+(rollHot?4:0)),46,canRoll?(rollHot?new Color("ff5a3c"):new Color("c8261a")):new Color("5a2a22"));
         pen.DrawCircle(new V(66,100+(rollHot?4:0)),14,new Color(1,1,1,.25f));
+        }
+        else if(!canRoll)pen.DrawCircle(new V(75,112),47,new Color(.05f,.02f,.02f,.62f));
         Text((run.ShuffleCost==0?"무료":run.ShuffleCost+"G"),75,200,24,canRoll?Yellow:Soft,0,130);
         Text("카드 3장",75,230,14,Soft,0,140);
         EndPage();
@@ -294,7 +304,11 @@ public partial class Game
                 if(d.Kind==0)DrawEtching(d.Id,new Rect2(r.Position+new V(6,6),new V(s-12,s-12)),Yellow);
                 else for(int k=0;k<6;k++)pen.DrawRect(new Rect2(r.Position.X+k*s/6,r.Position.Y,s/6-3,r.Size.Y*(1-.3f*(k%2))),new Color(.75f,.66f,.5f,alpha));
             }
-            else if(d.Kind==1)ItemIcon(d.Id,p,s);
+            else if(d.Kind==1)
+            {
+                if(itemArt?[d.Id]!=null)pen.DrawTextureRect(itemArt[d.Id],new Rect2(p-new V(s,s)*.65f,new V(s,s)*1.3f),false);
+                else ItemIcon(d.Id,p,s);
+            }
             else GoodBottle(d.Id,p+new V(0,s*.5f),s);
         }
         if(run.Selection>=0)tip="아래 카드 칸에서 바꿀 카드를 골라  ·  우클릭 취소";
@@ -482,7 +496,7 @@ public partial class Game
         {
             var b=cam.GlobalTransform.Basis;
             var rest=cam.UnprojectPosition(p.C);
-            var aim=new V(Math.Clamp(rest.X,p.Px*.5f+16,1584-p.Px*.5f),Math.Clamp(rest.Y-170,p.Py*.5f+150,884-p.Py*.5f));
+            var aim=new V(Math.Clamp(rest.X,p.Px*.5f+16,1584-p.Px*.5f),Math.Clamp(rest.Y-170,p.Py*.5f+(p.Kind==PContract?222:150),884-p.Py*.5f));
             float depth=450*p.W/(p.Px*MathF.Tan(Mathf.DegToRad(cam.Fov)*.5f));
             var up=cam.ProjectPosition(aim,depth);
             float s=lift*lift*(3-2*lift);
@@ -648,6 +662,7 @@ public partial class Game
     void DrawLedgerBook(bool hot)
     {
         pen.DrawRect(new Rect2(0,0,370,555),Paper);pen.DrawRect(new Rect2(370,0,370,555),Paper);
+        AgePaper(new Rect2(0,0,370,555));AgePaper(new Rect2(740,0,-370,555));
         // Shade into the spine so the two pages read as curved paper.
         for(int i=0;i<10;i++)
         {
@@ -716,6 +731,7 @@ public partial class Game
         Color banner=o.Red?new Color("320907"):new Color("382419");
         Slab(r,chosen?Yellow:hot?White:new Color("0a0706"),6);
         Slab(r.Grow(chosen? -6: -4),o.Red?new Color("5b1613"):new Color("e2d3af"),4);
+        AgePaper(r.Grow(-5),o.Red?.8f:1);
         pen.DrawRect(new(x+11,y+11,334,34),banner);
         Text($"{i+1}",x+28,y+28,16,Soft);
         Text(o.Red?"붉은 쪽지  ·  다음 계약":o.Label,cx,y+28,17,o.Red?Yellow:White,0,270);
@@ -770,8 +786,9 @@ public partial class Game
     void DrawContract()
     {
         var r=new Rect2(0,0,640,550);
-        Slab(r.Grow(4),new Color("2a1a10"),6);
-        Slab(r,Paper,5);
+        // The scroll and its wax are modelled (LenderDesk); only the writing is drawn.
+        bool model=HeroModels.Enabled;
+        if(!model){Slab(r.Grow(4),new Color("2a1a10"),6);Slab(r,Paper,5);}
         PlainText($"제{run.Round+2}계약",90,40,22,new Color("5b4634"),160);
         PlainText("재 계 약 서",320,42,36,InkBrown,300);
         PlainText($"{run.ContractCount}계약 중",560,40,20,new Color("5b4634"),140);
@@ -811,9 +828,12 @@ public partial class Game
         var seal=SealOnContract;
         bool hot=SignButton.HasPoint(mouse) && hotProp==PContract*16;
         var c=seal.GetCenter();
-        pen.DrawCircle(c+new V(3,5),62,new Color(0,0,0,.25f));
-        pen.DrawCircle(c,hot&&CanSign?64:60,CanSign?new Color(hot?"c42a1a":"9a1c12"):new Color("6d5a48"));
-        pen.DrawArc(c,48,0,Mathf.Tau,32,new Color(1,1,1,.18f),3);
+        if(!model)
+        {
+            pen.DrawCircle(c+new V(3,5),62,new Color(0,0,0,.25f));
+            pen.DrawCircle(c,hot&&CanSign?64:60,CanSign?new Color(hot?"c42a1a":"9a1c12"):new Color("6d5a48"));
+            pen.DrawArc(c,48,0,Mathf.Tau,32,new Color(1,1,1,.18f),3);
+        }
         PlainText(CanSign?"서명":"카드 먼저",c.X,c.Y-2,CanSign?30:20,new Color("f4dcc0"),110);
     }
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,fog_disabled;
+#include "res://CellarArt/Surface.gdshaderinc"
 uniform sampler2D grain:repeat_enable,filter_linear;
 uniform float gate=0.;
 varying vec3 p;
@@ -31,47 +32,16 @@ void fragment(){
     vec3 norm=dot(n,view)<0.?-n:n;
     vec3 a=abs(norm);
     vec2 u=(a.y>max(a.x,a.z))?p.xz:(a.x>a.z?p.zy:p.xy);
-    vec2 q=floor(u*92.)/92.;
-    vec3 fine=texture(grain,q*.385).rgb-.5;
-    vec3 rock=texture(grain,q*.064).rgb-.5;
-    vec3 soot=texture(grain,q*.012).rgb-.5;
-    vec3 tarnish=texture(grain,q*.005).rgb-.5;
-    float dirt=(fine.x*.52+rock.x*.33+soot.g*.43+tarnish.y*.38);
-    float wear=smoothstep(.36,.64,soot.y+.4*rock.x+.38*fine.g);
     float kind=round(UV.x);
     float glimmer=.035;
     vec3 col=COLOR.rgb;
-    if(kind==0. || kind==7.){
-        vec2 line=abs(fract(u*vec2(1.38,3.02)+vec2(step(.5,fract(u.y*1.51))*.5,0.)+.007*rock.gb)-.5);
-        if(abs(p.x)>5.92 && kind==0. && a.x>.8)col*=1.-.45*smoothstep(.45,.49,max(line.x,line.y));
-        col*=1.+dirt-.43*wear;
-        norm=normalize(norm+.19*rock+.09*fine);
-    }
-    if(kind==7.){
-        float pools=smoothstep(-.1,.16,tarnish.x+.28*soot.x+.11*rock.y);
-        glimmer=.046+pools*.67;
-        col*=1.-.41*pools;
-        norm=normalize(norm+.058*fine);
-    }
-    if(kind==1.){
-        float streak=texture(grain,q*vec2(.055,.53)).r;
-        col*=.7+.47*streak+dirt*.65;
-        glimmer=.08;
-    }
+    vec3 fine,rock; float h;
+    cellar_paint(kind,u,p,a.x>a.z?7.:0.,abs(p.x)>5.92 && kind==0. && a.x>.8,col,glimmer,h,fine,rock);
     if(kind==8. && p.y>2.31+sqrt(max(0.,1.92-(p.z+.8)*(p.z+.8))))discard;
-    if(kind==2. || kind==8.){
-        col=mix(col,vec3(.36,.136,.062),wear*.9);
-        col*=1.+dirt;
-        glimmer=.27;
-    }
-    if(kind==3.)col*=.86+dirt*.4;
+    if(kind<4. || kind>6.) norm=prelief(norm,dFdx(p),dFdy(p),h,1.);
     float flick=.98+.07*sin(TIME*14.1+p.z)+.045*sin(TIME*8.73);
-    // Vertical rust streaks creep down walls below the bars.
-    if(p.y>.05 && max(abs(p.x),abs(p.z))>5.5 && kind<3.){
-        float streak=texture(grain,u*vec2(.165,.007)).r;
-        col*=1.-smoothstep(.48,.89,streak+rock.x*.2)*.61;
-    }
-    vec3 light=vec3(.105,.128,.173)*col*(.77+.24*norm.y);
+    if(p.y>.05 && max(abs(p.x),abs(p.z))>5.5) cellar_streaks(kind,u,col);
+    vec3 light=mix(vec3(.13,.115,.165),vec3(.15,.185,.27),norm.y*.5+.5)*col*1.15;
     float spot=smoothstep(.54,.96,normalize(p-vec3(0.,3.15,-3.4)).y*-1.);
     light+=direct(vec3(0.,2.96,-3.38)-p,norm,view,col,glimmer)*vec3(1.,.66,.341)*3.3*spot;
     light+=direct(vec3(.5,3.,3.4)-p,norm,view,col,glimmer)*vec3(.61,.755,.82)*2.9;
@@ -105,11 +75,17 @@ void fragment(){
     if(p.z< -4.4 && p.y<1.12 && abs(p.x)<1.76)light*=.18;
     if(kind==4.)light=col;
     if(kind==5.)light=col*flick;
-    if(kind==6.)light=col*(.84+fine.g*.12);
+    if(kind==6.)light=col*(.84+fine.g*.05);
     if(p.x>6.1){
         float h=smoothstep(6.,10.91,p.x);
         float glow=exp(-length(p.yz-vec2(2.94,-.8))*1.49);
         light=mix(light,vec3(1.,.355,.082)+vec3(.06,.38,.19)*glow,h);
+    }
+    if(kind<4. || kind>6.){
+        // Candle-coloured outline on worn metal and wood, as on the figures.
+        float edge=pow(1.-max(dot(norm,view),0.),3.);
+        light+=edge*col*vec3(.55,.34,.22)*(.25+glimmer);
+        light=pshoulder(light*1.12);
     }
     light+=vec3(.011,.009,.017);
     if(!OUTPUT_IS_SRGB)light=pow(max(light,vec3(0.)),vec3(2.2));

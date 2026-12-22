@@ -34,6 +34,8 @@ public partial class Game
             AlbedoTexture=paper.View.GetTexture(),Transparency=BaseMaterial3D.TransparencyEnum.AlphaScissor,
             AlphaScissorThreshold=.3f,CullMode=BaseMaterial3D.CullModeEnum.Back,
             TextureFilter=BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic};
+        // Writing on the modelled scroll needs soft edges; it brings no paper of its own.
+        if(p.Kind==PContract && HeroModels.Enabled)mat.Transparency=BaseMaterial3D.TransparencyEnum.Alpha;
         paper.Quad=new MeshInstance3D{Mesh=new QuadMesh{Size=Vector2.One},MaterialOverride=mat,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
         cellar.AddChild(paper.Quad);
@@ -67,6 +69,7 @@ public partial class Game
     void UpdatePapers()
     {
         var live=new HashSet<int>();
+        DeskProp? contract=null;
         if(DeskLive && cellar!=null)
         {
             int order=0;
@@ -75,6 +78,7 @@ public partial class Game
                 var paper=SheetFor(p);
                 paper.Prop=p;
                 live.Add(PropKey(p));
+                if(p.Kind==PContract)contract=p;
                 var (c,x,u)=PropFrame(p);
                 var n=x.Cross(u).Normalized();
                 // Later (higher) papers sit a hair above earlier ones.
@@ -87,6 +91,7 @@ public partial class Game
                 paper.Canvas.QueueRedraw();
             }
         }
+        ShowContract(contract);
         foreach(var (key,paper) in papers)
             if(!live.Contains(key))paper.Quad.Visible=false;
     }

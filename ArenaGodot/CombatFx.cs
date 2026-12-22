@@ -8,9 +8,8 @@ public partial class Game
 {
     // One transparent surface for all eight actors. These visuals never roll battle RNG.
     readonly List<CastFx> combatFx = new();
-    ImmediateMesh trails;
-    StandardMaterial3D trailMaterial;
-    bool drawingTrails;
+    ArrayMesh trails;
+    ShaderMaterial trailMaterial;
     ArrayMesh bloodFloor;
     readonly List<W> bloodPoints = new();
     readonly List<Color> bloodColors = new();
@@ -44,15 +43,17 @@ public partial class Game
         ResetModels();
         trails?.ClearSurfaces();
         if (trails != null) return;
-        trails = new ImmediateMesh();
-        trailMaterial = new StandardMaterial3D
+        trails = new ArrayMesh();
+        spellBuffer=new FxBuffer(trails,false);
+        trailMaterial=new ShaderMaterial{Shader=GD.Load<Shader>("res://HeroArt/Spell.gdshader"),RenderPriority=2,NextPass=new ShaderMaterial{Shader=GD.Load<Shader>("res://HeroArt/SpellLight.gdshader"),RenderPriority=2}};
+        var bloodMaterial = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
             VertexColorIsSrgb = true,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            RenderPriority = 2
+            RenderPriority = -1
         };
         arena.AddChild(new MeshInstance3D
         {
@@ -60,8 +61,6 @@ public partial class Game
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         });
         bloodFloor = new ArrayMesh();
-        var bloodMaterial=(StandardMaterial3D)trailMaterial.Duplicate();
-        bloodMaterial.RenderPriority=-1;
         arena.AddChild(new MeshInstance3D
         {
             Name="BloodOnStone", Mesh=bloodFloor, MaterialOverride=bloodMaterial,
@@ -96,6 +95,7 @@ public partial class Game
             ContactArt=contact, DamageElement=f.DamageElement, ChainFrom=lastArc[f.Kind]??a,
             Seed=key is "정타" or "지속 피해" or "처치" or "돌발" ? ++spatterIndex*2.39996f : 0
         });
+        if(contact<0 && key=="정타" && f!=g)Jolt(Math.Clamp(.008f+amount*.0016f,.01f,.05f));
         if(contact>=0)Jolt(Math.Clamp(.02f+amount*.003f,.02f,.1f));
         if(contact==8 || (contact is 29 or 34 && lastArc[f.Kind]==null))lastArc[f.Kind]=b;
         // No blood on the lens: it spreads only over the arena floor.
@@ -106,9 +106,9 @@ public partial class Game
         if(trails == null) ResetCombatFx();
         if(dt <= 0) return;
         TickLensBlood(dt);
-        trails.ClearSurfaces();
-        drawingTrails = false;
+        spellBuffer.Count=0;
         BeginModels(dt);
+        trailMaterial.SetShaderParameter("clock",fxClock); ((ShaderMaterial)trailMaterial.NextPass).SetShaderParameter("clock",fxClock);
         if(phase==Phase.Fight){ DrawActiveConditions(); DrawArtZones(); DrawArtFlows(); }
         if(arena.Visible)DrawEnchants(dt);
         if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);}
@@ -129,7 +129,7 @@ public partial class Game
             if(e.Age>=e.Delay+e.Duration){ combatFx.RemoveAt(i); continue; }
             RenderCombatFx(e);
         }
-        if(drawingTrails) trails.SurfaceEnd();
+        spellBuffer.Upload(trailMaterial);
         EndModels();
         if(bloodChanged)
         {
@@ -157,17 +157,12 @@ public partial class Game
 
     void FxVertex(W p,Color c)
     {
-        if(!drawingTrails)
-        {
-            trails.SurfaceBegin(Mesh.PrimitiveType.Triangles,trailMaterial);
-            drawingTrails=true;
-        }
-        trails.SurfaceSetColor(c);
-        trails.SurfaceAddVertex(p);
+        spellBuffer.Add(p,c,default,default);
     }
 
     void FxPanel(W a,W b,W c,W d,Color from,Color to)
     {
+        if(SpriteFx(a,b,c,d,from,to)) return;
         FxVertex(a,from); FxVertex(b,from); FxVertex(c,to);
         FxVertex(a,from); FxVertex(c,to); FxVertex(d,to);
     }
@@ -176,19 +171,14 @@ public partial class Game
     // travelling away from the camera.
     void FxLine(W a,W b,float width,Color c,float alpha=1)
     {
-        W across=(b-a).Cross(Towards).Normalized()*width;
-        W mid=a.Lerp(b,.68f);
-        Color tail=AlphaFx(c,0), core=AlphaFx(c,alpha);
-        FxVertex(a,tail); FxVertex(mid-across,core); FxVertex(mid+across,core);
-        FxVertex(mid-across,core); FxVertex(b,core); FxVertex(mid+across,core);
+        W across=(b-a).Cross(Towards).Normalized()*(width*1.75f);
+        Color core=AlphaFx(c,alpha*c.A);
+        FxShape(a-across,b-across,b+across,a+across,new(0,-1),new(1,-1),new(1,1),new(0,1),core,core,core,core,1,FracFx(width*91+a.X*.7f));
     }
 
     void FxStar(W origin,float r,Color c,float a)
     {
-        W dx=W.Right*r, dy=Sky*r;
-        FxPanel(origin-dx,origin+dy,origin+dx,origin-dy,AlphaFx(c,a*.62f),AlphaFx(c,a));
-        FxLine(origin-dx*2,origin+dx*1.4f,r*.13f,AshFlash,a);
-        FxLine(origin-dy*1.4f,origin+dy,r*.13f,AshFlash,a);
+        FxSprite(origin,r*3.1f,r*3.1f,AlphaFx(c,a),6,0);
     }
 
     void FxRing(W center,float radius,float width,Color c,float a,int steps=24)
@@ -197,8 +187,9 @@ public partial class Game
         for(int i=1;i<=steps;i++)
         {
             W n=RadialFx(Tau*i/steps);
-            FxPanel(center+last*radius,center+n*radius,
-                center+n*(radius-width),center+last*(radius-width),AlphaFx(c,a),AlphaFx(c,0));
+            // The front bulges a little past the radius; the wake trails inwards.
+            float outer=radius+width*.18f,inner=Max(0,radius-width*1.35f); Color q=AlphaFx(c,a);
+            FxShape(center+last*outer,center+n*outer,center+n*inner,center+last*inner,new(i-1,0),new(i,0),new(i,1),new(i-1,1),q,q,q,q,4,.3f);
             last=n;
         }
     }
@@ -225,17 +216,17 @@ public partial class Game
         W tangent=lateral*Cos(tilt)+Sky*Sin(tilt);
         float begin=-span*.5f,alpha=ClampFx(2-2*u);
         W prev=W.Zero;
-        for(int i=0;i<=13;i++)
+        for(int i=0;i<=22;i++)
         {
-            float part=i/13f;
+            float part=i/22f;
             float phase=begin+span*ClampFx(u*1.67f-.64f+.65f*part);
             W n=dir*Cos(phase)+tangent*Sin(phase);
             if(i>0 && prev!=n)
             {
                 W x=center+prev*reach, y=center+n*reach;
                 float w=width*(.16f+.84f*part);
-                FxPanel(x,y,y-n*w,x-prev*w,AlphaFx(color,part*alpha*.87f),AlphaFx(color,.01f));
-                FxPanel(x,y,y-n*.032f,x-prev*.032f,AlphaFx(AshFlash,part*alpha),AlphaFx(color,part*alpha));
+                float was=(i-1)/22f,w0=width*(.16f+.84f*was); Color p0=AlphaFx(color,was*alpha),p1=AlphaFx(color,part*alpha);
+                FxShape(x,y,y-n*w*1.5f,x-prev*w0*1.5f,new(was*3,0),new(part*3,0),new(part*3,1),new(was*3,1),p0,p1,p1,p0,5,tilt*.31f);
             }
             prev=n;
         }
@@ -257,8 +248,11 @@ public partial class Game
                 if(e.ContactArt is 8 or 15) SpellContactFx(e,dst,t);
                 else if(e.ContactArt>=16) NewContactFx(e,dst,d,t);
                 BloodSpurt(e,dst,d,t);
-                FxBurst(hit,t/.25f,7,.91f,HotFlash);
-                if(t<.12f) FxStar(hit,Math.Clamp(.08f+e.Count*.002f,.1f,.2f)*(1-t*3),HotFlash,1-t*8);
+                // One hard flash, a thin shock, then sparks thrown along the blow.
+                float blow=Math.Clamp(.11f+e.Count*.004f,.13f,.3f);
+                FxBurst(hit,t/.28f,9+(int)(blow*22),.7f+blow*2.2f,HotFlash);
+                if(t<.13f) FxStar(hit,blow*(1.15f-t*4),AshFlash,1-t*7.5f);
+                if(t<.17f){ float v=t/.17f; FxHalo(hit,.12f+blow*3.6f*Sqrt(v),.1f+.14f*v,HotFlash,(1-v)*.8f); }
                 break;
             case "상태이상": ConditionBurstFx(e,dst,u); break;
             case "지속 피해": DamageTickFx(e,dst,d,t,u); break;
@@ -305,11 +299,8 @@ public partial class Game
                     FxLine(projectile-d*1.02f,projectile,.09f,BloodFlash);
                     FxStar(projectile,.107f,HotFlash,1);
                 }
-                else if(k==2)
-                {
-                    if(swing>0)FxLine(src+d*.45f,src+d*(1+reach*swing),.062f,hot,Sin(PI*swing));
-                }
-                else FxBlade(src,d,reach*.92f,swing,k==6?2.1f:1.56f,k is 1 or 6?-1.23f:k==4?.52f:-.41f,hot,k==6?.26f:.16f);
+                // The other classes leave their arcs with the weapon itself: WeaponTrail.
+                else if(k==2 && swing>0)FxLine(src+d*.45f,src+d*(1+reach*swing),.075f,hot,Sin(PI*swing));
                 break;
             case "스킬": case "역전기":
                 bool ult=e.Key=="역전기";

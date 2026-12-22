@@ -27,7 +27,7 @@ public partial class Cellar
         prisonStone.SetShaderParameter("grain",grain);
         Frame(6,JailAxis,-PI/2);
         prisonSign=JailArch("검투사 감옥",false);
-        Commit("Prison arch",prisonStone);
+        var arch=Commit("Prison arch",prisonStone); if(fires.Count>0){ arch.AddChild(HeroFlames.Make(fires)); fires.Clear(); }
         for(int s=-1;s<=1;s+=2)JailFlame(s*1.434f);
         Frame();
         // Passage and tiled floor share the old hall's walking height.
@@ -80,6 +80,7 @@ public partial class Cellar
         PrisonRoof();
         PrisonFloor();
         prisonInterior=Commit("Prison gallery",prisonStone);
+        if(fires.Count>0){ prisonInterior.AddChild(HeroFlames.Make(fires)); fires.Clear(); }
         // The light sprites in the hall face +Z. These sconces face the
         // east-west aisle, so they have a separate vertical plane.
         foreach(float px in new[]{5.483f,8.517f,15.483f})
@@ -179,6 +180,7 @@ public partial class Cellar
     }
     void JailFlame(float x)
     {
+        if(HeroModels.Enabled){ fires.Add((World(P(x,1.75f,.517f)),.62f)); return; }
         for(int i=-2;i<=2;i++)
         {
             V b=P(x+i*.041f,1.763f,.517f);
@@ -297,6 +299,7 @@ public partial class Cellar
     const string PrisonShader="""
         shader_type spatial;
         render_mode unshaded, cull_disabled, fog_disabled;
+        #include "res://CellarArt/Surface.gdshaderinc"
         uniform sampler2D grain:repeat_enable,filter_linear;
         uniform bool admitted=false;
         varying vec3 place;
@@ -321,34 +324,19 @@ public partial class Cellar
             vec3 n=dot(normal,eye)<0.?-normal:normal;
             vec3 a=abs(n);
             vec2 surface=a.y>max(a.x,a.z)?place.xz:(a.x>a.z?place.zy:place.xy);
-            vec2 u=floor(surface*90.)/90.;
-            vec3 chip=texture(grain,u*.352).rgb-.5;
-            vec3 grainy=texture(grain,u*.062).rgb-.5;
-            vec3 dirt=texture(grain,u*.008).rgb-.5;
             vec3 ink=COLOR.rgb;
             float type=round(UV.x);
             float gloss=.042;
             float z=place.z-3.25;
             float f=.99+.08*sin(TIME*11.6+place.z)+.045*cos(TIME*7.7+place.x);
-            if(type==0. || type==7.){
-                ink*=.96+chip.x*.43+grainy.y*.446+dirt.g*.404;
-                n=normalize(n+chip*.132+grainy*.15);
-            }
-            if(type==1.)ink*=.77+.48*texture(grain,u*vec2(.05,.56)).r;
-            if(type==2.){
-                gloss=.37;
-                ink=mix(ink,vec3(.437,.206,.122),smoothstep(.29,.6,dirt.y+grainy.g*.65+chip.x)*.76);
-                ink*=1.+chip.b*.39;
-            }
-            if(a.y<.67 && type<3.){
-                float streak=texture(grain,u*vec2(.15,.007)).r;
-                ink*=1.-smoothstep(.529,.885,streak+grainy.y*.25)*.514;
-            }
-            if(type==7.)gloss=.14+.633*smoothstep(.0,.35,dirt.x+grainy.b*.21);
+            vec3 fine,rock; float h;
+            cellar_paint(type,surface,place,a.x>a.z?7.:0.,false,ink,gloss,h,fine,rock);
+            if(a.y<.67)cellar_streaks(type,surface,ink);
+            if(type<4. || type==7.)n=prelief(n,dFdx(place),dFdy(place),h,1.);
             vec3 halfp=vec3(place.xy,abs(z));
             vec3 halfn=vec3(n.xy,n.z*sign(z));
             vec3 halfeye=vec3(eye.xy,eye.z*sign(z));
-            vec3 light=ink*vec3(.156,.208,.262)*(.97+.21*n.y);
+            vec3 light=ink*mix(vec3(.15,.14,.20),vec3(.19,.24,.33),n.y*.5+.5)*1.12;
             vec3 fire=vec3(1.,.445,.175)*3.71*f;
             light+=fire*wick(vec3(5.467,1.954,1.434)-halfp,halfn,halfeye,ink,gloss);
             light+=fire*wick(vec3(8.533,1.954,1.434)-halfp,halfn,halfeye,ink,gloss);
@@ -364,8 +352,12 @@ public partial class Cellar
             }
             if(type==4.)light=ink;
             if(type==5.)light=ink*f;
-            if(type==6.)light=ink*(.75+.147*grainy.g);
-            if(type==9.)light=ink*(.42+.43*smoothstep(2.94,3.96,place.y)+.11*dirt.x+.057*grainy.x);
+            if(type==6.)light=ink*(.75+.06*fine.y);
+            if(type==9.)light=ink*(.42+.43*smoothstep(2.94,3.96,place.y)+.13*rock.x);
+            if(type<4. || type==7.){
+                float edge=pow(1.-max(dot(n,eye),0.),3.);
+                light=pshoulder((light+edge*ink*vec3(.42,.36,.34)*(.25+gloss))*1.1);
+            }
             if(!admitted){
                 float sky=.33+.19*max(n.y,0.)+.11*max(0.,-n.x);
                 light=ink*vec3(.91,.93,1.)*sky;

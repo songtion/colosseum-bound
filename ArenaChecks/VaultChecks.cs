@@ -59,8 +59,11 @@ static class VaultChecks
         Check(Trigger(F.Blood,3,"처치").RawPot==30,"blood income");
         var blood=Start(F.Blood);
         foreach(var f in blood.Match.Fighters)Check(blood.OddsQuarters(f)==(blood.BaseOdds(f)*8+5)/10,"blood odds");
-        Check(Trigger(F.Coward,0,"정타").RawPot==1 && Trigger(F.Coward,4,"패링").RawPot==25 &&
-            Trigger(F.Coward,1,"회피").RawPot==28,"counter contract");
+        var dodge=Trigger(F.Coward,1,"회피");
+        Check(Trigger(F.Coward,0,"정타").RawPot==1 && Trigger(F.Coward,4,"패링").RawPot==22 &&
+            dodge.RawPot==0,"counter contract");
+        dodge.Match.OnEvent(dodge.Pick,dodge.Match.Fighters.First(f=>f!=dodge.Pick),"회피",0);
+        Check(dodge.RawPot==45,"counter contract applies x2.5 only to a paid pair");
         var mad=Trigger(F.Mad,3,"처치");
         Check(mad.RawPot==20 && mad.BetBlock(mad.Match.Fighters.MaxBy(f=>f.Power))!=null,"underdog");
         var roster=Start(F.Mad);

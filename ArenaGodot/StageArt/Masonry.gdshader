@@ -1,11 +1,13 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
+#include "res://HeroArt/Paint.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear;
 uniform float bay_angle;
 uniform vec3 gallery_scale;
 uniform float frenzy = 0.;
 varying vec3 p;
+varying vec3 world;
 varying float crowd;
 
 void vertex() {
@@ -18,53 +20,75 @@ void vertex() {
         VERTEX.x += frenzy*.06*sin(TIME*7.+UV.x*5.);
     }
     p = VERTEX/gallery_scale;
+    world = VERTEX;
 }
 
 void fragment() {
     float a = abs(atan(p.x,-p.z));
     float d = length(p.xz);
-    if (p.z>.0) {
-        a=PI*.5+p.z/10.85;
-        d=abs(p.x);
-    }
-    vec2 vp = vec2(a*d,p.y);
-    vec2 q = floor(vp * 46.) / 46.;
-    vec3 speckle = texture(grain,q*.178).rgb - .5;
-    vec3 variation = texture(grain,q*.041).rgb - .5;
-    vec3 smudges = texture(grain,q*.013).rgb - .5;
+    if (p.z>.0) { a=PI*.5+p.z/10.85; d=abs(p.x); }
+    vec2 q = vec2(a*d,p.y);
     vec3 c = COLOR.rgb;
+    vec3 eye=normalize(CAMERA_POSITION_WORLD-world);
+    vec3 dx=dFdx(world),dy=dFdy(world);
+    vec3 n=normalize(cross(dx,dy)); if(dot(n,eye)<0.) n=-n;
 
     if (UV.y < -1.5) {
         // The spectators blink in pairs. Their masks hardly move.
         float blink = smoothstep(-.994,-.965,sin(TIME*1.2+UV.x*73.));
-        c *= blink*(.86+.14*cos(UV.x*14.+TIME*2.2));
+        c *= 1.25*blink*(.86+.14*cos(UV.x*14.+TIME*2.2));
     } else if (UV.y > 1.5) {
-        float heat = exp(-p.y*2.14);
-        float flicker = .84+.13*sin(TIME*4.+p.x)+.26*variation.r+.19*speckle.b;
-        c = vec3(.014,.011,.013) + vec3(.73,.13,.029)*heat*flicker;
-        c *= .55+.45*abs(sin(p.x*1.14));
+        // The furnace corridor behind the bars.
+        float smoke=pcloud(vec2(p.x*1.3+p.z,p.y*1.6-TIME*.5));
+        float heat = exp(-p.y*1.5)*(.55+.9*smoke);
+        float flicker = .86+.1*sin(TIME*4.+p.x)+.06*sin(TIME*11.+p.x*3.);
+        c = vec3(.030,.014,.022) + mix(vec3(.62,.07,.02),vec3(1.,.42,.08),smoothstep(.45,1.1,heat))*heat*flicker;
     } else {
-        float r1 = mod(a+bay_angle*.5,2.*bay_angle)-bay_angle;
-        vec2 da = vec2(cos(r1),sin(r1))*d;
-        float light = length(vec3(da-vec2(10.,0.),p.y-1.21));
-        float t = .89+.12*sin(6.*TIME+p.x)+.06*sin(13.*TIME-p.x);
-        float heat = exp(-light*1.13)*t;
-        float bleed = exp(-6.*abs(d-10.8))*exp(-2.*p.y);
-        float wear = .41*speckle.x+.57*variation.g+.56*smudges.b;
-        float chips = .38*smoothstep(.27,.75,variation.r+speckle.b);
-        float water = texture(grain,q*vec2(.035,.003)).g;
-        float grime = .41*smoothstep(.41,.82,water+.2*variation.r);
-        float shadows = 1.-.45*smoothstep(1.2,3.9,p.y)+.17*sin(a*42.);
-        float gray = dot(c,vec3(.28,.59,.13));
-        float red = smoothstep(.26,.51,c.r-c.g);
-        vec3 stone = mix(vec3(.37,.454,.482)*gray,c*vec3(.74,.38,.31),red);
-        c = stone*shadows*(1.+wear-chips-grime);
-        c += vec3(.011,.012,.014)+(.019*speckle.x+.016*variation.g);
-        c += vec3(.99,.364,.061)*(heat+bleed*.44)*(.13+c*2.1);
+        float wash=pcloud(q*1.9),stroke=pstroke(q*4.),fine=pnoise(q*vec2(34.,26.));
+        float px=length(fwidth(q)),near=1.-smoothstep(.006,.02,px);
+        float gray=dot(c,vec3(.28,.59,.13));
+        float red=smoothstep(.26,.51,c.r-c.g);
+        float brass=smoothstep(.24,.36,c.r-c.b)*(1.-red)*smoothstep(.45,.7,c.r);
+        // Weathered stone: cool faces, warm dust on ledges, moss and soot in the drips.
+        float crack=pcrack(q*vec2(1.7,2.1)+wash*.5);
+        float broken=(1.-smoothstep(.0,.035,crack))*smoothstep(.45,.7,pnoise(q*.8+4.));
+        n=prelief(n,dx,dy,((stroke*.7+fine*.3)*.022-broken*.045)*mix(.35,1.,near),1.);
+        vec3 stone=gray*mix(vec3(.66,.68,.84),vec3(1.06,.93,.78),smoothstep(.3,.7,wash))*mix(1.,mix(.80,1.16,stroke),mix(.4,1.,near));
+        stone*=1.-.55*broken;
+        float drip=smoothstep(.5,.85,pnoise(vec2(q.x*5.,q.y*.45)))*smoothstep(3.4,1.,p.y);
+        stone=mix(stone,stone*vec3(.42,.46,.36)+vec3(.0,.012,.0),drip*.65*(1.-crowd));
+        stone+=vec3(.10,.085,.055)*max(n.y,0.)*(.6+.8*wash);
+        vec3 cloth=c*vec3(1.05,.62,.62)*mix(.82,1.12,stroke)*mix(.85,1.1,wash);
+        c=mix(stone,cloth,max(red,crowd*.85));
+        c=mix(c,COLOR.rgb*mix(.82,1.2,stroke),brass);
+
+        // Braziers on alternate piers, a cold sky from above, embers from the pit.
+        float r1=mod(a+bay_angle*.5,2.*bay_angle)-bay_angle;
+        vec2 da=vec2(cos(r1),sin(r1))*d;
+        vec3 to=vec3(da-vec2(9.75,0.),p.y-1.35);
+        float reach=length(to),t=.92+.08*sin(6.*TIME+floor(a/bay_angle)*3.)+.05*sin(13.*TIME-p.x);
+        vec3 outward=normalize(vec3(p.x,0.,min(p.z,0.)-.001)),along=vec3(-outward.z,0.,outward.x);
+        vec3 lamp=normalize(outward*to.x+along*to.y*(p.x<0.?-1.:1.)+vec3(0.,to.z,0.));
+        float fire=t*exp(-reach*.95)*(.35+.9*max(dot(n,-lamp),0.));
+        float depth=smoothstep(10.2,13.5,d);
+        float key=max(dot(n,normalize(vec3(-.35,.8,.5))),0.);
+        float high=smoothstep(1.1,4.4,p.y);
+        vec3 light=mix(vec3(.26,.22,.31),vec3(.42,.47,.62),n.y*.5+.5)+key*vec3(.55,.56,.62);
+        light*=mix(1.,.42,high)*mix(1.,.8,depth);
+        light+=vec3(2.5,1.05,.28)*fire;
+        // Hot breath of the gates on the reveals of each arch.
+        float gate=mod(a+bay_angle*.5,bay_angle)-bay_angle*.5;
+        light+=vec3(1.1,.27,.06)*exp(-7.*abs(gate)*(1.+p.y*.3))*exp(-1.4*max(p.y,0.))*.45*t;
+        light*=mix(.45,1.,smoothstep(-.1,.4,p.y));
+        c*=light*1.28;
+        float rim=pow(1.-max(dot(n,eye),0.),3.);
+        c+=rim*vec3(.035,.042,.06)*(1.-high*.6);
+        c+=brass*pow(max(dot(reflect(-eye,n),normalize(vec3(-.35,.8,.5))),0.),12.)*vec3(.8,.6,.3);
+        c=mix(c,vec3(.035,.033,.055),depth*.34);
+        c=mix(c,c*1.12,near);
     }
     c += crowd*frenzy*vec3(.32,.1,.025)*(.55+.45*sin(TIME*10.+UV.x*3.));
-    if (!OUTPUT_IS_SRGB) {
-        c = pow(max(c,vec3(.0)),vec3(2.2));
-    }
+    c=pshoulder(c);
+    if (!OUTPUT_IS_SRGB) c = pow(max(c,vec3(.0)),vec3(2.2));
     ALBEDO = c;
 }

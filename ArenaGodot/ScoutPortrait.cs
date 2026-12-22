@@ -35,8 +35,10 @@ public partial class Gladiator
         {
             var source=bones[PortraitParts[i]];
             portraitBones[i].Mesh=source.Mesh;
+            if(painted!=null) portraitBones[i].MaterialOverride=PortraitPaint();
             portraitBones[i].Transform=source.Transform;
         }
+        PortraitExtras();
         var target=bones[Head].Position-Vector3.Up*.045f;
         portraitCamera.Position=target+new Vector3(-.69f,.13f,2.3f);
         portraitCamera.LookAt(target);

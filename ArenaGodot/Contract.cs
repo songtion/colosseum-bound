@@ -165,7 +165,14 @@ public sealed partial class Run
         Require(s.Phase is Phase.Betting or Phase.Fight or Phase.Result or Phase.Shop);
         Require(s.Round>=0 && s.Round<count);
         Require(s.Round<Debts.Length || s.SeriesPrincipal!=null);
-        Require(s.SeriesPrincipal is null or (>=1 and <=1000000));
+        // Retain the legacy allowance and raise it only for the applicable late contract.
+        int principalLimit=1_000_000;
+        if(series)
+        {
+            int price=SeriesDebts[s.Round];
+            principalLimit=Math.Max(principalLimit,s.Heirlooms?.Paper==Forgery.Noble?NoblePrincipal(price):price);
+        }
+        Require(s.SeriesPrincipal is null || s.SeriesPrincipal>=1 && s.SeriesPrincipal<=principalLimit);
         // A well-funded player can sign twice in the same visit. Only battles
         // advance the day, so the renewal count is not a minimum day number.
         int term=Term+(s.Extended?1:0);

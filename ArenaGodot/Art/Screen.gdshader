@@ -8,10 +8,13 @@ void fragment(){
  vec3 c=texture(frame,SCREEN_UV).rgb;
  float g=dot(c,vec3(.25,.68,.07));
  float n=hash(floor(FRAGCOORD.xy*.83)+floor(TIME*13.));
- float grain=.037*(n-.5);
- c=mix(vec3(g)*vec3(1.08,.97,.87),c,.84);
- float v=1.-.28*smoothstep(.09,.52,dot(p,p));
- c*=v*(.982+.018*cos(FRAGCOORD.y*3.14159));
+ float grain=.012*(n-.5);
+ // Painted grade: violet-blue shadows, amber lights, rich middle tones.
+ c=mix(vec3(g),c,1.04);
+ c*=mix(vec3(.93,.95,1.10),vec3(1.05,1.01,.95),smoothstep(.03,.55,g));
+ c=mix(c,c*c*(3.-2.*c),.16);
+ float v=1.-.24*smoothstep(.12,.52,dot(p,p));
+ c=max(c,vec3(0.))*v;
  // Warm the paid exchange and subdue the rest of the arena, leaving the
  // betting controls and ledger at their normal brightness.
  if (reward.z > .001 && UV.y > .075 && UV.y < .609) {

@@ -27,15 +27,6 @@ public partial class Game
         float w=Math.Min(900,font.GetStringSize(callText,HorizontalAlignment.Left,-1,20).X);
         return new(800-w/2-20,86,w+40,34);
     }
-    void DrawCall()
-    {
-        if(!ShowingCall)return;
-        float fade=Math.Min(1,callTime*3);
-        var box=CallPlate();
-        Slab(box.Grow(1),new Color(callTint,.55f*fade),7);
-        Slab(box,new Color(.05f,.025f,.03f,.9f*fade),6);
-        Text(callText,800,103,20,new Color(callTint,fade),0,900);
-    }
 
     // ---- Fighters' lines ----
     sealed class Bubble { public Fighter Who; public string Text; public float Life, Delay; }
@@ -170,12 +161,17 @@ public partial class Game
         Array.Clear(wounds);Array.Clear(vowed);
         firstBlood=lowShown=false;
         callTime=0;callRank=0;
-        closeAge=frenzyAge=strikeAge=9;closeOn=closeWith=null;struck=null;
+        closeAge=frenzyAge=strikeAge=fallAge=9;closeOn=closeWith=null;struck=null;
         potFlash=0;
     }
     void TickShow(float dt)
     {
-        callTime-=dt;closeAge+=dt;frenzyAge+=dt;strikeAge+=dt;potFlash-=dt*2.2f;
+        callTime-=dt;closeAge+=dt;frenzyAge+=dt;strikeAge+=dt;fallAge+=dt;potFlash-=dt*2.2f;
+        if(showShots)
+        {
+            bool Pass(float v,float at)=>v>=at && v-dt<at;
+            ShootStage(Pass(fallAge,.13f),"kill");ShootStage(Pass(1.64f-ultTime,.24f),"ultimate");ShootStage(Pass(.85f-startTime,.14f),"opening");ShootStage(closeOn!=null && Pass(closeAge,closeSpan*.45f),"close");
+        }
         for(int i=bubbles.Count-1;i>=0;i--)
         {
             var b=bubbles[i];
@@ -223,6 +219,7 @@ public partial class Game
                 actors[f.Kind].Body.React("stagger");
                 break;
             case "처치":
+                KillStage(f,g);
                 int left=match.Fighters.Count(x=>x.Alive && x!=g);
                 bool final=left<=match.Goal;
                 if(g==pick)
@@ -389,12 +386,5 @@ public partial class Game
         }
         // Glowing rim on the frame.
         pen.DrawRect(bar.Grow(2),new Color(1,.5f,.1f,.6f+.3f*MathF.Sin(t*14)),false,2);
-    }
-    void DrawCloseBars()
-    {
-        float env=CloseEnv;
-        if(env<=0)return;
-        pen.DrawRect(new(0,68,1600,26*env),new Color(0,0,0,.9f));
-        pen.DrawRect(new(0,548-26*env,1600,26*env),new Color(0,0,0,.9f));
     }
 }

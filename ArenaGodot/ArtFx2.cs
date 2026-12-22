@@ -24,9 +24,8 @@ public partial class Game
     void BeamFx(W a,W b,float width,Color c,float alpha)
     {
         W x=(b-a).Cross(Towards).Normalized()*width;
-        Color edge=AlphaFx(c,0), core=AlphaFx(c,alpha);
-        FxPanel(a,b,b+x,a+x,core,edge);
-        FxPanel(a,b,b-x,a-x,core,edge);
+        Color core=AlphaFx(c,alpha);
+        x*=1.25f; FxShape(a-x,b-x,b+x,a+x,new(0,-1),new(1,-1),new(1,1),new(0,1),core,core,core,core,7,0);
     }
 
     void DiscFx(W center,float radius,Color c,float alpha,int steps=18)
@@ -44,15 +43,8 @@ public partial class Game
     // A soft round glow facing the seats.
     void GlowFx(W p,float radius,Color c,float alpha,float rim=0)
     {
-        W last=W.Right*radius;
-        Color core=AlphaFx(c,alpha), outer=AlphaFx(c,alpha*rim);
-        for(int i=1;i<=14;i++)
-        {
-            float a=Tau*i/14;
-            W n=(W.Right*Cos(a)+Sky*Sin(a))*radius;
-            FxVertex(p,core);FxVertex(p+last,outer);FxVertex(p+n,outer);
-            last=n;
-        }
+        // A hard rim means a bubble or a solid disc; keep those crisp.
+        FxSprite(p,radius*(rim>.4f?1.35f:1.1f),radius*(rim>.4f?1.35f:1.1f),AlphaFx(c,alpha),2,0);
     }
 
     void SmokePuffFx(W at,float u,Color c,float size=1)

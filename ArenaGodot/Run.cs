@@ -207,6 +207,31 @@ public sealed partial class Run
         new("룬 방패","반격","패링",1,18),
         new("안개 걸음","반격","스킬",1,22) { Rarity=1 }
     };
+    // Preserve classic card prices and text for pre-series runs.
+    static readonly Trait[] SeriesTraits=CreateSeriesTraits();
+    static Trait[] CreateSeriesTraits()
+    {
+        var cards=(Trait[])Traits.Clone();
+        void Wage(int id,int gold,string trigger) =>
+            cards[id]=cards[id] with {Gain=gold,Badge=gold+"G",Explain=trigger+" "+gold+"G"};
+        Wage(Smoke,6,"실제 회피 2회마다");
+        Wage(Mirror,9,"패링할 때마다");
+        Wage(Grail,10,"상태이상을 걸 때마다");
+        Wage(Acrobat,6,"회피 후 2초 안에 넣은 첫 정타에");
+        Wage(CounterJackpot,10,"패링한 상대에게 첫 반격 적중 시");
+        cards[HeadPrice]=cards[HeadPrice] with {Badge="판돈 ×1.6",Explain="처치마다 판돈의 1.6배를 반올림해 지급"};
+        cards[Plunge]=cards[Plunge] with {Badge="+65%",Explain="직접 낙사시킬 때마다 판 전체 배수 +0.65"};
+        cards[Kindling]=cards[Kindling] with {Badge="+10%",Explain="정타 10회마다 카드 수당 +10% · 최대 +25%"};
+        cards[Culture]=cards[Culture] with {Badge="+2%",Explain="상태이상마다 카드 수당 +2% · 최대 +20%"};
+        cards[Snowball]=cards[Snowball] with {Badge="+1%",Explain="수당 지급마다 다음 수당 +1% · 경기당 최대 +25%"};
+        cards[Streak]=cards[Streak] with {Badge="+10%",Explain="연속 생존마다 수당 +10% · 최대 +25% · 탈락 시 초기화"};
+        cards[Heart]=cards[Heart] with {Badge="+10%",Explain="힘 10당 피격 수당 +10% · 최대 +25%"};
+        cards[Archmage]=cards[Archmage] with {Badge="+10%",Explain="지능 10당 스킬 수당 +10% · 최대 +25%"};
+        return cards;
+    }
+    internal static Trait SeriesTrait(int id)=>SeriesTraits[id];
+    internal Trait CardSpec(int id)=>Series?SeriesTraits[id]:Traits[id];
+
     // Combat events a card can listen to. Used to name payments in the HUD.
     public static readonly string[] Keys = {"정타","회피","처치","패링","스킬","도움","낙사","상태이상","패시브"};
     // Sponsor goods. IDs are part of the saved contract and of recorded pickups.
@@ -293,7 +318,7 @@ public sealed partial class Run
     // Each contract opens with a cash loan. The debt is that loan plus the lender's cut.
     public static readonly int[] Loans = {80,100,150,250,500,900};
     public static readonly int[] Debts = {95,220,750,2800,6000,12000};
-    public static readonly int[] SeriesDebts = {95,880,3000,18000,45000,135000,320000,720000};
+    public static readonly int[] SeriesDebts = {95,880,3_000,48_000,190_000,700_000,2_450_000,8_500_000};
     public const int FirstTarget=5;
     public int ContractCount {get;private set;}=Debts.Length;
     public bool FinalContract=>Round==ContractCount-1;

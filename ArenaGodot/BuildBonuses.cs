@@ -25,6 +25,7 @@ public sealed partial class Run
         public int EchoHits {get;set;}
         public int Hurt {get;set;}
         public bool Fast {get;set;}
+        public int Evaded {get;set;}
         public int Dodge {get;set;}
         public bool Guard {get;set;}
         public int Cast {get;set;}
@@ -40,12 +41,18 @@ public sealed partial class Run
         // Independent twentieths for each card with a fractional rate.
         public long Fractions {get;set;}
         internal bool Valid => Blows is >=0 and <=1000000 && EchoHits is 0 or 1 && Hurt>=0 && Hurt<(Fast?4:5) &&
-            Dodge is >=0 and <=1000000 && Cast is >=0 and <=1000000 && Mana is >=0 and <=1000000 &&
+            Evaded is >=0 and <=1000000 && Dodge is >=0 and <=1000000 && Cast is >=0 and <=1000000 && Mana is >=0 and <=1000000 &&
             (uint)(Revenge|Plague|Spread|Collected)<256 && (Plague&Spread)==0 && ((Plague|Spread)&Collected)==0 &&
             Danger is >=0 and <=2 && OtherFalls is >=0 and <=8 && Fractions is >=0 and <(1L<<35);
     }
     public static bool HasMilestone(int id)=>id is Triple or Pain or Mirror or Smoke or Resonance or Grail or Abyss or Narrow;
     static int FractionShift(int id)=>id switch {Pain=>0,Mirror=>5,Smoke=>10,Resonance=>15,Grail=>20,Abyss=>25,Narrow=>30,_=>-1};
+    // All milestone amounts use twentieths of one stake, including the preview.
+    const int MirrorUnits=8, GrailUnits=17, DirectFall=5, WarningUnits=20, CriticalUnits=50, NarrowUnits=110;
+    static int TripleUnits(int step)=>20+15*(step-1);
+    static int CastUnits(int step)=>16+13*(step-1);
+    static int PainUnits(bool danger)=>danger?48:19;
+    static int DodgeUnits(int streak)=>streak switch{1=>4,2=>12,_=>34};
     int AwardAmount(int id,int level,int units,ref Milestones m)
     {
         int shift=FractionShift(id);
@@ -75,7 +82,7 @@ public sealed partial class Run
         if(real && key=="정타")
         {
             if(enemy!=null && enemy!=f && InCliffZone(enemy) && Slot(Abyss) is >=0 and var cliff)
-                bonus[cliff]=AwardAmount(Abyss,CardLevels[cliff],8,ref m);
+                bonus[cliff]=AwardAmount(Abyss,CardLevels[cliff],11,ref m);
             if(Cards.Contains(Acrobat) && matches(Acrobat))m.Guard=true;
             if((m.Revenge&bit)!=0)
             {
@@ -87,7 +94,7 @@ public sealed partial class Run
                     count++;
                 }
                 int slot=Slot(Mirror);
-                if(slot>=0)bonus[slot]=AwardAmount(Mirror,CardLevels[slot],12*count,ref m);
+                if(slot>=0)bonus[slot]=AwardAmount(Mirror,CardLevels[slot],MirrorUnits*count,ref m);
             }
         }
         if(real && key is ("피격" or "위기") && Slot(Narrow) is >=0 and var risk)
@@ -95,8 +102,8 @@ public sealed partial class Run
             int tier=f.Hp*10<=f.MaxHp*4?2:f.Hp*10<=f.MaxHp*7?1:0;
             if(tier>m.Danger)
             {
-                int paid=m.Danger==1?10:0;
-                bonus[risk]=AwardAmount(Narrow,CardLevels[risk],(tier==2?30:10)-paid,ref m);
+                int paid=m.Danger==1?WarningUnits:0;
+                bonus[risk]=AwardAmount(Narrow,CardLevels[risk],(tier==2?CriticalUnits:WarningUnits)-paid,ref m);
                 m.Danger=tier;
             }
         }
@@ -108,7 +115,7 @@ public sealed partial class Run
                     if(source is not (Image or Shadow) || ++m.EchoHits<2)break;
                     m.EchoHits=0;
                 }
-                if(++m.Blows%12==0){target=Triple;units=20*(m.Blows/12);}
+                if(++m.Blows%12==0){target=Triple;units=TripleUnits(m.Blows/12);}
                 break;
             case "피격" when real:
                 if(m.Guard)m.Guard=false;else m.Dodge=0;
@@ -116,18 +123,21 @@ public sealed partial class Run
                 {
                     bool danger=f.Hp*100<=f.MaxHp*35;
                     m.Hurt=0;m.Fast=danger && Cards.Contains(Steel);
-                    target=Pain;units=danger?30:10;
+                    target=Pain;units=PainUnits(danger);
                 }
                 break;
             case "회피" when real:
-                target=Smoke;units=(++m.Dodge) switch {1=>5,2=>15,_=>40};
+                // Hits break the streak but do not erase progress toward the next pair.
+                target=Smoke;
+                m.Dodge++;
+                if(++m.Evaded%2==0)units=DodgeUnits(m.Dodge);
                 break;
             case "패링" when real && Cards.Contains(Mirror):
                 m.Revenge|=bit;
                 break;
             case "스킬" when real:
                 target=Resonance;
-                units=(++m.Cast%3==0?20*(m.Cast/3):0)+10*(m.Mana/3);
+                units=(++m.Cast%3==0?CastUnits(m.Cast/3):0)+10*(m.Mana/3);
                 m.Mana%=3;
                 break;
             case "스킬" when source==Spellblade:
@@ -141,7 +151,7 @@ public sealed partial class Run
                 if(((m.Plague|m.Spread)&bit)==0)break;
                 bool direct=(m.Plague&bit)!=0;
                 m.Plague&=~bit;m.Spread&=~bit;m.Collected|=bit;
-                target=Grail;units=30;
+                target=Grail;units=GrailUnits;
                 if(direct && Cards.Contains(Wake))
                 {
                     int skip=m.Plague|m.Spread|m.Collected;
@@ -151,13 +161,13 @@ public sealed partial class Run
                 }
                 break;
             case "낙사" when real && !Match.GiftPush:
-                target=Abyss;units=20*(4+m.OtherFalls);m.OtherFalls=0;
+                target=Abyss;units=20*(DirectFall+m.OtherFalls);m.OtherFalls=0;
                 break;
             case "낙사" when real:
                 target=Abyss;units=20;
                 break;
             case "구경값" when real:
-                target=Abyss;units=20;
+                target=Abyss;units=17;
                 if(Cards.Contains(Gawk))m.OtherFalls++;
                 break;
         }
@@ -171,7 +181,7 @@ public sealed partial class Run
     {
         if(!NarrowWin(f))return 0;
         var m=wagers[f.Kind].Build;
-        return (long)CardValue(slot)+(Series?AwardAmount(Narrow,CardLevels[slot],80,ref m):0);
+        return (long)CardValue(slot)+(Series?AwardAmount(Narrow,CardLevels[slot],NarrowUnits,ref m):0);
     }
     public int BuildMarks(Fighter enemy)
     {

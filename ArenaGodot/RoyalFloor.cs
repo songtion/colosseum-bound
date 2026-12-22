@@ -18,6 +18,7 @@ public partial class Stage
             VertexColorUseAsAlbedo=true,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
             CullMode=BaseMaterial3D.CullModeEnum.Disabled
         };
+        ShaderMaterial paint=null;
         const int count=44;
         V3 Point(int n,float radius)
         {
@@ -36,7 +37,15 @@ public partial class Stage
             stone.Quad(c,d,d+depth,c+depth,Tint(0x352924));
             stone.Quad(b,c,c+depth,b+depth,Tint(0x615042));
             stone.Quad(d,a,a+depth,d+depth,Tint(0x2c2421));
-            var mesh=stone.Draw(this,"RimSlab"+i,mat);
+            MeshInstance3D mesh;
+            if(HeroModels.Enabled)
+            {
+                var s=new Sculpt{Rays=12}; float k=.56f+.065f*((i*7)%9); uint hex=(uint)(0x92*k)<<16|(uint)(0x79*k)<<8|(uint)(0x67*k);
+                Vector2 F(V3 p)=>new(p.X,p.Z);
+                s.Prism(new[]{F(a),F(b),F(c),F(d)},0,-depth.Y,new Sculpt.Mat(hex,0,.1f,0,0,0x352924),.03f,0,new Basis(V3.Right,V3.Back,V3.Down));
+                mesh=Place("RimSlab"+i,s.Finish(),paint??=HeroModels.Finish(),V3.Zero);
+            }
+            else mesh=stone.Draw(this,"RimSlab"+i,mat);
             rimSlabs.Add((mesh,center));
         }
     }

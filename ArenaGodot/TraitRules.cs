@@ -109,13 +109,29 @@ public sealed partial class Run
     int CardValueFor(int slot,Fighter fighter,int? level=null)
     {
         int id=Cards[slot];
-        long gain=id==HeadPrice?HeadUnit(Stake):Traits[id].Gain+(id==Whetstone?Memo[id]:0);
+        long gain=id==HeadPrice?HeadUnit(Stake):CardSpec(id).Gain+(id==Whetstone?Memo[id]:0);
         if(id!=23 && Phase==Phase.Fight && fighter!=null && wagers[fighter.Kind].FirstHit && Cards.Contains(23)) gain++;
         return (int)Math.Min(int.MaxValue,gain*LevelRate(level??CardLevels[slot])*(id==TwinCard?2:1));
     }
     // Cards without a wage grow by half a step a level.
     public static double LevelBoost(int level) => 1+.5*(Math.Max(1,level)-1);
     public double Boost(int slot) => LevelBoost(CardLevels[slot]);
+    // Only the contribution from this one multiplier is capped. Card wages still level up.
+    internal static double SeriesBonus(int id,int count,double boost) => id switch
+    {
+        Culture=>Math.Min(.20,count*.02*boost),
+        Snowball=>Math.Min(.25,count*.01*boost),
+        Kindling or Heart or Archmage or Streak=>Math.Min(.25,.1*count*boost),
+        Plunge=>.65*count*boost,
+        _=>throw new ArgumentOutOfRangeException(nameof(id))
+    };
+    double Bonus(int slot,int count) => Series ? SeriesBonus(Cards[slot],count,Boost(slot))
+        : Cards[slot] switch
+        {
+            Culture=>count*.05*Boost(slot),
+            Snowball=>count*Boost(slot),
+            _=>.5*count*Boost(slot)
+        };
     int Slot(int id) => Cards.IndexOf(id);
 
     // A paid slot joins once for this match. Further payments, including
@@ -170,11 +186,11 @@ public sealed partial class Run
         if((s=Slot(Stump))>=0 && Fingers>0) Add(.25*Fingers*Boost(s),"잘린 손가락",s);
         if(FingerWine && Fingers>0) Add(.2*Fingers,"손가락주");
         if(DoubleBooks) Add(.5,"배짱주");
-        if((s=Slot(Kindling))>=0) Add(.5*((pick.Hits+w.VirtualHits)/10)*Boost(s),"불쏘시개",s);
+        if((s=Slot(Kindling))>=0) Add(Bonus(s,(pick.Hits+w.VirtualHits)/10),"불쏘시개",s);
         if((s=Slot(Spree))>=0 && Match.BestStreak[pick.Kind]>=2)
             Add((Match.BestStreak[pick.Kind]>=3?3:1)*Boost(s),"연쇄 살인",s);
         if((s=Slot(Cocktail))>=0 && w.Mix) Add(Boost(s),"칵테일",s);
-        if((s=Slot(Culture))>=0) Add(Memo[Culture]*.05*Boost(s),"맹독 배양",s);
+        if((s=Slot(Culture))>=0) Add(Bonus(s,Memo[Culture]),"맹독 배양",s);
         if(slot+1<Cards.Count && Cards[slot+1]==Ledger) Add(Boost(slot+1),"장부 조작",slot+1);
         double rate=(1+extra)*NoteMult(slot,pick,why);
         void Multiply(double factor,string name)
@@ -184,11 +200,11 @@ public sealed partial class Run
         }
         if(key=="피격" && (s=Slot(Heart))>=0 && pick.Strength>=10)
         {
-            Multiply(1+.5*(pick.Strength/10)*Boost(s),"거인의 심장");lit|=1<<s;
+            Multiply(1+Bonus(s,pick.Strength/10),"거인의 심장");lit|=1<<s;
         }
         if(key=="스킬" && (s=Slot(Archmage))>=0 && pick.Intellect>=10)
         {
-            Multiply(1+.5*(pick.Intellect/10)*Boost(s),"대마법사");lit|=1<<s;
+            Multiply(1+Bonus(s,pick.Intellect/10),"대마법사");lit|=1<<s;
         }
         if(Paper==Forgery.Coward)
         {
@@ -234,6 +250,7 @@ public sealed partial class Run
         {
             int id=Cards[i];
             bool pays=matches(id);
+            if(Series && id==Smoke && source<0 && w.Build.Evaded%2!=0)pays=false;
             if(!pays && bonus[i]==0)continue;
             long value=(pays?(long)CardValueFor(i,pick):0)+bonus[i];
             if(value<=0) continue;
@@ -265,8 +282,8 @@ public sealed partial class Run
         // Growth cards multiply the whole payment, past the match cap.
         double grow=1;
         int gs;
-        if((gs=Slot(Snowball))>=0 && w.Fired!=0 && Memo[Snowball]>0) { grow*=1+Memo[Snowball]*Boost(gs); used|=1<<gs; why.Add("눈덩이"); }
-        if((gs=Slot(Streak))>=0 && Memo[Streak]>0) { grow*=1+.5*Memo[Streak]*Boost(gs); used|=1<<gs; why.Add("연승 장부"); }
+        if((gs=Slot(Snowball))>=0 && w.Fired!=0 && Memo[Snowball]>0) { grow*=1+Bonus(gs,Memo[Snowball]); used|=1<<gs; why.Add("눈덩이"); }
+        if((gs=Slot(Streak))>=0 && Memo[Streak]>0) { grow*=1+Bonus(gs,Memo[Streak]); used|=1<<gs; why.Add("연승 장부"); }
         if(grow>1) parts.Add($"성장 ×{grow:0.##}");
         CreditCards(pick,key,mask|used,total,values,
             string.Join(" + ",parts)+(why.Count>0?"  ("+string.Join("·",why)+")":""),
@@ -528,7 +545,7 @@ public sealed partial class Run
     {
         double extra=0;
         int s;
-        if((s=Slot(Plunge))>=0) extra+=.5*wagers[pick.Kind].Falls*Boost(s);
+        if((s=Slot(Plunge))>=0) extra+=Bonus(s,wagers[pick.Kind].Falls);
         if((s=Slot(Receipt))>=0) extra+=.04*(Match.Dealt[pick.Kind]/100)*Boost(s);
         if(Has(Perk.Scribe))extra+=.15*titles;
         if(Has(Perk.Gravity))extra+=.5*wagers[pick.Kind].Falls;

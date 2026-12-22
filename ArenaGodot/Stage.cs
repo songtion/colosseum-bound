@@ -54,6 +54,7 @@ public partial class Stage : Node3D
         // Box defined by front center, bottom height and depth into the wall.
         public void Box(float x, float y, float z, float w, float h, float depth, Color color)
         {
+            if(HeroModels.Enabled && Min(w,Min(h,depth))>.05f && CrowdPhase==0){ Hewn(new(x,y+h/2,z-depth/2),new V3(w,h,depth)*.5f,color); return; }
             V3 a = new(x-w/2,y,z), b = new(x+w/2,y,z);
             V3 c = b+V3.Up*h, d = a+V3.Up*h;
             V3 e = V3.Forward*depth;
@@ -62,6 +63,33 @@ public partial class Stage : Node3D
             Quad(b,c,c+e,b+e,Shade(color,.79f));
             Quad(d,c,c+e,d+e,Shade(color,1.34f));
             Quad(a,b,b+e,a+e,Shade(color,.56f));
+        }
+
+        // A dressed block: softened edges catch the light, the unseen back is left out.
+        void Hewn(V3 m,V3 h,Color color)
+        {
+            float b=Min(Min(h.X,Min(h.Y,h.Z))*.34f,.034f);
+            V3 Q(int sx,int sy,int sz,int axis){ var p=new V3(sx*h.X,sy*h.Y,sz*h.Z); for(int a=0;a<3;a++) if(a!=axis) p[a]-=Sign(p[a])*b; return m+p; }
+            Color side=Shade(color,.76f),top=Shade(color,1.3f),low=Shade(color,.56f),edge=Shade(color,1.32f),dark=Shade(color,.7f);
+            Quad(Q(-1,-1,1,2),Q(1,-1,1,2),Q(1,1,1,2),Q(-1,1,1,2),color);
+            foreach(int q in new[]{-1,1})
+            {
+                Quad(Q(q,-1,-1,0),Q(q,1,-1,0),Q(q,1,1,0),Q(q,-1,1,0),side);
+                Quad(Q(-1,q,-1,1),Q(1,q,-1,1),Q(1,q,1,1),Q(-1,q,1,1),q>0?top:low);
+                Quad(Q(q,-1,1,0),Q(q,1,1,0),Q(q,1,1,2),Q(q,-1,1,2),edge);
+                Quad(Q(-1,q,1,1),Q(1,q,1,1),Q(1,q,1,2),Q(-1,q,1,2),q>0?edge:dark);
+                foreach(int w in new[]{-1,1})
+                {
+                    Quad(Q(q,w,-1,0),Q(q,w,1,0),Q(q,w,1,1),Q(q,w,-1,1),w>0?edge:dark);
+                    Quad(Q(q,w,1,0),Q(q,w,1,1),Q(q,w,1,2),Q(q,w,1,2),w>0?edge:dark);
+                }
+            }
+        }
+        /// <summary>Rings (height, radius x, radius z) about a point; only the front `open` turn is built.</summary>
+        public void Turned(V3 at,(float y,float x,float z)[] rows,int n,Color c,float open=1,Func<float,float> flute=null,Func<int,float,Color> paint=null)
+        {
+            V3 On(int r,int i){ float a=PI/2+(i/(float)n-.5f)*Tau*open,k=flute?.Invoke(a)??1; return at+new V3(Cos(a)*rows[r].x*k,rows[r].y,Sin(a)*rows[r].z*k); }
+            for(int r=0;r<rows.Length-1;r++) for(int i=0;i<n;i++) Quad(On(r,i),On(r,i+1),On(r+1,i+1),On(r+1,i),paint?.Invoke(r,(i+.5f)/n)??c);
         }
 
         public MeshInstance3D Draw(Stage stage, string name, Material material)
@@ -118,8 +146,14 @@ public partial class Stage : Node3D
         AddChild(hinge);
         var st=new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        var carved=HeroModels.Enabled?new Sculpt{Rays=16}:null;
         void Box(V3 c,V3 size,Color col)
         {
+            if(carved!=null)
+            {
+                bool nail=size.Z<.1f; uint hex=(uint)(Math.Clamp(col.R*1.15f,0,1)*255)<<16|(uint)(Math.Clamp(col.G*1.15f,0,1)*255)<<8|(uint)(Math.Clamp(col.B*1.15f,0,1)*255);
+                carved.Block(size,new Sculpt.Mat(hex,nail?.9f:0,nail?.5f:.1f,0,nail?0:3),c,null,Min(size.X,Min(size.Y,size.Z))*.22f); return;
+            }
             var h=size/2;
             V3 P(int i)=>c+new V3((i&1)!=0?h.X:-h.X,(i&4)!=0?h.Y:-h.Y,(i&2)!=0?h.Z:-h.Z);
             int[][] quads={new[]{0,1,3,2},new[]{4,6,7,5},new[]{0,4,5,1},new[]{2,3,7,6},new[]{0,2,6,4},new[]{1,5,7,3}};
@@ -141,7 +175,7 @@ public partial class Stage : Node3D
             for(float z=.3f;z<length;z+=1.1f)Box(new V3(side*width*.43f,.005f,z),new V3(.06f,.02f,.06f),Tint(0x9a8a78));
         }
         // Iron chains run from the far corners back up to the gate arch.
-        hinge.AddChild(new MeshInstance3D{Mesh=st.Commit(),MaterialOverride=timber,
+        hinge.AddChild(new MeshInstance3D{Mesh=carved!=null?carved.Finish():st.Commit(),MaterialOverride=carved!=null?HeroModels.Finish():timber,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
         return (hinge,new V3(landing.X,0,landing.Y));
     }
@@ -223,6 +257,7 @@ public partial class Stage : Node3D
             Gates.Add((gateBars[g].Bars.Draw(this,"Portcullis"+g,masonry),door,bridge,landing));
         }
         gateBars.Clear();
+        if(HeroModels.Enabled) Keystones();
         audience.Draw(this,"Gallery",masonry);
         fire.Draw(this,"Firelight",Surface("Fire"));
     }
@@ -272,6 +307,21 @@ public partial class Stage : Node3D
             Colors.Black,new V2(2,0),new V2(2,0));
         royalFloor=table.Draw(this,"FightingPlatform",surface);
         royalCliffs=cliffs.Draw(this,"CliffFace",abyss);
+    }
+
+    // Horned stone heads over every gate, carved from the arena's own beasts.
+    void Keystones()
+    {
+        int bull=Array.FindIndex(FighterLooks.All,l=>l.Face==LookFace.Bull),skull=Array.FindIndex(FighterLooks.All,l=>l.Face==LookFace.Skull && l.Gear==LookGear.Crown);
+        var stone=HeroModels.Finish(); stone.SetShaderParameter("stone",1f); stone.SetShaderParameter("tone_skin",new V3(.55f,.52f,.5f));
+        for(int i=-6;i<=6;i++)
+        {
+            var basis=new Basis(V3.Up,-Step*i); var anchor=-basis.Z*Wall;
+            if(Math.Abs(i)>4){ int side=Math.Sign(i); basis=new Basis(V3.Up,-side*PI/2); anchor=new(side*Wall/Cos(Step/2),0,(2*Math.Abs(i)-9)*HalfBay); }
+            var at=(anchor+basis*new V3(0,2.17f,.2f))*GalleryScale;
+            AddChild(new MeshInstance3D{Name="Keystone"+i,Mesh=HeroModels.Parts("head-look-"+(i%2==0?bull:skull))["Head"],MaterialOverride=stone,
+                Transform=new Transform3D(basis*new Basis(V3.Right,.24f)*Basis.FromScale(V3.One*(i%2==0?1.35f:1.7f)),at),CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+        }
     }
 
     static void Shackles(Batch b, int bay)
@@ -389,7 +439,20 @@ public partial class Stage : Node3D
     {
         b.Box(0,0,.375f,.67f,.31f,.74f,Tint(0x644344));
         b.Box(0,.32f,.311f,.55f,.091f,.61f,Tint(0x916351));
-        for (int i=0;i<5;i++)
+        if(HeroModels.Enabled)
+        {
+            // Round fluted shaft on a moulded base, swelling a little like the old temples.
+            b.Box(0,.416f,.08f,.42f,1.72f,.5f,Tint(0x5d3e40));
+            float Flute(float a)=>1-.085f*Pow(Abs(Sin(a*9)),.7f);
+            b.Turned(new(0,0,.06f),new[]{(.41f,.27f,.27f),(.45f,.30f,.30f),(.49f,.27f,.27f),(.51f,.245f,.245f)},24,Tint(0x916351),.62f);
+            for(int i=0;i<4;i++)
+            {
+                float y=.51f+.385f*i,r=.24f-.012f*i;
+                b.Turned(new(Roll(-.006f,.006f),0,.06f),new[]{(y+.004f,r-.018f,r-.018f),(y+.018f,r,r),(y+.367f,r-.01f,r-.01f),(y+.381f,r-.026f,r-.026f)},54,Vary(0x8a5a5a,.12f),.62f,Flute);
+            }
+            b.Turned(new(0,0,.06f),new[]{(2.04f,.215f,.215f),(2.06f,.25f,.25f),(2.09f,.23f,.23f),(2.14f,.31f,.31f)},24,Tint(0x9c6a57),.62f);
+        }
+        else for (int i=0;i<5;i++)
             b.Box(0,.416f+.344f*i,.25f,.448f,.334f,.66f,Vary(0x815355));
         b.Box(0,2.132f,.312f,.56f,.14f,.6f,Tint(0x9c6a57));
         b.Box(0,2.277f,.367f,.717f,.259f,.69f,Tint(0x774c4c));
@@ -411,6 +474,13 @@ public partial class Stage : Node3D
             float fold=.81f+.08f*Cos(l*19)+.06f*Sin(37*l);
             Color color=Shade(Tint(0xa60916),fold);
             b.Quad(Silk(l,y),Silk(r,z),Silk(r,2.49f),Silk(l,2.49f),color);
+            if(HeroModels.Enabled)
+            {
+                // Gold hem down both edges and under the rod.
+                Color gold=Shade(Tint(0xd09a44),fold*1.1f);
+                b.Quad(Silk(l,2.40f)+V3.Back*.006f,Silk(r,2.40f)+V3.Back*.006f,Silk(r,2.45f)+V3.Back*.006f,Silk(l,2.45f)+V3.Back*.006f,gold);
+                if(i is -12 or 11) b.Quad(Silk(l,y+.02f)+V3.Back*.006f,Silk(r,z+.02f)+V3.Back*.006f,Silk(r,2.49f)+V3.Back*.006f,Silk(l,2.49f)+V3.Back*.006f,gold);
+            }
             b.Quad(Silk(l,y-.032f),Silk(r,z-.032f),Silk(r,z),Silk(l,y),Tint(0x2f0808));
         }
         V3 Mark(float x,float y) => new(x,1.52f+y,.54f);
@@ -444,6 +514,7 @@ public partial class Stage : Node3D
                 Color coat=Tint(robes[_random.Next(robes.Length)]);
                 Color face=Tint(masks[_random.Next(masks.Length)]);
                 Color hood=Shade(coat,Roll(.54f,1.35f));
+                if(HeroModels.Enabled){ Spectator(b,new(x,y,f-.1f),h,coat,hood,face); continue; }
                 b.Box(x,y,f,.35f,h,.21f,coat);
                 b.Box(x,y+h-.03f,f,.216f,.295f,.204f,hood);
                 b.Box(x,y+h+.25f,f-.021f,.171f,.037f,.161f,hood);
@@ -472,15 +543,49 @@ public partial class Stage : Node3D
         b.Front(0,.0f,-4.4f,HalfBay*3,16,Tint(0x191427));
     }
 
+    // One hooded onlooker: draped robe, cowl, carved mask, and an arm that waves or grips.
+    void Spectator(Batch b,V3 at,float h,Color coat,Color hood,Color face)
+    {
+        float wide=Roll(.9f,1.15f),lean=Roll(-.03f,.03f); V3 neck=at+new V3(lean,h,0);
+        b.Turned(at,new[]{(0f,.21f*wide,.14f),(h*.55f,.185f*wide,.125f),(h*.86f,.175f*wide,.11f),(h+.02f,.085f,.075f)},9,coat,.7f,a=>1+.09f*Sin(a*7+h*30),(r,t)=>Shade(coat,.75f+.5f*Abs(Sin(t*14+h*20))+(r==2?.3f:0)));
+        // Cowl: open at the front, the rim lit by the arena.
+        V3 Rim(float a,float k,float z)=>neck+new V3(Sin(a)*.118f*k,.125f-Cos(a)*.15f*k,z);
+        for(int i=0;i<10;i++)
+        {
+            float u=i*Tau/10,v=(i+1)*Tau/10; Color c=Shade(hood,.75f+.45f*(1-Cos((u+v)/2))*.5f);
+            b.Quad(Rim(u,1,.055f),Rim(v,1,.055f),Rim(v,1.12f,-.02f),Rim(u,1.12f,-.02f),c);
+            b.Quad(Rim(u,1.12f,-.02f),Rim(v,1.12f,-.02f),Rim(v,.6f,-.12f),Rim(u,.6f,-.12f),Shade(c,.8f));
+            b.Quad(Rim(u,.80f,.035f),Rim(v,.80f,.035f),Rim(v,1,.055f),Rim(u,1,.055f),Shade(hood,1.6f));
+            b.Quad(neck+new V3(0,.12f,-.01f),neck+new V3(0,.12f,-.01f),Rim(v,.8f,.03f),Rim(u,.8f,.03f),Tint(0x050303));
+        }
+        // Mask: brow, cheeks and chin round a ridge of nose.
+        V3 M(float x,float y,float z)=>neck+new V3(x,y,z); V3 nose=M(0,.085f,.085f),brow=M(0,.165f,.062f),chin=M(0,.005f,.052f);
+        foreach(int s in new[]{-1,1})
+        {
+            V3 temple=M(s*.07f,.165f,.035f),cheek=M(s*.066f,.075f,.038f),jaw=M(s*.034f,.012f,.044f);
+            b.Quad(brow,temple,cheek,nose,Shade(face,s<0?1.25f:.9f)); b.Quad(nose,cheek,jaw,chin,Shade(face,s<0?1:.72f));
+            b.Quad(M(s*.018f,.112f,.078f),M(s*.058f,.128f,.055f),M(s*.058f,.108f,.054f),M(s*.022f,.098f,.079f),Tint(0x040202));
+        }
+        if(_random.NextSingle()<.52f)
+        {
+            Color eyes=Vary(0xf03909,.42f);
+            foreach(int s in new[]{-1,1}) b.Quad(M(s*.026f,.111f,.081f),M(s*.052f,.121f,.063f),M(s*.052f,.110f,.063f),M(s*.028f,.101f,.081f),eyes,new V2(0,-2),new V2(0,-2));
+        }
+        int arm=Roll(0,1)>.5f?1:-1; float lift=Roll(-.1f,.34f); V3 sh=at+new V3(arm*.15f*wide,h-.06f,.03f),hand=sh+new V3(arm*Roll(.02f,.1f),lift,.13f);
+        V3 d=(hand-sh).Normalized(),e=d.Cross(V3.Back).Normalized(),g=d.Cross(e); V3 Arm(V3 c,float r,int i)=>c+(e*Cos(i*Tau/5)+g*Sin(i*Tau/5))*r;
+        for(int i=0;i<5;i++){ b.Quad(Arm(sh,.045f,i),Arm(sh,.045f,i+1),Arm(hand,.058f,i+1),Arm(hand,.058f,i),Shade(coat,.8f+.12f*i)); b.Quad(Arm(hand,.028f,i),Arm(hand,.028f,i+1),Arm(hand+d*.09f,.03f,i+1),Arm(hand+d*.09f,.03f,i),Shade(face,.8f+.1f*i)); b.Quad(Arm(hand+d*.09f,.03f,i),Arm(hand+d*.09f,.03f,i+1),hand+d*.11f,hand+d*.11f,face); }
+    }
+
     void Brazier(Batch b, Batch flame, float y, float z, float size)
     {
         Color iron=Tint(0x301e23), brass=Tint(0xb15d22);
         b.Box(0,0,z*.76f,.35f,y,.45f,Tint(0x65403b));
         b.Box(0,y-.061f,z+.18f,.49f,.118f,.58f,iron);
         V3 Rim(float t, float r, float h) => new(r*Cos(t)*size,y+h*size,z+r*Sin(t)*size);
-        for (int k=0;k<12;k++)
+        int round=HeroModels.Enabled?24:12;
+        for (int k=0;k<round;k++)
         {
-            float u=k*Tau/12, v=(k+1)*Tau/12;
+            float u=k*Tau/round, v=(k+1)*Tau/round;
             b.Quad(Rim(u,.22f,.08f),Rim(v,.22f,.08f),Rim(v,.54f,.52f),Rim(u,.54f,.52f),iron);
             b.Quad(Rim(u,.54f,.52f),Rim(v,.54f,.52f),Rim(v,.54f,.573f),Rim(u,.54f,.573f),brass);
             b.Quad(Rim(u,.54f,.574f),Rim(v,.54f,.574f),Rim(v,0,.61f),Rim(u,0,.61f),Tint(0xff9c1f));

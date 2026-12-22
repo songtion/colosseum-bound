@@ -8,9 +8,8 @@ using static System.MathF;
 // Also the floor scars and the camera jolt shared by every art.
 public partial class Game
 {
-    ImmediateMesh solids;
-    StandardMaterial3D solidMaterial;
-    bool drawingSolids;
+    ArrayMesh solids;
+    ShaderMaterial solidMaterial;
     float artShake, fxClock;
     struct Scar { public W At, Dir; public int Kind; public float Age, Size; }
     readonly List<Scar> scars = new();
@@ -26,29 +25,23 @@ public partial class Game
         markedZones.Clear();
         artShake = 0;
         solids?.ClearSurfaces();
-        drawingSolids = false;
     }
 
     void BeginModels(float dt)
     {
         if (solids == null)
         {
-            solids = new ImmediateMesh();
-            solidMaterial = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
+            solids = new ArrayMesh(); solidBuffer = new FxBuffer(solids, true);
+            solidMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://HeroArt/Solid.gdshader") };
             arena.AddChild(new MeshInstance3D { Name = "ArtModels", Mesh = solids, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
-        solids.ClearSurfaces();
-        drawingSolids = false;
+        solidBuffer.Count = 0;
         fxClock += dt;
         artShake *= Exp(-dt * 9);
         bool live = arena.Visible && phase == Phase.Fight && artShake > .004f;
         cam.HOffset = live ? Sin(fxClock * 83) * artShake : 0;
         cam.VOffset = live ? Cos(fxClock * 71) * artShake : 0;
+        viewModel.Position = new W(cam.HOffset, cam.VOffset, 0);
         for (int i = scars.Count - 1; i >= 0; i--)
         {
             var s = scars[i];
@@ -59,7 +52,7 @@ public partial class Game
         }
     }
 
-    void EndModels() { if (drawingSolids) solids.SurfaceEnd(); }
+    void EndModels() => solidBuffer.Upload(solidMaterial);
     void Jolt(float amount) => artShake = Max(artShake, amount);
 
     // 0 cracked star, 1 long cut, 2 scorch, 3 frost.
@@ -92,16 +85,10 @@ public partial class Game
     {
         W n = (b - a).Cross(c - a);
         if (n.LengthSquared() < 1e-10f) return;
-        if (!drawingSolids)
-        {
-            solids.SurfaceBegin(Mesh.PrimitiveType.Triangles, solidMaterial);
-            drawingSolids = true;
-        }
         n = n.Normalized();
         if (n.Dot((a + b + c) / 3 - center) < 0) n = -n;
-        float k = .5f + .42f * Max(0, n.Dot(SunFx)) + .12f * Max(0, n.Y);
-        solids.SurfaceSetColor(new Color(Min(1, col.R * k), Min(1, col.G * k), Min(1, col.B * k)));
-        solids.SurfaceAddVertex(a); solids.SurfaceAddVertex(b); solids.SurfaceAddVertex(c);
+        void Corner(W p) { W q = p - center; solidBuffer.Add(p, col, new Vector2(q.X, q.Y), new Vector2(q.Z, 0), n); }
+        Corner(a); Corner(b); Corner(c);
     }
     void SolidQuad(W a, W b, W c, W d, Color col, W center) { SolidTri(a, b, c, col, center); SolidTri(a, c, d, col, center); }
 
@@ -155,14 +142,23 @@ public partial class Game
             float a = Tau * i / 5 + ring * .63f, j = .78f + .3f * Abs(Sin(seed * 3.7f + (i % 5) * 2.1f + ring * 1.3f));
             return c + turn * (new W(Cos(a) * .85f, ring == 0 ? .45f : -.45f, Sin(a) * .85f) * (r * j));
         }
+        // Each face breaks into four, its edges knocked in or out by a fixed amount.
+        W Knock(W p, W q)
+        {
+            W m = (p + q) * .5f, o = turn.Transposed() * (m - c) / r;
+            return c + (m - c) * (1.06f + .16f * Sin(o.X * 9.1f + o.Y * 7.3f + o.Z * 11.7f + seed));
+        }
+        void Chip(W p, W q, W s)
+        {
+            if (r < .16f) { SolidTri(p, q, s, col, c); return; }
+            W pq = Knock(p, q), qs = Knock(q, s), sp = Knock(s, p);
+            SolidTri(p, pq, sp, col, c); SolidTri(pq, q, qs, col, c); SolidTri(sp, qs, s, col, c); SolidTri(pq, qs, sp, col, c);
+        }
         W north = c + turn * (Sky * r), south = c - turn * (Sky * (r * .9f));
         for (int i = 0; i < 5; i++)
         {
             W a = P(0, i), b = P(0, i + 1), lo = P(1, i), lo2 = P(1, i + 1);
-            SolidTri(north, a, b, col, c);
-            SolidTri(a, b, lo2, col, c);
-            SolidTri(a, lo2, lo, col, c);
-            SolidTri(south, lo, lo2, col, c);
+            Chip(north, a, b); Chip(a, b, lo2); Chip(a, lo2, lo); Chip(south, lo, lo2);
         }
     }
 
@@ -205,9 +201,9 @@ public partial class Game
     {
         W up = d.Cross(side).Normalized();
         W O(float k) => edge + side * (k * half) - d * (k * k * .45f);
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 20; i++)
         {
-            float k0 = i / 5f - 1, k1 = (i + 1) / 5f - 1, w0 = .42f * (1 - k0 * k0), w1 = .42f * (1 - k1 * k1);
+            float k0 = i / 10f - 1, k1 = (i + 1) / 10f - 1, w0 = .42f * (1 - k0 * k0), w1 = .42f * (1 - k1 * k1);
             W a = O(k0), b = O(k1), ai = a - d * w0, bi = b - d * w1;
             W ar = a - d * (w0 * .45f), br = b - d * (w1 * .45f), mid = (ar + br) / 2;
             float t0 = .09f * (1 - k0 * k0), t1 = .09f * (1 - k1 * k1);
@@ -239,7 +235,11 @@ public partial class Game
         {
             W dir = RadialFx(i * Tau / n + seed);
             float h = height * (.65f + .35f * Abs(Sin(i * 2.9f + seed))) * rise;
-            Spike(at + dir * radius, at + dir * (radius + h * .45f) + Sky * h, .26f * (.7f + .3f * rise), col, 4);
+            // Broken paving, tipped outward, with a splinter behind it.
+            if (h < .03f) continue;
+            W up = (Sky + dir * (.42f + .3f * Sin(i * 4.1f + seed))).Normalized(), across = dir.Cross(Sky).Rotated(up, .5f * Sin(i * 3.3f + seed));
+            Slab(at + dir * radius + up * (h * .38f), across * (.17f + .07f * Sin(i * 5.7f)), up * (h * .55f), across.Cross(up) * .07f, col);
+            Rock(at + dir * (radius - .16f) + Sky * (h * .22f), .13f + .06f * Abs(Sin(i * 1.9f)), seed + i, col, i);
         }
     }
 

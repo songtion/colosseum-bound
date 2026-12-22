@@ -26,6 +26,7 @@ public partial class Cellar : Node3D
     readonly List<V2> uv=new();
     readonly List<int> ids=new();
     readonly List<V> lights=new();
+    readonly List<(V foot,float tall)> fires=new();
     V origin=V.Zero;
     Basis basis=Basis.Identity;
     static readonly V X=V.Right,Y=V.Up,Z=V.Back;
@@ -45,12 +46,14 @@ public partial class Cellar : Node3D
             pts.Add(World(p));normals.Add(normal);colors.Add(col);uv.Add(new(kind,0));
         }
         Vertex(a);Vertex(b);Vertex(c);Vertex(d);
+        if(c==d && normal==V.Zero) for(int i=n;i<n+4;i++) normals[i]=basis*((b-a).Cross(c-a)).Normalized();
         ids.Add(n);ids.Add(n+1);ids.Add(n+2);
         ids.Add(n);ids.Add(n+2);ids.Add(n+3);
     }
     void Box(float x,float y,float z,float w,float h,float d,uint c,int mat=Iron,float k=1)
     {
         var p=P(x-w*.5f,y-h*.5f,z-d*.5f);
+        if(Min(w,Min(h,d))>.03f && mat is not (Ink or Paving)){ Hewn(P(x,y,z),P(w,h,d)*.5f,c,mat,k); return; }
         var a=p+X*w;var b=a+Z*d;var t=p+Z*d;var hY=Y*h;
         Face(p,a,b,t,c,mat,.61f*k);
         Face(p+hY,a+hY,b+hY,t+hY,c,mat,k);
@@ -59,9 +62,25 @@ public partial class Cellar : Node3D
         Face(p,t,t+hY,p+hY,c,mat,k*.9f);
         Face(a,b,b+hY,a+hY,c,mat,k*.9f);
     }
+    // A box with worn edges: six inset faces, twelve chamfers, eight corners.
+    void Hewn(V m,V h,uint c,int mat,float k)
+    {
+        float b=Min(Min(h.X,Min(h.Y,h.Z))*.3f,mat==Stone?.032f:.014f); V Q(int sx,int sy,int sz,int axis){ V p=P(sx*h.X,sy*h.Y,sz*h.Z); for(int a=0;a<3;a++) if(a!=axis) p[a]-=Sign(p[a])*b; return m+p; }
+        void Out(V a,V b1,V c1,V d,float s){ if((b1-a).Cross(d-a).Dot((a+c1)*.5f-m)<0)(b1,d)=(d,b1); Face(a,b1,c1,d,c,mat,s*k); }
+        foreach(int q in new[]{-1,1})
+        {
+            Out(Q(q,-1,-1,0),Q(q,1,-1,0),Q(q,1,1,0),Q(q,-1,1,0),.92f); Out(Q(-1,q,-1,1),Q(1,q,-1,1),Q(1,q,1,1),Q(-1,q,1,1),q<0?.61f:1); Out(Q(-1,-1,q,2),Q(1,-1,q,2),Q(1,1,q,2),Q(-1,1,q,2),1);
+            foreach(int w in new[]{-1,1})
+            {
+                Out(Q(q,w,-1,0),Q(q,w,1,0),Q(q,w,1,1),Q(q,w,-1,1),w>0?1.3f:.7f); Out(Q(q,-1,w,0),Q(q,1,w,0),Q(q,1,w,2),Q(q,-1,w,2),1.16f); Out(Q(-1,q,w,1),Q(1,q,w,1),Q(1,q,w,2),Q(-1,q,w,2),q>0?1.3f:.7f);
+                foreach(int z in new[]{-1,1}) Out(Q(q,w,z,0),Q(q,w,z,1),Q(q,w,z,2),Q(q,w,z,2),1.1f);
+            }
+        }
+    }
     void Rod(V a,V b,float radius,uint rgb,int mat=Iron,int n=7,float top=-1)
     {
         if(top<0)top=radius;
+        if(n>4 && Max(radius,top)>.02f) n=Max(radius,top)>.12f?Math.Max(n,20):Max(radius,top)>.05f?Math.Max(n,14):Math.Max(n,9);
         var dir=(b-a).Normalized();
         var u=dir.Cross(Abs(dir.Y)<.97f?Y:Z).Normalized();var v=dir.Cross(u);
         V At(int i)=>u*Cos(i*Tau/n)+v*Sin(i*Tau/n);
@@ -106,7 +125,13 @@ public partial class Cellar : Node3D
             for(int j=0;j<8;j++)
             {
                 V e=Vect(j*Tau/8),f=Vect((j+1)*Tau/8);
-                Face(p+e,p+f,p+f*.56f,p+e*.56f,j==2?0xa78969u:0x62574du,Iron);
+                uint metal=j==2?0xa78969u:0x62574du;
+                if(!HeroModels.Enabled){ Face(p+e,p+f,p+f*.56f,p+e*.56f,metal,Iron); continue; }
+                // Forged links have a front, a back and an edge.
+                V o=side.Cross(up).Normalized()*.012f;
+                Face(p+e*.94f+o,p+f*.94f+o,p+f*.62f+o,p+e*.62f+o,metal,Iron,1.1f); Face(p+e*.94f-o,p+f*.94f-o,p+f*.62f-o,p+e*.62f-o,metal,Iron,.8f);
+                Face(p+e*.94f+o,p+f*.94f+o,p+f*1.02f,p+e*1.02f,metal,Iron,1.35f); Face(p+e*.94f-o,p+f*.94f-o,p+f*1.02f,p+e*1.02f,metal,Iron,.75f);
+                Face(p+e*.62f+o,p+f*.62f+o,p+f*.54f,p+e*.54f,metal,Iron,.55f); Face(p+e*.62f-o,p+f*.62f-o,p+f*.54f,p+e*.54f,metal,Iron,.5f);
             }
         }
     }
@@ -132,8 +157,12 @@ public partial class Cellar : Node3D
             Rod(g-Y*R(.04f,.15f),g,.012f,0xe5cfaf,Stone,5);
         }
         Rod(tip,tip+Y*.055f,.007f,Black);
-        Rod(tip+Y*.024f,tip+Y*.149f,.029f,0xff942e,Flame,6,.001f);
-        Rod(tip+Y*.016f,tip+Y*.097f,.03f,0xfff7a3,Flame,6,.017f);
+        if(HeroModels.Enabled) fires.Add((World(tip+Y*.018f),.17f));
+        else
+        {
+            Rod(tip+Y*.024f,tip+Y*.149f,.029f,0xff942e,Flame,6,.001f);
+            Rod(tip+Y*.016f,tip+Y*.097f,.03f,0xfff7a3,Flame,6,.017f);
+        }
         lights.Add(World(tip+Y*.07f));
     }
     void Wall()
@@ -321,6 +350,7 @@ public partial class Cellar : Node3D
             }
             hands[n]=Commit($"Claws{n}",shader);
         }
+        DressKeeper();
         Frame();
     }
     void Desk()
@@ -338,8 +368,8 @@ public partial class Cellar : Node3D
         }
         for(int i=-1;i<=1;i+=2)
         {
-            Box(1.64f*i,.46f,-3.87f,.22f,.94f,1.09f,0x634330,Wood);
-            for(int j=0;j<3;j++)
+            if(!HeroModels.Enabled)Box(1.64f*i,.46f,-3.87f,.22f,.94f,1.09f,0x634330,Wood);
+            for(int j=0;j<3 && !HeroModels.Enabled;j++)
             {
                 float y=1.165f+j*.094f;
                 Box(i*1.44f,y,-4.15f,.45f,.078f,.36f,0x572424,Wood);
@@ -353,6 +383,7 @@ public partial class Cellar : Node3D
             {
                 float x=i*(.997f+R(0,.29f)),z=R(-4.2f,-3.29f);
                 int h=rng.Next(1,10);
+                if(HeroModels.Enabled)continue;
                 for(int a=0;a<h;a++)
                 {
                     V p=P(x,1.09f+a*.021f,z);
@@ -362,18 +393,25 @@ public partial class Cellar : Node3D
             for(int j=0;j<12;j++)
             {
                 V p=P(i*R(.16f,1.76f),1.092f,R(-3.52f,-3.25f));
+                if(HeroModels.Enabled)continue;
                 Rod(p,p+Y*.014f,.037f,0xffc460,Iron,9);
             }
-            Box(1.734f*i,.533f,-3.212f,.092f,.99f,.034f,0x7e6443);
-            for(int j=0;j<7;j++)
+            if(!HeroModels.Enabled)Box(1.734f*i,.533f,-3.212f,.092f,.99f,.034f,0x7e6443);
+            for(int j=0;j<7 && !HeroModels.Enabled;j++)
             {
                 V nail=P(i*1.733f,.12f+j*.142f,-3.17f);
                 Rod(nail-Z*.03f,nail,.022f,Brass,Iron,7);
             }
-            Box(i*.86f,.5f,-3.31f,.072f,.58f,.12f,Steel);
-            Chain(P(i*1.734f,.925f,-3.186f),P(i*.47f,.93f,-3.19f),.25f);
+            if(!HeroModels.Enabled)Box(i*.86f,.5f,-3.31f,.072f,.58f,.12f,Steel);
+            if(!HeroModels.Enabled)Chain(P(i*1.734f,.925f,-3.186f),P(i*.47f,.93f,-3.19f),.25f);
             for(int j=0;j<4;j++)
                 Candle(i*R(1.8f,2.25f),0,-3.16f+R(-.13f,.27f),R(.22f,.5f),.078f);
+        }
+        if(HeroModels.Enabled)
+        {
+            Put(LenderDesk.Desk(),P(0,0,-3.81f));Put(LenderDesk.Ledger(),P(LedgerAt.X,1.0945f,LedgerAt.Z));Put(LenderDesk.Notes(),P(BundleAt.X,1.0945f,BundleAt.Z));
+            Put(LenderDesk.Inkwell(),P(.64f,1.090f,-4.07f),.25f);Put(Treasure.Chest(),P(ChestAt.X,1.09f,ChestAt.Z));
+            return;
         }
         for(int j=0;j<5;j++)
             Box(0,.994f,-3.32f-j*.247f,3.8f,.19f,.241f,0x785035,Wood,R(.87f,1));
@@ -440,6 +478,7 @@ public partial class Cellar : Node3D
     void ChestLid()
     {
         V c=ChestAt;
+        if(HeroModels.Enabled){PawnLid=Put(Treasure.ChestLid(),P(c.X,1.29f,c.Z-.13f));return;}
         Frame();
         // Local to the hinge on the chest's back edge; +Z runs to the front.
         Box(0,.025f,.13f,.37f,.05f,.27f,0x5a3420,Wood);
@@ -457,6 +496,7 @@ public partial class Cellar : Node3D
 
     void Vendor()
     {
+        if(HeroModels.Enabled){SlotIdol();return;}
         Frame(-5.25f,-.8f,PI*.5f);
         Box(0,1.357f,0,2.28f,2.66f,1.357f,0xa12c27);
         Box(0,1.357f,.698f,2.11f,2.46f,.061f,0x350e12);
@@ -573,6 +613,7 @@ public partial class Cellar : Node3D
     }
     MeshInstance3D Commit(string name,ShaderMaterial mat)
     {
+        if(name=="Fire glow" && fires.Count>0){ AddChild(HeroFlames.Make(fires)); fires.Clear(); }
         var arrays=new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex]=pts.ToArray();
@@ -602,7 +643,7 @@ public partial class Cellar : Node3D
         var grain=ImageTexture.CreateFromImage(image);
         shader.SetShaderParameter("grain",grain);
         Commit("Debt hall",shader);
-        ChestLid();
+        ChestLid();CommitMoney();
         DebtKeeper();
         PrisonWing(grain);
         var heat=new ShaderMaterial{Shader=GD.Load<Shader>("res://CellarArt/Heat.gdshader")};

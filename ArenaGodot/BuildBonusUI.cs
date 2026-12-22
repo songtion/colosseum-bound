@@ -4,7 +4,7 @@ using V=Godot.Vector2;
 
 public sealed partial class Run
 {
-    public string BuildProgress(int id,int level)
+    public string BuildProgress(int id,int level,bool compact=false)
     {
         var m=Phase==Phase.Fight && Pick!=null?wagers[Pick.Kind].Build:default;
         int hurt=m.Fast?4:5;
@@ -12,27 +12,30 @@ public sealed partial class Run
         switch(id)
         {
             case Triple:
-                progress=$"정타 {m.Blows}/{(m.Blows/12+1)*12}";units=20*(m.Blows/12+1);break;
+                progress=$"정타 {m.Blows}/{(m.Blows/12+1)*12}";units=TripleUnits(m.Blows/12+1);break;
             case Pain:
-                progress=$"피격 {m.Hurt}/{hurt}";units=Phase==Phase.Fight && Pick!=null && Pick.Hp*100<=Pick.MaxHp*35?30:10;break;
+                progress=$"피격 {m.Hurt}/{hurt}";units=PainUnits(Phase==Phase.Fight && Pick!=null && Pick.Hp*100<=Pick.MaxHp*35);break;
             case Mirror:
-                progress=$"반격 {Bits(m.Revenge)}명";units=12;break;
+                progress=$"반격 {Bits(m.Revenge)}명";units=MirrorUnits;break;
             case Smoke:
-                progress=$"{m.Dodge}연속"+(m.Guard?" 보호":"");units=m.Dodge switch{0=>5,1=>15,_=>40};break;
+                int left=2-m.Evaded%2;
+                progress=$"회피 {m.Evaded%2}/2";
+                if(!compact)progress+=$" · {m.Dodge}연속"+(m.Guard?" 보호":"");
+                units=DodgeUnits(m.Dodge+left);break;
             case Resonance:
                 int charge=m.Mana/3;
                 int need=(m.Cast/3+1)*3;
                 progress=$"시전 {m.Cast}/{(charge>0?m.Cast+1:need)}";
-                units=(charge==0 || m.Cast+1==need?20*(need/3):0)+charge*10;break;
+                units=(charge==0 || m.Cast+1==need?CastUnits(need/3):0)+charge*10;break;
             case Grail:
-                progress=$"표식 {Bits(m.Plague|m.Spread)}명";units=30;break;
+                progress=$"표식 {Bits(m.Plague|m.Spread)}명";units=GrailUnits;break;
             case Abyss:
-                progress="직접 ×"+(4+m.OtherFalls);units=20*(4+m.OtherFalls);break;
+                progress="직접 ×"+(DirectFall+m.OtherFalls);units=20*(DirectFall+m.OtherFalls);break;
             case Narrow:
-                if(Phase==Phase.Fight && Pick!=null && NarrowWin(Pick)){progress="생존 시";units=80;}
-                else if(m.Danger==0){progress="체력 70%↓";units=10;}
-                else if(m.Danger==1){progress="체력 40%↓";units=20;}
-                else {progress=m.Awakened?"20%↓ 생존":"10%↓ 생존";units=80;}
+                if(Phase==Phase.Fight && Pick!=null && NarrowWin(Pick)){progress="생존 시";units=NarrowUnits;}
+                else if(m.Danger==0){progress="체력 70%↓";units=WarningUnits;}
+                else if(m.Danger==1){progress="체력 40%↓";units=CriticalUnits-WarningUnits;}
+                else {progress=m.Awakened?"20%↓ 생존":"10%↓ 생존";units=NarrowUnits;}
                 break;
             default:return "";
         }
@@ -59,14 +62,14 @@ public sealed partial class Run
     };
     public static string MilestoneRule(int id)=>id switch
     {
-        Triple=>"실제 정타 12회마다 판돈 1배, 2배, 3배…",
-        Pain=>"실제 피격 5회마다 판돈 0.5배 · 체력 35% 이하면 1.5배",
-        Mirror=>"패링한 적에게 다음 정타 적중 시 판돈 0.6배",
-        Smoke=>"연속 회피 시 판돈 0.25 → 0.75 → 2배 유지 · 정타 피격 시 초기화",
-        Resonance=>"실제 스킬 3회마다 판돈 1배, 2배, 3배…",
-        Grail=>"상태이상을 건 적이 죽으면 판돈 1.5배 · 적마다 한 번",
-        Abyss=>"외곽 적 정타 0.4배 · 직접 낙사 4배 · 그 외 낙사 1배",
-        Narrow=>"체력 70%↓ 0.5배 · 40%↓ 1배 · 10%↓ 생존 4배",
+        Triple=>"정타 12회마다 판돈 1 → 1.75 → 2.5배…",
+        Pain=>"피격 5회마다 0.95배 · 체력 35% 이하면 2.4배",
+        Mirror=>"패링한 적에게 다음 정타 적중 시 판돈 0.4배",
+        Smoke=>"지급 시 연속 회피 1 / 2 / 3회 이상 → 0.2 / 0.6 / 1.7배",
+        Resonance=>"실제 스킬 3회마다 판돈 0.8 → 1.45 → 2.1배…",
+        Grail=>"상태이상을 건 적이 죽으면 판돈 0.85배 · 적마다 한 번",
+        Abyss=>"외곽 적 정타 0.55배 · 직접 낙사 5배 · 남의 낙사 0.85배",
+        Narrow=>"체력 70%↓ 1배 · 40%↓ 추가 1.5배 · 10%↓ 생존 5.5배",
         _=>""
     };
 }
@@ -75,7 +78,7 @@ public partial class Game
 {
     string BaseTrigger(int id)=>id switch
     {
-        0=>"정타 3회",Run.Pain=>"피격",4=>"패링",1=>"회피",8=>"스킬",11=>"상태이상",10=>"낙사",46=>"빈사 생존",_=>""
+        0=>"정타 3회",Run.Pain=>"피격",4=>"패링",1=>"실제 회피 2회",8=>"스킬",11=>"상태이상",10=>"낙사",46=>"빈사 생존",_=>""
     };
     void BonusTip(int id,Rect2 r,int level,bool lesson,bool example)
     {

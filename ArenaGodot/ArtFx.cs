@@ -25,7 +25,7 @@ public partial class Game
     {
         W x=(b-a).Cross(Towards).Normalized()*r;
         Color tint=AlphaFx(c,alpha);
-        FxPanel(a-x,a+x,b+x,b-x,tint,tint);
+        x*=1.9f; FxShape(a-x,a+x,b+x,b-x,new(0,-1),new(0,1),new(1,1),new(1,-1),tint,tint,tint,tint,7,0);
     }
 
     void ArcFx(W a,W b,float power,float phase,Color c)

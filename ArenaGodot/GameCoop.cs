@@ -299,6 +299,7 @@ public partial class Game
     }
     static Node3D MakeGhost(int id)
     {
+        if(HeroModels.Enabled)return HeroMate.Figure(id,Hue(id));
         var root=new Node3D();
         var cloth=new StandardMaterial3D{AlbedoColor=Hue(id).Darkened(.5f),ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded};
         var trim=new StandardMaterial3D{AlbedoColor=Hue(id).Darkened(.15f),ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded};

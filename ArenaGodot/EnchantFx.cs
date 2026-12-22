@@ -34,7 +34,13 @@ public partial class Game
             var actor=actors[f.Kind];
             if(!f.Alive || !actor.Body.Visible || !f.Fire)
                 trailOwners[index]=trailOwners[index+1]=null;
-            if(!f.Alive || !actor.Body.Visible || !(f.Shield || f.Imbued))continue;
+            if(!f.Alive || !actor.Body.Visible){ weaponPaths[index]?.Clear(); weaponPaths[index+1]?.Clear(); continue; }
+            if(f.Kind!=7)
+            {
+                WeaponTrail(f,index,(weaponHands[index]??=actor.Body.GetNode<Node3D>("Rig/RFist")).GlobalTransform.Orthonormalized(),dt);
+                if(f.Kind==4)WeaponTrail(f,index+1,(weaponHands[index+1]??=actor.Body.GetNode<Node3D>("Rig/LFist")).GlobalTransform.Orthonormalized(),dt);
+            }
+            if(!(f.Shield || f.Imbued))continue;
             if(f.Imbued)
                 EnchantBlade(f,index,actor.Swing,dt,
                     (weaponHands[index]??=actor.Body.GetNode<Node3D>("Rig/RFist")).GlobalTransform);

@@ -159,7 +159,8 @@ public partial class Game
     static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <548;
     W GroundPoint(V point)
     {
-        var eye=cam.GlobalPosition;
+        // Screen shake shifts the lens, not the camera node, so start from the ray itself.
+        var eye=cam.ProjectRayOrigin(point);
         var ray=cam.ProjectRayNormal(point);
         return eye+ray*(eye.Y/Math.Max(.01f,-ray.Y));
     }
@@ -277,7 +278,7 @@ public partial class Game
     {
         // Continue the ray through the visible hand to the front row. The first
         // world-space frame projects back onto the exact centre of the held item.
-        W eye=cam.GlobalPosition;
+        W eye=viewModel.GlobalPosition;
         W arm=hand.GripPoint-eye;
         float expand=(eye.Z-Battle.ArenaBounds.Y-1.02f)/Math.Max(.01f,-arm.Z);
         W start=eye+arm*expand;

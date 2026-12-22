@@ -16,8 +16,10 @@ public partial class Gladiator : Node3D
     static readonly uint[] Sashes = {0x713551,0xcdac84,0x317276,0x67652e,0xa52d22,0x304569,0x812819,0x59324b};
     static readonly uint[] Skin = {0x3c3641,0xc98762,0xc8bfa6,0x8b9141,0xbf5e2b,0xc3b698,0x819157,0x89808d};
 
-    public sealed class MeshPart
+    public sealed partial class MeshPart
     {
+        /// <summary>Painted flames that belong to this part (foot, height).</summary>
+        internal readonly List<(V foot,float tall)> Fires=new();
         readonly List<V> points=new();
         readonly List<Color> colors=new();
         readonly List<V2> uv=new();
@@ -31,11 +33,21 @@ public partial class Gladiator : Node3D
 
         public void Tri(V a,V b,V c,uint color)
         {
+            Shape(s=>s.Emit(new[]{a,b,c},new(){new[]{0,1,2}},Paint(color)));
+            Raw(a,b,c,color);
+        }
+        void Raw(V a,V b,V c,uint color)
+        {
             int i=points.Count;
             Add(a,color); Add(b,color); Add(c,color);
             indices.Add(i);indices.Add(i+1);indices.Add(i+2);
         }
         public void Quad(V a,V b,V c,V d,uint color)
+        {
+            Shape(s=>s.Emit(new[]{a,b,c,d},new(){new[]{0,1,2,3}},Paint(color)));
+            Raw(a,b,c,d,color);
+        }
+        void Raw(V a,V b,V c,V d,uint color)
         {
             int i=points.Count;
             Add(a,color); Add(b,color); Add(c,color); Add(d,color);
@@ -44,17 +56,19 @@ public partial class Gladiator : Node3D
         }
         public void Box(V center,V size,uint color)
         {
+            Shape(s=>Bevelled(s,center,size,color));
             V a=center-size*.5f,x=V.Right*size.X,y=V.Up*size.Y,z=V.Back*size.Z;
-            Quad(a,a+x,a+x+y,a+y,color);
-            Quad(a+z,a+x+z,a+x+y+z,a+y+z,color);
-            Quad(a,a+z,a+y+z,a+y,color);
-            Quad(a+x,a+x+z,a+x+y+z,a+x+y,color);
-            Quad(a,a+x,a+x+z,a+z,color);
-            Quad(a+y,a+y+x,a+y+x+z,a+y+z,color);
+            Raw(a,a+x,a+x+y,a+y,color);
+            Raw(a+z,a+x+z,a+x+y+z,a+y+z,color);
+            Raw(a,a+z,a+y+z,a+y,color);
+            Raw(a+x,a+x+z,a+x+y+z,a+x+y,color);
+            Raw(a,a+x,a+x+z,a+z,color);
+            Raw(a+y,a+y+x,a+y+x+z,a+y+z,color);
         }
         // Append a pair of elliptical loops, handling either pointed end.
         void Sweep(V a,V b,V ax,V az,V bx,V bz,uint color,int sides,bool cap)
         {
+            if(cap) Shape(k=>Pipe(k,a,b,ax,az,bx,bz,color,sides));
             V s=a+ax,t=b+bx;
             bool lo=ax.LengthSquared()>.00000001f,hi=bx.LengthSquared()>.00000001f;
             for (int i=1;i<=sides;i++)
@@ -62,11 +76,11 @@ public partial class Gladiator : Node3D
                 float angle=Tau*i/sides;
                 float u=Cos(angle), v=Sin(angle);
                 V p=a+ax*u+az*v,q=b+bx*u+bz*v;
-                if(!lo) Tri(a,t,q,color);
-                else if(!hi) Tri(b,s,p,color);
-                else Quad(s,p,q,t,color);
-                if(cap && lo) Tri(a,p,s,color);
-                if(cap && hi) Tri(b,t,q,color);
+                if(!lo) Raw(a,t,q,color);
+                else if(!hi) Raw(b,s,p,color);
+                else Raw(s,p,q,t,color);
+                if(cap && lo) Raw(a,p,s,color);
+                if(cap && hi) Raw(b,t,q,color);
                 s=p; t=q;
             }
         }
@@ -81,6 +95,7 @@ public partial class Gladiator : Node3D
         }
         public void Orb(V center,V radii,uint color,int sides=8,int rings=5)
         {
+            Shape(s=>Ball(s,center,radii,color,sides,rings));
             V a=center-V.Up*radii.Y,x=V.Zero,z=V.Zero;
             for(int i=1;i<=rings;i++)
             {
@@ -94,6 +109,7 @@ public partial class Gladiator : Node3D
         internal ArrayMesh Bake()
         {
             if(points.Count==0) return null;
+            if(HeroModels.Enabled) return Rich();
             var arrays=new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex]=points.ToArray();
@@ -135,7 +151,7 @@ public partial class Gladiator : Node3D
     const int Thigh=5,Shin=6,Boot=7,Arm=8,Forearm=9,Fist=10,SideStride=6,Count=17;
     readonly MeshInstance3D[] bones=new MeshInstance3D[Count];
     readonly V[][] envelope=new V[Count][];
-    ShaderMaterial finish;
+    ShaderMaterial finish, painted;
     Node3D rig;
     int kind;
     bool human;
@@ -152,7 +168,7 @@ public partial class Gladiator : Node3D
         if(rig==null)
         {
             AddChild(rig=new Node3D {Name="Rig"});
-            finish=new ShaderMaterial{Shader=GD.Load<Shader>("res://ActorArt/BlackIron.gdshader")};
+            finish=PartFinish();
             string[] names={"Chest","Belt","Head","Cape","Tabard","RThigh","RShin","RBoot","RArm","RBracer","RFist",
                 "LThigh","LShin","LBoot","LArm","LBracer","LFist"};
             for(int i=0;i<Count;i++)
@@ -182,10 +198,12 @@ public partial class Gladiator : Node3D
         if(look!=null) LookArt.Head(pieces[Head],look);
         else GladiatorHeads.Build(pieces[Head],f);
         GladiatorGear.Build(pieces[Fist],pieces[Fist+SideStride],pieces[Cape],f);
-        for(int i=0;i<Count;i++) bones[i].Mesh=pieces[i].Bake();
+        for(int i=0;i<Count;i++) { if(!HeroModels.Enabled) bones[i].Mesh=pieces[i].Bake(); bones[i].MaterialOverride=finish; }
+        painted=null;
+        Sculpted(f);
         foreach(int i in new[] {Head,Cape,Apron,Boot,Boot+SideStride,Fist,Fist+SideStride})
             envelope[i]=pieces[i].Hull();
-        gait=kind;clip="";age=length=0;
+        gait=kind;clip="";hung=false;blows=kind;age=length=0;
         Pose(0,0,0,0,0,0,0,0,0,false,false);
     }
 
@@ -487,7 +505,7 @@ public partial class Gladiator : Node3D
         V x=up.Cross(forward).Normalized();
         return new Basis(x,up,x.Cross(up));
     }
-    void Set(int index,V pos,Basis frame)=>bones[index].Transform=new Transform3D(frame,pos);
+    void Set(int index,V pos,Basis frame)=>bones[index].Transform=new Transform3D(painted==null?frame:frame*Basis.FromScale(fit[index]),pos);
     static Basis Stretch(Basis frame,float length)=>new(frame.X,frame.Y*length,frame.Z);
 
     // Analytic two-link IK with pole direction. A planted foot remains planted
@@ -607,7 +625,12 @@ public partial class Gladiator : Node3D
         float set=clip=="" && windup>0 ? .21f+.79f*Ease(1,.15f,windup):coil;
         float defend=Max(parry,guard);
         float flinch=Max(hit*.6f,stagger)*(1-curl);
-        float fall=Ease(.08f,.91f,death);
+        // Knees give first, then the body drops and settles with one short bounce.
+        float drop=Math.Clamp((death-.1f)/.5f,0,1);
+        float fall=death<=0?0:drop<1?drop*drop*(1.7f-.7f*drop):1-.07f*Sin(PI*Math.Clamp((death-.6f)/.24f,0,1));
+        crouch+=.2f*Ease(0,.16f,death)*(1-drop);
+        Direct(t,fall>0?0:windup,fall>0?0:swing);
+        actWeight*=(1-curl)*(1-fall)*(1-flinch);
         float sidestep=clip==""?evade:0;
         float leap=.28f*backstep+.17f*spin+.1f*sidestep+hop;
         float sneak=kind==3?.35f:kind==0?.327f:kind==4?.184f:kind==6?.108f:.00f;
@@ -617,23 +640,34 @@ public partial class Gladiator : Node3D
         float sway=Sin(gait)*stride;
         float h=.939f-.22f*sneak+.012f*breath-.065f*move+.046f*Abs(sway)
             -.09f*attack-.083f*defend-.046f*set-.065f*stagger-crouch;
-        V pelvis=new(.038f*sway-.085f*sign*sidestep,h,.269f*attack-.098f*set-.131f*flinch-.094f*backstep+.12f*snap);
-        float twist=.125f+.136f*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin+.45f*alt-.5f*rise+.32f*snap;
+        float rest=(1-stride)*(1-fall)*Sin(clock*.83f+kind*1.9f);
+        V pelvis=new(.046f*sway+.014f*rest-.085f*sign*sidestep,h+.022f*stride*Cos(2*gait),.269f*attack-.098f*set-.131f*flinch-.094f*backstep+.12f*snap);
+        float twist=.125f+.05f*rest+.19f*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin+.45f*alt-.5f*rise+.32f*snap;
         float lean=.064f+sneak+.132f*stride+.27f*attack+.092f*defend-.222f*backstep-.51f*flinch-.34f*raise
             +.38f*lunge-.42f*roar-.62f*kick-.2f*sky-.3f*rise+.5f*crouch+.16f*snap+.07f*settle;
         lean=Mathf.Lerp(lean,1.36f,curl);
         float tilt=-.042f*sway+.19f*sidestep+.125f*sign*parry+.22f*stagger;
+        float nod=0;
+        if(actWeight>0)
+        {
+            pelvis=pelvis.Lerp(new V(0,.939f-.22f*sneak,0)+At(k=>k.Hip),actWeight);
+            twist=Mathf.Lerp(twist,At(k=>k.Twist),actWeight); lean=Mathf.Lerp(lean,At(k=>k.Lean)+.6f*sneak,actWeight);
+            tilt=Mathf.Lerp(tilt,At(k=>k.Tilt),actWeight); nod=At(k=>k.Nod)*actWeight;
+        }
         Basis core=Roll(tilt)*Pitch(lean)*Yaw(twist);
         Basis waist=Yaw(twist*.38f);
         V crown=pelvis+core*new V(0,.786f,.045f+.028f*sneak);
         Set(Chest,pelvis,core);
         Set(Hips,pelvis,waist);
-        Set(Head,crown,Yaw(twist*.23f)*Pitch(.021f+lean*.33f+.97f*curl-.09f*raise-.12f*flinch-.45f*roar-.3f*sky)*Roll(tilt*.45f));
+        Set(Head,crown,Yaw(twist*.23f+.1f*rest)*Pitch(.021f+nod+lean*.33f+.97f*curl-.09f*raise-.12f*flinch-.45f*roar-.3f*sky)*Roll(tilt*.45f));
         float flap=.03f+.047f*breath+.35f*stride+.53f*spin+.18f*attack;
-        Basis cloak=Yaw(twist+spin*.6f)*Pitch(flap);
+        flap+=.3f*lean*(1-curl)*(1-fall)+.12f*fall;
+        float hem=-.163f-.26f*attack-.14f*stride;
+        Hang(dt,pelvis,flap,hem,twist+spin*.6f);
+        Basis cloak=Yaw(drapeTurn)*Pitch(curl+fall>.3f?flap:drapeAngle);
         Set(Cape,pelvis+core*new V(0,.581f,-.174f),
             new Basis(cloak.X,cloak.Y*(1-.77f*curl-.48f*fall),cloak.Z*(1-.63f*curl)));
-        Set(Apron,pelvis+new V(0,.024f,0),Stretch(waist*Pitch(-.163f-.26f*attack-.14f*stride),
+        Set(Apron,pelvis+new V(0,.024f,0),Stretch(waist*Pitch(curl+fall>.3f?hem:hemAngle),
             1-.77f*curl-.058f*defend));
 
         for(int side=-1;side<=1;side+=2)
@@ -647,8 +681,15 @@ public partial class Gladiator : Node3D
             foot+=side<0?new V(.1f,.66f,.9f)*kick+new V(0,.56f,.2f)*knee:new V(0,.3f,-.34f)*kick;
             foot.Z+=side*-.3f*lunge;
             foot+=new V(.09f*side*fall,.171f*backstep*(side<0?1:.2f),-.198f*spin*side);
+            float heel=stride*(.62f*Max(0,side*Cos(gait))*Max(0,-side*Sin(gait))-.2f*Max(0,side*Sin(gait)));
+            if(actWeight>0)
+            {
+                V planted=new V(side*(.237f*bulk+.1f*sneak),.11f,side*.182f)+At(k=>side<0?k.FootR:k.FootL);
+                foot=foot.Lerp(planted,actWeight); heel=Mathf.Lerp(heel,side<0?At(k=>k.Heel):0,actWeight);
+            }
+            foot.Y+=.1f*Max(0,heel);
             foot=foot.Lerp(pelvis+new V(side*.208f,-.301f,.034f),curl);
-            Set(Boot+i,foot,Yaw(side*(.248f+.44f*fall))*Pitch(.08f*up+.37f*curl));
+            Set(Boot+i,foot,Yaw(side*(.248f+.44f*fall))*Pitch(.08f*up+heel*(1-curl)+.37f*curl));
             V hip=pelvis+waist*new V(side*.137f*bulk,-.022f,0);
             Limb(Thigh+i,hip,foot,new V(.35f*side,0,1),.437f);
         }
@@ -698,6 +739,19 @@ public partial class Gladiator : Node3D
         blade=blade.Lerp(new V(.72f,.63f,.047f),defend);
         left=left.Lerp(new(.107f,.476f,.681f),defend);
         second=second.Lerp(new V(-.586f,.81f,.08f),kind==4?defend:0);
+        V edge=V.Back,edge2=V.Back;
+        if(actWeight>0)
+        {
+            float wide=TwoHands?1:Max(1,bulk);
+            right=right.Lerp(At(k=>k.Hand)*new V(wide,1,1),actWeight); blade=blade.Normalized().Lerp(At(k=>k.Axis).Normalized(),actWeight);
+            edge=edge.Lerp(At(k=>k.Edge),actWeight);
+            if(!TwoHands)
+            {
+                // Shields stay up; empty hands and second blades follow the act.
+                float free=kind==5?.45f:1; left=left.Lerp(At(k=>k.Off)*new V(wide,1,1),actWeight*free);
+                if(kind==4){ second=second.Normalized().Lerp(At(k=>k.OffAxis).Normalized(),actWeight); edge2=edge2.Lerp(At(k=>k.Edge)*new V(-1,1,1),actWeight); }
+            }
+        }
         right+=flinch*new V(-.19f,-.023f,-.31f);
         left+=flinch*new V(.12f,.112f,-.29f);
         right=right.Lerp(new(-.31f,.038f,.427f),curl);
@@ -708,8 +762,8 @@ public partial class Gladiator : Node3D
         left=left.Lerp(new(.628f,.072f,.119f),fall);
         blade=blade.Lerp(V.Left,fall);
         second=second.Lerp(V.Right,fall);
-        Basis main=Grip(blade,V.Back);
-        Basis off=kind==5?Roll(curl*1.49f)*Yaw(.284f-.79f*sign*parry)*Pitch(-.144f):Grip(second,V.Back);
+        Basis main=Grip(blade,edge.LengthSquared()<.01f?V.Back:edge.Normalized());
+        Basis off=kind==5?Roll(curl*1.49f)*Yaw(.284f-.79f*sign*parry)*Pitch(-.144f):Grip(second,edge2.LengthSquared()<.01f?V.Back:edge2.Normalized());
         if(TwoHands)
         {
             left=right-main.Y*(kind==2?.41f:.32f);
@@ -719,8 +773,10 @@ public partial class Gladiator : Node3D
         Set(Fist+SideStride,pelvis+left,off);
         for(int side=-1;side<=1;side+=2)
         {
-            V shoulder=pelvis+core*new V(side*.296f*bulk,.477f,.012f);
             V wrist=pelvis+(side<0?right:left);
+            // Shoulders ride up with raised arms.
+            float reach=Math.Clamp((side<0?right:left).Y-.45f,0,.5f)*(1-curl)*(1-fall);
+            V shoulder=pelvis+core*new V(side*(.296f-.05f*reach)*bulk,.477f+.12f*reach,.012f);
             Limb(Arm+(side<0?0:SideStride),shoulder,wrist,new V(side*.53f,-.74f,-.53f),.381f);
         }
 
@@ -743,7 +799,7 @@ public partial class Gladiator : Node3D
                 for(int i=0;i<Count;i++)
                 {
                     if(envelope[i]==null) continue;
-                    var pose=bones[i].Transform;
+                    var pose=painted==null?bones[i].Transform:bones[i].Transform.Orthonormalized();
                     float margin=i==Head?.031f:0;
                     foreach(V vertex in envelope[i])
                         floor=Min(floor,(rot*(pose*vertex)+shift).Y-margin);
@@ -753,6 +809,6 @@ public partial class Gladiator : Node3D
         }
         rig.Transform=new Transform3D(rot,shift);
         Rotation=new V(0,heading,0);
-        finish.SetShaderParameter("reaction",new V(Math.Clamp(hit,0,1),hover?1:0,ultimate?1:0));
+        (painted ?? finish).SetShaderParameter("reaction",new V(Math.Clamp(hit,0,1),hover?1:0,ultimate?1:0));
     }
 }

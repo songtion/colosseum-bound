@@ -187,7 +187,7 @@ public partial class Game
         if(vault.Deck.Length==0)Text("완주할 때 보유한 카드가 이곳에 남는다.",1215,430,21,White);
         for(int i=0;i<vault.Deck.Length;i++)
         {
-            int id=vault.Deck[i];var card=Run.Traits[id];var r=WalletRow(i);
+            int id=vault.Deck[i];var card=Run.SeriesTrait(id);var r=WalletRow(i);
             bool held=vault.Wallet==id;
             Box(r,held?new Color("43281a"):Ink,r.HasPoint(mouse)?White:held?Yellow:Bronze,false);
             DrawEtching(id,new Rect2(926,r.Position.Y+4,49,49),Bronze);

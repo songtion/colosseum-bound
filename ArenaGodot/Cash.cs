@@ -163,8 +163,8 @@ public partial class Game
                 float scale=f.Spend?1-p*p*.7f:1;
                 float angle=f.Flip+(spray?22:16)*p;
                 float face=Math.Abs(MathF.Cos(angle));
-                pen.DrawSetTransform(center,f.Flip+p*6,new V(.19f+.81f*face,1)*scale);
-                Coin(V.Zero,f.Size);
+                pen.DrawSetTransform(center,f.Flip+p*6,V.One*scale);
+                SpinCoin(V.Zero,f.Size,angle);
                 pen.DrawSetTransform(V.Zero);
                 if(spray && p<.54f && face>.86f)
                 {

@@ -237,6 +237,7 @@ public partial class Gladiator
             LookFace.Wolf=>(70,26,167,20),
             _=>(0,0,0,0)
         };
+        if(painted!=null) (x,y,z,size)=SculptedEyes(look);
         if(size==0)return;
         var lid=new MeshPart();
         foreach(int sign in new[]{-1,1})
@@ -265,10 +266,10 @@ public partial class Gladiator
         }
         if(interest<=0)return;
         // The left hand slides up its bar as the prisoner acknowledges you.
-        var shoulder=bones[Chest].Transform*new V(.296f*bulk,.477f,.012f);
+        var shoulder=bones[Chest].Transform.Orthonormalized()*new V(.296f*bulk,.477f,.012f);
         var grip=new V(.482f,1.373f+.108f*interest,depth)/Scale.X;
         Limb(Arm+SideStride,shoulder,grip,new V(.58f,-.94f,-.5f),.38f);
         Set(Fist+SideStride,grip,Basis.Identity);
-        finish.SetShaderParameter("reaction",new V(0,.28f*interest,0));
+        (painted ?? finish).SetShaderParameter("reaction",new V(0,.28f*interest,0));
     }
 }

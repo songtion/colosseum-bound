@@ -117,7 +117,8 @@ public sealed partial class Run
         if(Paper==Forgery.Condemned)Fingers=3;
         DailyParcel();
     }
-    int FaceValue(int debt)=>Paper==Forgery.Noble?(int)((debt*5L+3)/4):debt;
+    static int NoblePrincipal(int debt)=>(int)((debt*5L+3)/4);
+    int FaceValue(int debt)=>Paper==Forgery.Noble?NoblePrincipal(debt):debt;
     void DailyParcel()
     {
         if(Paper!=Forgery.Smuggler || ItemKindsHeld>=ItemCap)return;

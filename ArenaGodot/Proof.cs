@@ -35,7 +35,7 @@ public partial class Game
         RenderingServer.ForceDraw(false);
         using var image=GetViewport().GetTexture().GetImage();
         var err=image.SavePng(path);
-        GD.Print(name+" "+err+" "+(title?"Title":phase+" "+run.Gold+"G"));
+        GD.Print($"[props {Gladiator.MeshPart.Spent:0} ms, {Gladiator.MeshPart.Built} built {Gladiator.MeshPart.Missed} missed; frame {Engine.GetFramesPerSecond()} fps, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} tris, {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} draws, {Time.GetTicksMsec()/1000}s] "+name+" "+err+" "+(title?"Title":phase+" "+run.Gold+"G"));
     }
     void Tap(Vector2 where){ mouse=where;Click(); }
     void Verify(bool condition,string subject)

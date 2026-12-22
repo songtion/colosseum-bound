@@ -47,7 +47,7 @@ public partial class SponsorHand : Node3D
     void PrepareItems()
     {
         if(finish!=null)return;
-        finish=new ShaderMaterial{Shader=GD.Load<Shader>("res://ActorArt/BlackIron.gdshader")};
+        finish=Gladiator.PartFinish();
         items=Catalogue();
     }
 

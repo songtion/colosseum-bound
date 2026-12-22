@@ -31,20 +31,6 @@ public partial class Game
     static readonly Color[] tints={new("ceabcd"),new("e8b767"),new("9ec9c1"),new("b0be72"),new("cb5143"),new("88a6b4"),new("d57539"),new("d49ab0")};
     float ultTime;
     Fighter ultimatum;
-    void DrawUltimate()
-    {
-        var f=ultimatum;
-        float t=ultTime/1.64f;
-        if(t>.62f)
-        {
-            V p=actors[f.Kind].Base-new V(0,55);
-            float r=65+260*(1-t);
-            pen.DrawArc(p,r,0,Mathf.Tau,54,new Color(Red,(t-.62f)*1.8f),5);
-            pen.DrawArc(p,r-9,0,Mathf.Tau,54,new Color(Yellow,t-.62f),2);
-        }
-        Box(new(542,75,516,57),new Color("230809"),Red,false);
-        Text(f.Name+"   /   패시브 · "+f.Ultimate,800,103,25,White);
-    }
     void InitActors()
     {
         var shader=GD.Load<Shader>("res://Art/Foot.gdshader");
@@ -444,6 +430,7 @@ public partial class Game
         }
         DrawRewardTags();
         DrawBubbles();
+        DrawFall();DrawUltimateBurst();
         DrawCloseBars();
         DrawNumbers();
         DrawGaze();

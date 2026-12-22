@@ -95,11 +95,13 @@ public partial class Game
     string CardEffect(int id,int level)
     {
         if(id is Run.Rampage or Run.Echo)return $"{Run.CopyChance(id,level)}%";
+        if(run.Series && id is 24 or 40 or 44 or 63 or 65 or Run.Heart or Run.Archmage)
+            return $"+{100*Run.SeriesBonus(id,1,Run.LevelBoost(level)):0.##}%";
         if(id is Run.Heart or Run.Archmage)return $"+{50*Run.LevelBoost(level):0.#}%";
         if(id==Run.HeadPrice && phase!=Phase.Shop && run.Cards.IndexOf(id) is >=0 and var head)
             return run.CardValueAtLevel(head,level)+"G";
         if(IsStakeCard(id))return StakeEffect(id,level);
-        var trait=Run.Traits[id];
+        var trait=run.CardSpec(id);
         if(trait.Gain>0)
         {
             int slot=run.Cards.IndexOf(id);
@@ -135,10 +137,21 @@ public partial class Game
     };
     string CardDescription(int id,int level)
     {
-        var trait=Run.Traits[id];
+        var trait=run.CardSpec(id);
         string effect=CardEffect(id,level),text=trait.Explain;
         if(Run.Route(id) is {} route)return $"{route} 판정 추가 · {effect} 지급. 실제 피해 없이 카드만 발동";
         if(run.Series && Run.HasMilestone(id))return $"{BaseTrigger(id)} +{effect} · {Run.MilestoneRule(id)} (레벨 ×{Run.LevelRate(level)})";
+        if(run.Series && id is 24 or 40 or 44 or 63 or 65 or Run.Heart or Run.Archmage)
+            return id switch
+            {
+                24=>$"정타 10회마다 모든 수당 {effect} · 경기당 최대 +25%",
+                40=>$"내 선수가 낙사시킬 때마다 판 전체 배수 {effect}",
+                44=>$"상태이상마다 카드 수당 {effect} · 최대 +20%",
+                63=>$"수당 지급마다 다음 수당 {effect} · 경기당 최대 +25%",
+                65=>$"연속 생존마다 수당 {effect} · 최대 +25% · 탈락 시 초기화",
+                Run.Heart=>$"힘 10당 피격 수당 {effect} · 최대 +25%",
+                _=>$"지능 10당 스킬 수당 {effect} · 최대 +25%"
+            };
         if(id==Run.Pain)return $"내 선수가 정타를 맞거나 피격 판정이 생길 때마다 {effect}";
         if(id==Run.Heart)return $"힘 10당 피격 수당 {effect} · 패링을 피격으로 바꿔도 적용";
         if(id==Run.Archmage)return $"지능 10당 스킬 수당 {effect} · 카드로 만든 스킬에도 적용";
@@ -150,7 +163,7 @@ public partial class Game
             return id switch
             {
                 Run.HighRoller=>$"{condition}이면 카드 수당 {effect}",
-                Run.HeadPrice=>$"처치마다 판돈 ×{Run.LevelRate(level)} 지급 · 연계에 포함",
+                Run.HeadPrice=>$"처치마다 판돈 ×1.6 반올림 후 ×{Run.LevelRate(level)}",
                 Run.AllFunds=>$"{condition}에 {effect} · 첫 수당부터 적용",
                 _=>$"{condition} 시 첫 카드 수당 ×{run.StakeBoost(id,level)}"
             };
@@ -441,7 +454,7 @@ public partial class Game
     void DrawOwnedCard(int i,Rect2 r)
     {
         int id=run.Cards[i];
-        var trait=Run.Traits[id];
+        var trait=run.CardSpec(id);
         bool hot=ShowCardTips && r.HasPoint(mouse);
         float pulse=cardPulse[i]/PulseDuration, elapsed=PulseDuration-cardPulse[i];
         var center=r.GetCenter();
@@ -486,7 +499,7 @@ public partial class Game
         SealMarks(new(x+21,y+117),id,pending);
         Text(trait.Name,x,y+164,19,White,0,118);
         bool showGoal=run.Series && Run.HasMilestone(id) && phase is Phase.Betting or Phase.Fight;
-        if(showGoal)Text(run.BuildProgress(id,level),x,y+185,15,Cyan,0,122);
+        if(showGoal)Text(run.BuildProgress(id,level,compact:true),x,y+185,15,Cyan,0,122);
         else if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
         {
             var (state,tint)=StakeCondition(id);

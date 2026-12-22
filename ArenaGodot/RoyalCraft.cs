@@ -14,7 +14,7 @@ internal sealed class RoyalCraft
     public static readonly V X=V.Right,Y=V.Up,Z=V.Back;
     public static V P(float x,float y,float z)=>new(x,y,z);
     public static V Circle(float a)=>X*Cos(a)+Y*Sin(a);
-    readonly ShaderMaterial metal=new(){Shader=GD.Load<Shader>("res://ActorArt/BlackIron.gdshader")};
+    readonly ShaderMaterial metal=Gladiator.PartFinish();
 
     public static Node3D Group(Node3D parent,string name,V at=default)
     {
@@ -27,6 +27,7 @@ internal sealed class RoyalCraft
         var mesh=new MeshInstance3D{Name=name,Position=at,Mesh=part.Bake(),MaterialOverride=metal,
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
         parent.AddChild(mesh);
+        if(part.Fires.Count>0) mesh.AddChild(HeroFlames.Make(part.Fires));
         return mesh;
     }
     public static void Bar(Part m,V a,V b,float r,uint tint,int n=7)=>m.Tube(a,b,r,r,tint,n);
@@ -92,6 +93,7 @@ internal sealed class RoyalCraft
     public static void Fire(Part p,V at,float size)
     {
         var waist=at+Y*(size*.27f);
+        if(HeroModels.Enabled){ p.Fires.Add((at,size*1.12f)); return; }
         p.Tube(at,waist,.03f*size,.20f*size,Hot,7);
         p.Tube(waist,at+P(.08f,1,0)*size,.2f*size,0,Hot,7);
         p.Tube(at+Z*(size*.13f),at+P(-.09f,.57f,.16f)*size,.13f*size,0,Ember,6);
