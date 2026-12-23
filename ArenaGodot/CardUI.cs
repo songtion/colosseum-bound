@@ -5,32 +5,8 @@ using V=Godot.Vector2;
 
 public partial class Game
 {
-    Texture2D oaths,seals,stakes;
+    void DrawEtching(int id,Rect2 frame,Color trim)=>PaintIcon(CardIconIndex(id),frame,trim);
 
-    // The shelf, hand and inspection share the original plate and a 2×2 wager plate.
-    const int Etched=23;
-    void DrawEtching(int id,Rect2 frame,Color trim)
-    {
-        if(id>=Run.Pain)DrawBuildMark(id,frame,trim);
-        else if(id<Etched)DrawPrint(oaths,5,id,frame,trim);
-        else if(IsStakeCard(id))DrawPrint(stakes??=GD.Load<Texture2D>("res://Art/Stakes.png"),2,id-Run.HighRoller,frame,trim);
-        else DrawStandIn(id,frame,trim);
-    }
-    void DrawSeal(int id,Rect2 frame,Color trim)=>DrawPrint(seals,3,id,frame,trim);
-    void DrawPrint(Texture2D plate,int count,int id,Rect2 frame,Color trim)
-    {
-        var cell=plate.GetSize()/count;
-        var source=new Rect2(new V(id%count,id/count)*cell,cell).Grow(-2);
-        pen.DrawRect(frame,Colors.Black);
-        pen.DrawTextureRectRegion(plate,frame.Grow(-4),source);
-        pen.DrawRect(frame,trim,false,1);
-        for(int i=0;i<4;i++)
-        {
-            float dx=i%2==0?1:-1,dy=i<2?1:-1;
-            var p=frame.GetCenter()-frame.Size*new V(dx,dy)*.5f;
-            pen.DrawLine(p+new V(dx*9,0),p+new V(0,dy*9),trim,1);
-        }
-    }
     bool ShowCardTips=>!title && !pauseMenu && !help && !PactModal && aim<0 && run!=null &&
         (phase is Phase.Betting or Phase.Fight || phase==Phase.Shop && station==Station.Machine);
 
@@ -77,7 +53,7 @@ public partial class Game
         else if(run.PartnerOf(run.SuggestedCard) is >=0 and var partner)
             guide=$"연계 추천   {Run.Traits[partner].Name} + {Run.Traits[run.SuggestedCard].Name}  ·  한 경기에서 둘 다 발동";
         else guide="같은 카드를 사면 도장은 유지되고 즉시 레벨 +1  ·  카드를 팔거나 교체하면 성장 초기화";
-        Text(guide,790,585,20,Yellow,0,716);
+        Text(guide,790,670,20,Yellow,0,716);
     }
     static bool IsStakeCard(int id) => id is >=Run.HighRoller and <=Run.Cautious;
     string StakeEffect(int id,int level) => id switch
@@ -335,8 +311,8 @@ public partial class Game
         // and the other two cards remain visible when comparing them.
         float total=height+68;
         var r=saleSlot>=0 ? new Rect2(1038,106,540,total)
-            : phase==Phase.Shop ? PopupNear(new V(540,total))
-            : new Rect2(Math.Clamp(cx-270,18,1042),536-total,540,total);
+            : phase==Phase.Shop && mouse.Y<Shelf ? PopupNear(new V(540,total))
+            : new Rect2(Math.Clamp(cx-270,18,1042),628-total,540,total);
         float x=r.Position.X, y=r.Position.Y;
         Slab(new Rect2(r.Position+new V(5,6),r.Size).Grow(5),new Color(0,0,0,.6f));
         Box(r,new Color("1c1411"),Brass);
@@ -377,7 +353,7 @@ public partial class Game
             return;
         }
         const int size=19;
-        float Width(string str)=>font.GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
+        float Width(string str)=>UiForge.Face(size).GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
         if(Width(text)<=354)Text(text,x+163,y+100,size,White,-1,354);
         else
         {
@@ -398,7 +374,7 @@ public partial class Game
     // Greedy word wrap for card text. Lines beyond the limit shrink into the last one.
     void Paragraph(string text,float x,float y,int size,float max,Color tint,int lines,float leading)
     {
-        float Width(string str)=>font.GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
+        float Width(string str)=>UiForge.Face(size).GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
         var words=text.Split(' ');
         string line="";
         int row=0;
@@ -477,38 +453,38 @@ public partial class Game
         if(pulse>0 && flare is >0 and <.12f)Slab(r.Grow(12),new Color(White,.8f*(1-flare/.12f)));
         if(hot || pickable)Slab(r.Grow(4),trim);
         Box(r,pulse>0?new("4a170e"):hot?new("322016"):new("160e0c"),trim,false);
-        float plate=Math.Min(119,r.Size.X-16);
-        DrawEtching(id,new Rect2(new V(x-plate/2,y+68-plate/2),new V(plate,plate)),pulse>0?Yellow:Bronze);
+        float plate=Math.Min(106,r.Size.X-16);
+        DrawEtching(id,new Rect2(new V(x-plate/2,y+59-plate/2),new V(plate,plate)),pulse>0?Yellow:Bronze);
         if(run.BloodBound(id))Text("혈인",x,y+15,14,Red);
         for(int side=-1;side<=1;side+=2)
         {
-            pen.DrawLine(new(x+side*36,y+141),new(x+side*52,y+141),trim,1);
-            DrawOrnament(new(x+side*52,y+141),trim);
+            pen.DrawLine(new(x+side*36,y+124),new(x+side*52,y+124),trim,1);
+            DrawOrnament(new(x+side*52,y+124),trim);
         }
         int level=run.CardLevels[i];
         string badge=id==21 && level>4?$"+{10L*(level-4)}%":CardEffect(id,level);
-        Text(badge,x,y+141,22,pulse>0?White:Yellow,0,66);
+        Text(badge,x,y+124,22,pulse>0?White:Yellow,0,66);
         if(run.TwinCard==id)Text("쌍둥이 ×2",x,y+12,14,Cyan,0,110);
         // Chain, sale and fighter-fit marks all share the top edge. Put the
         // level and a pending cyan seal on the foot of the etching instead.
         bool pending=PendingSeal(i);
-        var tab=new Rect2(x-47,y+106,94,22);
+        var tab=new Rect2(x-47,y+92,94,20);
         Slab(tab.Grow(1),pending?Cyan:level>1?Brass:Bronze,5);
         Slab(tab,Ink,4);
-        Text($"Lv{level}",x-22,y+117,15,level>1?Yellow:White,0,40);
-        SealMarks(new(x+21,y+117),id,pending);
-        Text(trait.Name,x,y+164,19,White,0,118);
-        bool showGoal=run.Series && Run.HasMilestone(id) && phase is Phase.Betting or Phase.Fight;
-        if(showGoal)Text(run.BuildProgress(id,level,compact:true),x,y+185,15,Cyan,0,122);
+        Text($"Lv{level}",x-22,y+102,15,level>1?Yellow:White,0,40);
+        SealMarks(new(x+21,y+102),id,pending);
+        Text(trait.Name,x,y+145,18,White,0,118);
+        bool foot=phase!=Phase.Shop, showGoal=run.Series && Run.HasMilestone(id) && phase is Phase.Betting or Phase.Fight;
+        if(showGoal)Text(run.BuildProgress(id,level,compact:true),x,y+163,15,Cyan,0,122);
         else if(IsStakeCard(id) && phase is Phase.Betting or Phase.Fight)
         {
             var (state,tint)=StakeCondition(id);
-            Text(state,x,y+185,15,tint,0,121);
+            Text(state,x,y+163,15,tint,0,121);
         }
-        else if(run.StarterReady(id))
-            Text(StarterAction(id,true)+" +40%",x,y+185,15,Cyan,0,121);
-        if(!showGoal && run.Series && !IsStakeCard(id) && !run.StarterReady(id))
-            Text(Run.Route(id)??Run.PathName(id),x,y+185,15,BuildTint(id),0,120);
+        else if(foot && run.StarterReady(id))
+            Text(StarterAction(id,true)+" +40%",x,y+163,15,Cyan,0,121);
+        if(foot && !showGoal && run.Series && !IsStakeCard(id) && !run.StarterReady(id))
+            Text(Run.Route(id)??Run.PathName(id),x,y+163,15,BuildTint(id),0,120);
         if(pulse<=0)return;
         pen.DrawSetTransform(V.Zero);
         if(flare<=0)return;
@@ -533,10 +509,10 @@ public partial class Game
             float life=receiptTime[i]/ReceiptDuration;
             float opacity=Math.Min(1,life*4);
             float rise=1-life*life;
-            float x=CardBtn(i).GetCenter().X,y=663-36*rise;
+            float x=CardBtn(i).GetCenter().X,y=614-34*rise;
             int size=29+(int)(8*MathF.Sin(MathF.Min(1,(1-life)*4)*Mathf.Pi));
             string value="+"+receiptGold[i]+"G";
-            float width=Math.Min(128,font.GetStringSize(value,HorizontalAlignment.Left,-1,size).X);
+            float width=Math.Min(128,UiForge.Face(size).GetStringSize(value,HorizontalAlignment.Left,-1,size).X);
             Slab(new Rect2(x-width/2-9,y-17,width+18,36),new Color(Ink,.95f*opacity));
             Text(value,x,y,size,new Color(Yellow,opacity),0,128);
         }

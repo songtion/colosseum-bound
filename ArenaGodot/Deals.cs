@@ -44,13 +44,12 @@ public sealed partial class Run
     };
     static int CostPct(int id)=>id switch
     {
-        QuickCash=>30, BloodCard or HitList or Unbeaten or LongShot=>10,
+        QuickCash=>30, HitList or Unbeaten or LongShot=>10,
         FirstBet=>5, BloodPact or Extension=>15, _=>0
     };
     static int[] Schedule(int percent)=>Debts.Select(d=>DealShare(d,percent)).ToArray();
     public static int[] CashGain=>Schedule(WinPct(QuickCash));
     public static int[] CashDebt=>Schedule(CostPct(QuickCash));
-    public static int[] BloodDebt=>Schedule(CostPct(BloodCard));
     public static int[] HitGain=>Schedule(WinPct(HitList));
     public static int[] HitDebt=>Schedule(CostPct(HitList));
     public static int[] FirstBetGain=>Schedule(WinPct(FirstBet));
@@ -62,7 +61,6 @@ public sealed partial class Run
     // Debt added by deals in this pact.
     public int DealDebt { get; private set; }
     public int Waived { get; private set; }
-    public int DealCard { get; private set; } = -1;
     // Wagers with the lender that the next match settles.
     public bool Doubled { get; private set; }
     public bool Marked { get; private set; }
@@ -84,7 +82,6 @@ public sealed partial class Run
     public int NextDue=>NextPrincipal+(Clause switch
     {
         QuickCash or BloodPact or Extension=>NextCost(Clause),
-        BloodCard when BloodTarget().Id>=0=>NextCost(BloodCard),
         Rebond=>-NextGain(Rebond),_=>0
     });
     public string TermUnit=>Series?"일":"경기";
@@ -94,11 +91,11 @@ public sealed partial class Run
     bool TagPays(string tag)=>Enumerable.Range(0,Cards.Count).Any(i=>SlotTag(i)==tag && DealPayer(Cards[i]));
     bool DealValid(int id) => id switch
     {
-        Usury or TicketLoan => false,
+        // Retired: a renewal no longer hands out cards.
+        BloodCard or Usury or TicketLoan => false,
         // Gate.Merge combines these arena-wide costs once across all seats.
         BeastNight=>PendingRoyal is 0 or 3,
         Bloodbath=>PendingRoyal!=1 && Match.GoalOn(Match.Day+1)>1 && Cards.Any(DealPayer),
-        BloodCard => BloodTarget().Id>=0,
         BloodPact => Cards.Any(KillCard),
         FuryDeal=>TagPays("연타"),
         FirstGuardDeal=>TagPays("반격"),
@@ -121,46 +118,11 @@ public sealed partial class Run
         return -1;
     }
 
-    // Reserve the upcoming early card's place. No automatic replacement and no
-    // bait-and-switch if a shop purchase changes the rack before signature.
-    public (int Id,int Slot) BloodTarget()
-    {
-        if(BonusCopies>0 && BonusNeedsExchange)return (-1,-1);
-        int available=CardCap-Cards.Count-(BonusCopies>0 && !Cards.Contains(BonusTrait)?1:0);
-        bool CanReceiveRare(int id)=>Rare(id) && !Banned.Contains(id) &&
-            (available>0 || Cards.Contains(id) || BonusCopies>0 && id==BonusTrait) &&
-            LevelOf(id)+(id==BonusTrait?BonusCopies:0)<MaxCardLevel;
-        if(DealCard>=0)
-            return CanReceiveRare(DealCard)?(DealCard,Cards.IndexOf(DealCard)):(-1,-1);
-        var options=Catalogue.Where(CanReceiveRare).ToArray();
-        if(Cards.Count==0)
-        {
-            // A starter rare must be able to earn on its own.
-            options=options.Where(DealPayer).ToArray();
-        }
-        else options=options.Where(i=>TagCountOf(Traits[i].Tag)>0).ToArray();
-        if(options.Length==0)return (-1,-1);
-        var rng=OfferDice(0x7f4a7c15);
-        rng.Shuffle(options);
-        int chosen=options.OrderByDescending(i=>TagCountOf(Traits[i].Tag))
-            .ThenBy(i=>LevelOf(i)).First();
-        return (chosen,Cards.IndexOf(chosen));
-    }
-
-    string BloodGain()
-    {
-        var (id,slot)=BloodTarget();
-        if(id<0)return "희귀 카드 획득 불가 · 특약 무효";
-        if(slot<0)return $"희귀 카드 1장 · {Traits[id].Name}";
-        int from=CardLevels[slot]+(id==BonusTrait?BonusCopies:0);
-        return $"희귀 {Traits[id].Name}  Lv.{from} → {from+1}";
-    }
     string DiscountText(int id)=>$"빚 −{NextGain(id)}G (원금 {WinPct(id)}%)";
     string SurchargeText(int id)=>$"빚 +{NextCost(id)}G (원금 {CostPct(id)}%)";
     public string DealGain(int id) => id switch
     {
         QuickCash=>$"서명 즉시 +{NextGain(id)}G (원금 {WinPct(id)}%)",
-        BloodCard=>BloodGain(),
         FirstBet=>"첫 경기 베팅 선수가 첫 처치 시 "+DiscountText(id),
         Unbeaten=>"3경기 연속 생존 시 "+DiscountText(id),
         LongShot=>"생존 배당 ×1.5",
@@ -183,8 +145,7 @@ public sealed partial class Run
     };
     public string DealCost(int id) => id switch
     {
-        BloodCard when BloodTarget().Id<0=>"추가 빚 없음",
-        QuickCash or BloodCard or BloodPact or Extension=>"서명 즉시 "+SurchargeText(id),
+        QuickCash or BloodPact or Extension=>"서명 즉시 "+SurchargeText(id),
         DoubleLife=>"첫 경기 탈락 시 판돈 50%만큼 빚 증가",
         HitList=>"전투력 1위 생존 시 "+SurchargeText(id),
         FirstBet=>"첫 처치 실패 시 "+SurchargeText(id),
@@ -227,11 +188,6 @@ public sealed partial class Run
         switch(id)
         {
             case QuickCash: Owe(DealShare(Principal,CostPct(id))); break;
-            case BloodCard:
-                if(DealCard<0)break;
-                Grant(DealCard,-1);
-                Owe(DealShare(Principal,CostPct(id)));
-                break;
             case FirstBet: Oaths|=Oath.FirstBlood; break;
             case Unbeaten: Oaths|=Oath.Unbeaten; break;
             case LongShot: Oaths|=Oath.LongShot; break;

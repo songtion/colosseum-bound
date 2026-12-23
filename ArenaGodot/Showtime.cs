@@ -24,7 +24,7 @@ public partial class Game
         (phase==Phase.Fight || phase==Phase.Result && resultTime<=.6f);
     Rect2 CallPlate()
     {
-        float w=Math.Min(900,font.GetStringSize(callText,HorizontalAlignment.Left,-1,20).X);
+        float w=Math.Min(900,UiForge.Face(20).GetStringSize(callText,HorizontalAlignment.Left,-1,20).X);
         return new(800-w/2-20,86,w+40,34);
     }
 
@@ -72,7 +72,7 @@ public partial class Game
             if(b.Delay>0)continue;
             var a=actors[b.Who.Kind];
             float fade=Math.Min(1,b.Life*2.5f);
-            float w=Math.Min(260,font.GetStringSize(b.Text,HorizontalAlignment.Left,-1,15).X)+20;
+            float w=Math.Min(260,UiForge.Face(15).GetStringSize(b.Text,HorizontalAlignment.Left,-1,15).X)+20;
             V top=b.Who.Alive?a.Top:Screen(b.Who.Pos,1.5f);
             float x=Math.Clamp(top.X+w*.5f+18,10+w/2,1590-w/2),y=Math.Clamp(top.Y-58,128,500);
             var r=new Rect2(x-w/2,y-13,w,26);
@@ -85,9 +85,9 @@ public partial class Game
             }
             if(r.Position.Y<124)continue;
             Slab(r.Grow(1),new Color(Ink,fade),6);
-            Slab(r,new Color(.92f,.88f,.78f,.94f*fade),5);
+            Slab(r,new Color(.78f,.72f,.59f,.94f*fade),5);
             var tail=new V(r.Position.X+12,r.End.Y);
-            pen.DrawColoredPolygon(new[]{tail,tail+new V(12,0),tail+new V(-4,9)},new Color(.92f,.88f,.78f,.94f*fade));
+            pen.DrawColoredPolygon(new[]{tail,tail+new V(12,0),tail+new V(-4,9)},new Color(.78f,.72f,.59f,.94f*fade));
             PlainText(b.Text,r.GetCenter().X,r.GetCenter().Y,15,new Color(.1f,.07f,.05f,fade),w-14);
             occupied.Add(r);
         }

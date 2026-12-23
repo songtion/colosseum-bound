@@ -7,12 +7,14 @@ using V=Godot.Vector2;
 public partial class Game
 {
     static readonly Color Ink=new("0c0c0a"), Wine=new("350a09"), Dark=new("161310"), Bronze=new("8e6946"),
-        Brass=new("c7a468"), Yellow=new("ffc24b"), Red=new("ff3829"), White=new("eadfc2"),
-        Soft=new("b8a688"), Cyan=new("9acbc0"), Green=new("c0cc84"), Violet=new("c8b29b");
-    Rect2 MainBtn=>QuickBar?new(1432,556,148,60):new(1300,556,272,60);
+        Brass=new("c7a468"), Yellow=new("dcab38"), Red=new("cf3a2b"), White=new("d3c9b3"),
+        // Labels are gold and figures are white, as on a unit panel.
+        Label=new("cda43a"),
+        Soft=new("bfb29a"), Cyan=new("84a9cc"), Green=new("5cb54a"), Violet=new("c8b29b");
+    Rect2 MainBtn=>QuickBar?new(1432,647,148,46):new(1300,647,272,46);
     static readonly Rect2 EndBtn=new(943,537,428,76);
-    static readonly Rect2 StakeMinus=new(362,559,54,54),StakeBox=new(423,559,212,54),
-        StakePlus=new(642,559,54,54),StakeAll=new(703,559,83,54);
+    static readonly Rect2 StakeMinus=new(362,648,54,44),StakeBox=new(423,648,212,44),
+        StakePlus=new(642,648,54,44),StakeAll=new(703,648,83,44);
     static Color ChipColor(int i)=>i==0?Cyan:i==1?Yellow:new Color("d79bea");
     // Raise or lower the wager in steps up to the limit, or jump to the limit.
     bool StakeClick()
@@ -26,17 +28,13 @@ public partial class Game
         StakeSound(before,!StakeMinus.HasPoint(mouse));
         return true;
     }
-    // A small admission ticket: notched ends and a torn perforation.
-    void TicketGlyph(V c,float w,Color fill,Color cut)
+    // Keep the pulse on the wallet, and the affordability tint on the shelf.
+    void TicketGlyph(V c,float w,Color fill) =>
+        PaintIcon(TicketIcon,new Rect2(c-V.One*(w*.5f),V.One*w),fill);
+    void TicketStamp(V center,float pulse)
     {
-        float h=w*.6f;
-        var r=new Rect2(c.X-w/2,c.Y-h/2,w,h);
-        pen.DrawRect(r,fill);
-        pen.DrawCircle(new V(r.Position.X,c.Y),h*.22f,cut);
-        pen.DrawCircle(new V(r.End.X,c.Y),h*.22f,cut);
-        float px=r.Position.X+w*.68f;
-        for(float y=r.Position.Y+2;y<r.End.Y-1;y+=h/5)pen.DrawRect(new Rect2(px-1,y,2,h/10),cut);
-        pen.DrawRect(new Rect2(r.Position.X+w*.18f,c.Y-h*.12f,w*.38f,h*.24f),new Color(cut,.55f));
+        float side=32+6*pulse;
+        TicketGlyph(center,side,pulse>0?Yellow:Brass);
     }
     // Ticket gains pop beside the ticket counter.
     float ticketAge=9;int ticketGain;string ticketWhy;
@@ -57,10 +55,10 @@ public partial class Game
         Text(run.Due+"G",12+WalletW-12,LedgerY+25,30,Red,1,150);
         float pulse=ticketAge<.5f?1-ticketAge*2:0;
         Box(new(12,PurseY,166,52),Ink,Bronze);
-        Coin(new(36,PurseY+26),13);
+        PaintIcon(GoldIcon,new(20,PurseY+10,32,32),Brass);
         DrawBalance(166,PurseY+26);
         Box(new(184,PurseY,98,52),Ink,pulse>0?Yellow.Lerp(Bronze,1-pulse):Bronze);
-        TicketGlyph(new V(206,PurseY+26),26*(1+.25f*pulse),Yellow,Ink);
+        TicketStamp(new V(206,PurseY+26),pulse);
         Text(run.Tickets+"장",274,PurseY+26,23,Yellow,1,52);
         if(ticketAge<2.2f)
         {
@@ -76,10 +74,10 @@ public partial class Game
     {
         float pulse=ticketAge<.5f?1-ticketAge*2:0;
         Box(new(x,y,330,58),Ink,pulse>0?Yellow.Lerp(Bronze,1-pulse):Bronze);
-        Coin(new V(x+26,y+29),13);
+        PaintIcon(GoldIcon,new(x+10,y+13,32,32),Brass);
         Text(CashNumber+"G",x+150,y+29,25,CashHue,1,100);
         pen.DrawLine(new V(x+165,y+12),new V(x+165,y+46),Bronze,2);
-        TicketGlyph(new V(x+192,y+29),28*(1+.25f*pulse),Yellow,Ink);
+        TicketStamp(new V(x+192,y+29),pulse);
         Text("티켓",x+212,y+29,16,Soft,-1);
         Text(run.Tickets+"장",x+318,y+29,25,Yellow,1,62);
         if(ticketAge<2.2f)
@@ -95,7 +93,7 @@ public partial class Game
     {
         float pulse=ticketAge<.5f?1-ticketAge*2:0;
         Box(new(x,y,160,52),Ink,pulse>0?Yellow.Lerp(Bronze,1-pulse):Bronze);
-        TicketGlyph(new V(x+30,y+26),30*(1+.25f*pulse),Yellow,Ink);
+        TicketStamp(new V(x+30,y+26),pulse);
         Text("티켓",x+52,y+26,18,Soft,-1);
         Text(run.Tickets+"장",x+148,y+26,24,Yellow,1,70);
         if(ticketAge<2.2f)
@@ -133,19 +131,21 @@ public partial class Game
     {
         if(QuickBar)return GiftBox(i);
         float step=Math.Min(84,336f/Math.Max(1,HotSlots));
-        return new(1222+i*step,744,Math.Min(70,step-6),62);
+        return new(1222+i*step,762,Math.Min(70,step-6),60);
     }
     // Old saves may hold more kinds than slots; never hide what was bought.
     int HotSlots=>run.PouchSlots;
-    Rect2 CardBtn(int i)=>run.CardCap>5?new(418+i*126,672,118,201):new(420+i*151,672,137,201);
+    // The console starts at Shelf; everything above it belongs to the arena.
+    const float Shelf=640,CardTall=173;
+    Rect2 CardBtn(int i)=>run.CardCap>5?new(418+i*126,713,118,CardTall):new(420+i*151,713,137,CardTall);
     void Text(string s,float x,float y,int size,Color c,int anchor=0,float max=1000)
     {
         if(string.IsNullOrEmpty(s)) return;
-        float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
-        if(w>max){size=(int)MathF.Floor(size*max/w);w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;}
-        V pos=new V(x-(anchor==0?w*.5f:anchor>0?w:0),y+(font.GetAscent(size)-font.GetDescent(size))/2).Round();
-        pen.DrawStringOutline(font,pos,s,HorizontalAlignment.Left,-1,size,size>=26?7:4,new Color(.055f,.023f,.065f,c.A*.95f));
-        pen.DrawString(font,pos,s,HorizontalAlignment.Left,-1,size,c);
+        float w=UiForge.Face(size).GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
+        if(w>max){size=(int)MathF.Floor(size*max/w);w=UiForge.Face(size).GetStringSize(s,HorizontalAlignment.Left,-1,size).X;}
+        V pos=new V(x-(anchor==0?w*.5f:anchor>0?w:0),y+(UiForge.Face(size).GetAscent(size)-UiForge.Face(size).GetDescent(size))/2).Round();
+        pen.DrawStringOutline(UiForge.Face(size),pos,s,HorizontalAlignment.Left,-1,size,size>=26?7:4,new Color(.055f,.023f,.065f,c.A*.95f));
+        pen.DrawString(UiForge.Face(size),pos,s,HorizontalAlignment.Left,-1,size,c);
     }
     void Slab(Rect2 r,Color c,float d=6)
     {
@@ -156,10 +156,9 @@ public partial class Game
     void Button(Rect2 r,string text,Color tint,int size=22,bool enabled=true)
     {
         bool hot=enabled && r.HasPoint(mouse) && !help, held=hot && Input.IsMouseButtonPressed(MouseButton.Left);
-        if(!enabled)tint=new("6f625a");
-        if(hot)pen.DrawRect(r.Grow(3),new Color(1,.74f,.32f,.16f));
-        UiSkin.Key(pen,held?r.Grow(-1):r,tint.Darkened(!enabled?.55f:hot?.05f:.24f),hot?new Color("ffe2a0"):enabled?Brass:Bronze.Darkened(.3f));
-        Text(text,r.GetCenter().X,r.GetCenter().Y+(held?1:-1),size,enabled?White:Soft,0,r.Size.X-19);
+        UiSkin.Menu=title || pauseMenu || prompt!=Prompt.None;
+        UiSkin.Key(pen,r,tint,enabled,hot,held);
+        Text(text,r.GetCenter().X+(held?1:0),r.GetCenter().Y+(held?1:-1),size,!enabled?new Color("8d8a86"):hot?White:Yellow,0,r.Size.X-19);
     }
     void Coin(V p,float r)=>SpinCoin(p,r,.30f);
     void FlatCoin(V p,float r)
@@ -178,7 +177,7 @@ public partial class Game
     void Banner(string s,Color c)
     {
         UiSkin.Band(pen,new(0,205,1600,150),new Color(.05f,.015f,.03f,.86f));
-        float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,49).X/2+46;
+        float w=UiForge.Face(49).GetStringSize(s,HorizontalAlignment.Left,-1,49).X/2+46;
         foreach(int q in new[]{-1,1})
         {
             // A gilded rule and a lozenge on each side of the words.
@@ -190,6 +189,7 @@ public partial class Game
     }
     void DrawTop()
     {
+        UiSkin.Beam(pen,new(0,-9,1600,17),40);
         DrawWallet();
         Box(new(589,7,422,60),Dark,Brass);
         Text($"{run.CalendarDay}일 차",657,37,25,Yellow);
@@ -201,23 +201,23 @@ public partial class Game
     }
     const float LedgerY=12,PurseY=68;
     // The pact line sits in the arena's lower left corner, just above the cabinet.
-    const float PactY=500;
+    const float PactY=592;
     void DrawStrip()
     {
         if(phase==Phase.Betting)
         {
             var pick=run.Pick;
-            Chip(new V(46,585),Cyan,16);
-            if(pick==null)Text("검투사 한 명을 지목해",74,585,20,White,-1,272);
+            PaintIcon(WagerIcon,new Rect2(29,654,34,34),Brass);
+            if(pick==null)Text("검투사 한 명을 지목해",74,671,20,White,-1,272);
             else
             {
-                Text(pick.Name+"  ·  "+pick.Job,74,573,20,Cyan,-1,268);
-                Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),74,598,18,Yellow,-1,268);
+                Text(pick.Name+"  ·  "+pick.Job,74,660,20,Cyan,-1,268);
+                Text("배당 "+Run.FormatOdds(run.OddsQuarters(pick)),74,683,18,Yellow,-1,268);
             }
             Button(StakeMinus,"−"+run.StakeStepNow,Bronze,21,run.Stake>run.StakeFloor);
             Box(StakeBox,Dark,stakePulse>0?Yellow:Brass,false);
-            Coin(new(StakeBox.Position.X+27,586),13);
-            Text($"판돈 {run.TotalStake}G",StakeBox.GetCenter().X+14,578,23,Yellow,0,178);
+            PaintIcon(GoldIcon,new Rect2(StakeBox.Position.X+13,656,28,28),Brass);
+            Text($"판돈 {run.TotalStake}G",StakeBox.GetCenter().X+14,660,21,Yellow,0,178);
             DrawNotch();
             Button(StakePlus,"+"+run.StakeStepNow,Bronze,21,run.Stake<run.StakeLimit);
             Button(StakeAll,run.Stake>=run.StakeLimit?"최소":run.StakeLimit>=run.Gold?"올인":"최대",Red,21,run.StakeLimit>run.StakeFloor);
@@ -228,7 +228,7 @@ public partial class Game
         {
             if(aim>=0)DrawPower();
             else if(quickGift && !paused)
-                Text($"{Run.Items[run.FirstGift]} 준비  ·  경기장에서 좌클릭을 꾹 눌렀다 놓기",731,585,17,Yellow,0,514);
+                Text($"{Run.Items[run.FirstGift]} 준비  ·  경기장에서 좌클릭을 꾹 눌렀다 놓기",731,671,17,Yellow,0,514);
             else if(recent!=null && comboTime>0)
             {
                 var combo=recent.ActionName!=null?rewards[recent.Who.Kind]:null;
@@ -239,7 +239,7 @@ public partial class Game
                 float scale=1+Math.Max(0,comboTime-.97f)*1.05f;
                 string tail="  =  "+(grouped?combo.Gold:recent.Gold)+"G";
                 int sz=(int)(32*scale);
-                float width=font.GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
+                float width=UiForge.Face(sz).GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
                 float limit=phase==Phase.Fight?524:682, center=phase==Phase.Fight?733:817;
                 if(width>limit)
                 {
@@ -249,14 +249,14 @@ public partial class Game
                         expr=grouped?combo.Label:recent.ActionName??recent.Key;
                         sz=24;
                     }
-                    width=font.GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
+                    width=UiForge.Face(sz).GetStringSize(expr+tail,HorizontalAlignment.Left,-1,sz).X;
                 }
-                Text(expr,center-width/2,584,sz,recent.Mask!=0?Cyan:White,-1);
-                Text(tail,center+width/2,584,sz,Yellow,1);
+                Text(expr,center-width/2,671,sz,recent.Mask!=0?Cyan:White,-1);
+                Text(tail,center+width/2,671,sz,Yellow,1);
             }
             else if(phase==Phase.Fight && feedTime>0)
-                Text(feedText,733,585,21,feedTint,0,518);
-            else Text(phase==Phase.Fight && run.Inventory.Any(n=>n>0)?$"숫자키로 들기  ·  경기장을 꾹 눌렀다 놓기":StakeLine(),phase==Phase.Fight?733:860,586,20,White,0,phase==Phase.Fight?518:600);
+                Text(feedText,733,671,21,feedTint,0,518);
+            else Text(phase==Phase.Fight && run.Inventory.Any(n=>n>0)?$"숫자키로 들기  ·  경기장을 꾹 눌렀다 놓기":StakeLine(),phase==Phase.Fight?733:860,671,20,White,0,phase==Phase.Fight?518:600);
             if(phase==Phase.Fight)
             {
                 Button(MainBtn,paused?"계속  ▶":aim>=0?"내려놓기":"일시 정지  II",Red,19);
@@ -286,15 +286,14 @@ public partial class Game
         if(autoTab && phase==Phase.Betting){panelTab=0;autoTab=false;}
         if(ChainTab){DrawBuildTable();return;}
         bool lit=stakePulse>0 && phase==Phase.Fight;
-        Box(frame,Ink,new Color("69482e"),false);
         var pick=run.Pick;
         void Row(int i,string key,string value,Color tint,bool glow=false)
         {
-            float y=694+i*38;
-            if(glow)pen.DrawRect(new(37,y-17,332,34),new Color("6a3420"));
-            Text(key,49,y,18,Soft,-1,120);
-            Text(value,357,y,22,tint,1,206);
-            if(i<4)pen.DrawLine(new(47,y+19),new(359,y+19),new Color("3d2a1f"),1);
+            float y=731+i*33;
+            if(glow)pen.DrawRect(new(37,y-16,332,32),new Color("6a3420"));
+            Text(key,49,y,18,Label,-1,120);
+            Text(value,357,y,22,tint==Yellow?White:tint,1,206);
+            if(i<4)pen.DrawLine(new(47,y+17),new(359,y+17),new Color("3d2a1f"),1);
         }
         if(phase==Phase.Shop)
         {
@@ -368,8 +367,8 @@ public partial class Game
         {
             if(coins.Count>175)coins.RemoveAt(0);
             float x=random.Next(1236,1541);
-            coins.Add(new Drop{X=x,Y=663-random.Next(10,125),Speed=random.Next(40,210),
-                Radius=random.Next(10,16),Angle=random.Next(10),Stop=852-random.Next(1,6)-Math.Min(62,coins.Count*.55f)*(1-Math.Abs(x-1387)/280)});
+            coins.Add(new Drop{X=x,Y=700-random.Next(10,125),Speed=random.Next(40,210),
+                Radius=random.Next(10,16),Angle=random.Next(10),Stop=868-random.Next(1,6)-Math.Min(62,coins.Count*.55f)*(1-Math.Abs(x-1387)/280)});
         }
     }
     void TickCoins(float dt)
@@ -385,44 +384,37 @@ public partial class Game
     }
     void DrawCabinet()
     {
-        UiSkin.Stone(pen,new(0,548,1600,352),new Color("2a211c"));
-        UiSkin.Stone(pen,new(0,553,1600,65),new Color("15100f"));
-        UiSkin.Beam(pen,new(-20,545,1640,9),Brass);
-        UiSkin.Beam(pen,new(-20,616,1640,7),Bronze);
-        Box(new(16,628,374,260),Dark,Bronze);
-        Box(new(400,628,780,260),Dark,Bronze);
-        Box(new(1190,628,394,260),Dark,Bronze);
-        Text(phase==Phase.Result?"베팅 결과":ChainTab?"행동 · 연계":"판   돈",ChainTab?160:205,650,ChainTab?21:23,Brass);
-        if(phase is Phase.Betting or Phase.Fight)DrawPanelTab();
-        if(!HasReceiptAt(789))Text("카   드",789,650,23,Brass);
-        if(!HasReceiptAt(1112))Text(run.Cards.Count+" / "+run.CardCap,1112,651,17,Soft);
-        if(phase!=Phase.Fight && run.CanThrow)Text("내  주머니",1387,650,21,Brass);
+        UiSkin.Planks(pen,new(0,Shelf,1600,900-Shelf),Colors.White);
+        pen.DrawRect(new(0,Shelf+4,1600,52),new Color(0,0,0,.45f));
+        UiSkin.Beam(pen,new(0,Shelf-13,1600,17));
+        UiSkin.Beam(pen,new(0,694,1600,8),30);
+        foreach(var pane in new Rect2[]{new(10,702,380,194),new(400,702,780,194),new(1190,702,400,194)})UiSkin.Console(pen,pane);
+        UiSkin.Tusk(pen,395,698,902);UiSkin.Tusk(pen,1185,698,902,true);
         DrawStakePanel();
+        if(phase is Phase.Betting or Phase.Fight)DrawPanelTab();
         if(phase==Phase.Fight && run.LastRoute is {} path && match.CurrentTick-run.RouteTick<110)
         {
-            var ribbon=new Rect2(604,495,392,38);
+            var ribbon=new Rect2(604,583,392,38);
             Box(ribbon,new Color("15100e"),Brass,false);
-            Text(path,800,514,20,Yellow,0,368);
+            Text(path,800,602,20,Yellow,0,368);
         }
         for(int i=0;i<run.CardCap;i++)
         {
             var r=CardBtn(i);
             if(i>=run.Cards.Count)
             {
-                Box(r,Ink,new Color("493225"),false);
-                Text("0"+(i+1),r.GetCenter().X,r.Position.Y+28,17,new Color("765b41"));
-                var m=r.GetCenter();pen.DrawCircle(m,29,Ink);pen.DrawArc(m,27,0,Mathf.Tau,36,new Color("76472e"),2);
-                Text("+",m.X,m.Y-2,32,Bronze);
+                UiSkin.Slot(pen,r);
+                Text((i+1).ToString(),r.GetCenter().X,r.Position.Y+24,17,new Color("7d6349"));
                 continue;
             }
             DrawOwnedCard(i,r);
         }
         DrawChainMarks();
         DrawCardReceipts();
-        DrawPouchBag();DrawHoard();
+        DrawPouchBag();if(!run.OpeningChoice)DrawHoard();
         foreach(var d in coins)
         {
-            if(d.Y<697)continue;
+            if(d.Y<722)continue;
             if(d.Bounce==2) LyingCoin(new(d.X,d.Y),d.Radius,(int)(d.X*3));
             else SpinCoin(new(d.X,d.Y),d.Radius,d.Angle);
         }
@@ -436,8 +428,8 @@ public partial class Game
         }
         else
         {
-            Text((phase==Phase.Shop?"":"+")+subtotal+"G",1386,700-(CashKick*5),38+(int)(10*CashKick),CashHue,0,310);
-            Text(phase==Phase.Shop?"잔액":"이번 경기에 번 돈",1386,729,14,Soft);
+            Text((phase==Phase.Shop?"":"+")+subtotal+"G",1386,734-(CashKick*5),34+(int)(10*CashKick),CashHue,0,310);
+            Text(!run.CanThrow?run.ThrowBlock:phase==Phase.Shop?"잔액":"이번 경기에 번 돈",1386,757,14,run.CanThrow?Soft:Red,0,330);
         }
     }
 }

@@ -20,7 +20,7 @@ public sealed partial class HeroBody
         if(outfit=="6" && shape!=Woman) return Headless(HeroBerserker.Build(false));
         var b=new HeroBody(shape);
         foreach(var n in new[]{"Chest","Belt","Tabard"}) b.parts[n]=new();
-        foreach(int s in Sides) foreach(var n in new[]{"Thigh","Shin","Boot","Arm","Bracer","Fist"}) b.parts[Side(s)+n]=new();
+        foreach(int s in Sides) foreach(var n in new[]{"Thigh","Shin","Boot","Arm","Bracer","Fist","Open"}) b.parts[Side(s)+n]=new();
         switch(outfit)
         {
             case "0": b.Rogue(); break; case "2": b.Hoplite(); break; case "3": b.Thief(); break;
@@ -42,7 +42,7 @@ public sealed partial class HeroBody
             m.Prism(new V2[]{new(-.034f,.035f),new(.034f,.035f),new(.034f,-.02f),new(0,-.052f),new(-.034f,-.02f)},-.006f,.008f,row%2==0?Leather:Hide,.004f,.005f,new Basis(x,n.Cross(x),n),c);
             m.Dome(c+n*.009f+Y*.018f,n,.007f,Iron,.6f,6);
         }
-        Mantle(Cloth,Deep,.16f); Scarf(Deep,.05f,2,.9f); Baldric(1,Strap,Brass);
+        Mantle(Cloth,Deep,.16f); foreach(int s in Sides) Pauldron(s,Hide,Iron,2,s>0?.98f:.90f,Brass); Scarf(Deep,.05f,2,.9f); Baldric(1,Strap,Brass);
         for(int i=0;i<4;i++)
         {
             // Throwing knives across the chest.
@@ -123,32 +123,37 @@ public sealed partial class HeroBody
             float a=u*Tau,c=Cos(a),y=Mix(.1f,.56f,v); var d=Super(a,2.35f);
             float rx=Curve(v,(0,.2f),(.2f,.222f),(.55f,.272f),(.8f,.25f),(1,.172f))*w;
             float rz=c>0?Curve(v,(0,.158f),(.25f,.186f),(.5f,.224f),(.8f,.185f),(1,.134f)):Curve(v,(0,.15f),(.5f,.18f),(1,.134f));
-            // Gothic flutes fan out from the waist.
-            float flute=.006f*Pow(Abs(Sin(a*7)),.6f)*Smooth(.05f,.3f,v)*Smooth(.95f,.6f,v);
+            // A keel down the front, like the prow of a ship.
+            float flute=.030f*Bell(Sin(a/2),.10f)*Smooth(0,.3f,v)*Smooth(1.05f,.75f,v);
             return P(d.X*(rx+flute),y+.014f*c*(1-v),d.Y*(rz+flute)+.022f*Bell(d.X,.09f)*Smooth(.2f,.8f,c)*Smooth(0,.4f,v));
         }
         m.Lathe(new[]{(-.08f,.18f*w,.13f),(.1f,.19f*w,.136f),(.3f,.22f*w,.15f),(.5f,.21f*w,.135f),(.58f,.12f*w,.1f)},Mail,24,2.3f);
-        m.Shell(Cuirass,64,24,.012f,Steel,mid,true,"v0 v1",.026f,.012f,Dark);
-        foreach(float v in new[]{.3f,.72f}) m.Ribbon(Loop(48,a=>Cuirass(a/Tau,v)),Out(48),.014f,.008f,Brass,true);
+        var shell=m.Plate(Cuirass,12,4,.013f,Steel,mid,true,"v0 v1",.034f,.014f,Brass);
+        m.Ribbon(Loop(48,a=>shell(a/Tau,.27f)),Out(48),.02f,.01f,Brass,true);
+        foreach(int s in Sides)
+        {
+            // Collar bones of brass, ribs under them, and a star over the heart.
+            var top=Trace(18,t=>shell((s*Mix(.004f,.15f,t)+1)%1,.62f+.2f*t)); m.Ribbon(top,Away(top,mid),.03f,.013f,Brass,false,q=>1-.4f*q);
+            foreach(float v in new[]{.38f,.49f}){ float at=v; var rib=Trace(12,t=>shell((s*Mix(.022f,.12f,t)+1)%1,at+.05f*t)); m.Ribbon(rib,Away(rib,mid),.013f,.009f,Dark,false,q=>1-.6f*q); }
+        }
+        V star=shell(0,.62f)+Z*.012f; for(int i=0;i<8;i++){ float a=i*Tau/8; V d=P(Sin(a),Cos(a),0); m.Sweep(new[]{star+d*.012f,star+d*(i%2==0?.074f:.044f)-Z*.008f},new[]{.0155f,.001f},Gold,4,.6f,Z,0,2,.05f,20); } m.Dome(star+Z*.006f,Z,.02f,new Mat(0x56c8ff,0,.9f,.6f),.8f,10);
         for(int i=0;i<4;i++){ int k=i; float y=.095f-i*.046f; m.Shell((u,v)=>{ var d=Super(u*Tau,2.3f); return P(d.X*(.202f+.007f*k+.015f*(1-v))*w,y-.06f*(1-v)+.018f,d.Y*(.16f+.007f*k+.013f*(1-v))); },44,4,.01f,k%2==0?Steel:Dark,P(0,y,0),true,"v0",.013f,.007f,Brass); }
-        m.Shell((u,v)=>{ float a=u*Tau,c=Cos(a),f=1+.2f*v*v; return P(Sin(a)*(.138f-.012f*v)*f*w,.53f+(.1f-.03f*Smooth(.2f,1,c))*v,.006f+c*(.13f-.012f*v)*f); },40,8,.012f,Steel,P(0,.6f,0),true,"v1",.018f,.01f,Brass);
-        foreach(int s in Sides) Pauldron(s,Steel,Dark,3,s>0?1.2f:1.05f,Brass);
+        m.Plate((u,v)=>{ float a=u*Tau,c=Cos(a),f=1+.2f*v*v; return P(Sin(a)*(.138f-.012f*v)*f*w,.53f+(.1f-.03f*Smooth(.2f,1,c))*v,.006f+c*(.13f-.012f*v)*f); },10,1,.013f,Steel,P(0,.6f,0),true,"v1",.026f,.012f,Brass);
+        foreach(int s in Sides) Pauldron(s,Steel,Brass,3,s>0?1.2f:1.1f,Gold);
         // Raised plate guarding the neck on the shield side.
-        m.Shell((u,v)=>{ float a=Mix(.5f,2.6f,u); return P(.2f*w+Sin(a)*.1f,.6f+.12f*v,Cos(a)*.15f); },16,6,.012f,Steel,P(.15f,.6f,0),false,"v1 u0 u1",.016f,.009f,Brass);
+        m.Plate((u,v)=>{ float a=Mix(.5f,2.6f,u); return P(.2f*w+Sin(a)*(.1f+.03f*v),.6f+(.13f+.04f*Sin(PI*u))*v,Cos(a)*.15f); },4,2,.013f,Steel,P(.15f,.6f,0),false,"v1 u0 u1",.016f,.009f,Brass);
         Baldric(1,Cloth,Brass,.06f,.088f);
         foreach(int s in Sides)
         {
             var arm=At(Side(s)+"Arm"); arm.Lathe(new[]{(.05f,.05f),(.02f,.088f),(-.05f,.1f),(-.3f,.078f),(-.42f,.07f)},Mail,18);
-            arm.Shell((u,v)=>{ float r=Curve(v,(0,.114f),(.4f,.112f),(1,.094f))*g; return P(Sin(u*Tau)*r,-.13f-.18f*v,Cos(u*Tau)*r); },28,8,.011f,Steel,P(0,-.2f,0),true,"v0 v1",.018f,.009f,Dark);
+            arm.Plate((u,v)=>{ float r=Curve(v,(0,.12f),(.4f,.116f),(1,.096f))*g; return P(Sin(u*Tau)*r,-.13f-.18f*v,Cos(u*Tau)*r); },8,2,.012f,Steel,P(0,-.2f,0),true,"v0 v1",.022f,.01f,Brass);
             var fore=At(Side(s)+"Bracer"); fore.Lathe(new[]{(.04f,.05f),(0,.076f),(-.1f,.08f),(-.4f,.058f)},Mail,18);
-            fore.Shell((u,v)=>{ float t=u*Tau,e=v*1.45f; return P(Sin(t)*Sin(e)*.098f,.01f+Cos(t)*Sin(e)*.098f,-.016f-.106f*Cos(e)); },24,9,.011f,Steel,V.Zero,true,"v1",.02f,.009f,Brass,null,.03f);
-            fore.Shell((u,v)=>{ float t=u*Tau,r=Curve(v,(0,.14f),(.18f,.116f),(.55f,.098f),(.85f,.084f),(1,.09f)); return P(Sin(t)*r,-.085f-.265f*v+.028f*(1-v)*(1-v)*Cos(2*t),Cos(t)*r); },36,13,.012f,Steel,P(0,-.22f,0),true,"v0 v1",.022f,.011f,Dark);
-            fore.Ribbon(Loop(26,a=>P(Sin(a)*.104f,-.2f,Cos(a)*.104f)),Out(26),.018f,.009f,Brass,true);
-            Hand(s,Hide); var fist=At(Side(s)+"Fist");
-            for(int i=0;i<4;i++) foreach(int k in new[]{1,4,7})
-            { float a=-s*(Mix(-.2f,4.9f,k/14f)+.4f); V c=P(Sin(a),0,Cos(a)); fist.Block(P(.046f,.038f,.016f),k==1?Steel:Dark,c*.093f+Y*((i-1.5f)*.044f),new Basis(Y.Cross(c),Y,c),.005f); }
+            fore.Plate((u,v)=>{ float t=u*Tau,e=v*1.45f; return P(Sin(t)*Sin(e)*.104f,.01f+Cos(t)*Sin(e)*.104f,-.016f-(.106f+.05f*Smooth(.5f,0,v))*Cos(e)); },6,3,.012f,Steel,V.Zero,true,"v1",.022f,.01f,Brass,.03f);
+            var gaunt=fore.Plate((u,v)=>{ float t=u*Tau,r=Curve(v,(0,.158f),(.25f,.116f),(.5f,.1f),(.75f,.088f),(1,.092f)); return P(Sin(t)*r,-.085f-.265f*v+.034f*(1-v)*(1-v)*Cos(2*t),Cos(t)*r); },8,4,.013f,Steel,P(0,-.22f,0),true,"v0 v1",.028f,.013f,Brass);
+            fore.Ribbon(Loop(32,a=>gaunt(a/Tau,.45f)),Out(32),.02f,.01f,Brass,true);
+            Hand(s,Hide); HeroHands.Gauntlet(At(Side(s)+"Fist"),s,Steel,Dark,Brass,fem?.92f:1);
             var th=At(Side(s)+"Thigh"); th.Lathe(new[]{(.03f,.1f),(-.04f,.13f),(-.18f,.13f),(-.3f,.11f),(-.41f,.09f)},Mail,20);
-            th.Shell((u,v)=>{ float a=(u-.5f)*4.4f+s*.35f,r=Curve(v,(0,.15f),(.4f,.152f),(1,.124f))+.012f*Bell(Sin(a/2),.05f); return P(Sin(a)*r,-.06f-.28f*v+.02f*Cos(a)*(1-v),Cos(a)*r); },28,11,.012f,Steel,P(0,-.2f,0),false,"v0 v1 u0 u1",.018f,.009f,Dark);
+            th.Plate((u,v)=>{ float a=(u-.5f)*4.4f+s*.35f,r=Curve(v,(0,.152f),(.4f,.156f),(1,.124f))+.006f*Bell(u-.5f,.08f); return P(Sin(a)*r,-.06f-.28f*v+.02f*Cos(a)*(1-v),Cos(a)*r); },6,2,.013f,Steel,P(0,-.2f,0),false,"v0 v1 u0 u1",.022f,.011f,Brass);
         }
         Belt(Leather,Brass,.07f,.05f,12,false); At("Belt").Lathe(new[]{(-.17f,.17f,.13f),(-.08f,.2f,.15f),(.05f,.2f,.148f)},Mail,24,2.3f);
         Skirt(Steel,Dark,Brass,.24f,7,.62f,2,.34f); Apron(Cloth,Brass,.56f,.105f,false,.5f);
@@ -174,7 +179,7 @@ public sealed partial class HeroBody
         {
             ArmSkin(s); ForearmSkin(s);
             At(Side(s)+"Bracer").Shell((u,v)=>{ float a=u*Tau,q=Max(v,0),r=Mix(.098f,.19f,Pow(q,1.3f))*g+.01f*v*Sin(a*6); return P(Sin(a)*r,.05f-.36f*v-.1f*v*Smooth(-.2f,1,-Cos(a)),Cos(a)*r-.05f*v); },34,13,.01f,Cloth,P(0,-.15f,0),true,"v1",.028f,.009f,Gold);
-            Hand(s,Skin); At(Side(s)+"Fist").Lathe(new[]{(-.008f,.024f),(.008f,.024f)},Gold,10,P(-s*.045f,.022f,.07f)*g,Turn(X,PI/2));
+            Hand(s,Skin,.62f,1.5f); foreach(bool open in new[]{false,true}) HeroHands.Ring(At(Side(s)+(open?"Open":"Fist")),s,open,1,Gold,Rune,fem?.92f:1,.62f,1.5f);
         }
         Sleeves(Cloth,.36f,1.05f);
         Belt(Leather,Gold,.09f,.055f,12,false); Pouch(-1.1f);

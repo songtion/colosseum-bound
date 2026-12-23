@@ -148,7 +148,7 @@ static class Sim
                     {
                         int safety=0;
                         while(run.OffersOpen && safety++<5) run.TakeOffer(rng.Next(run.Offers.Length));
-                        if(!run.Renew(run.Remaining>=2 && run.BonusNeedsExchange?-2:-1)) throw new Exception("renew failed");
+                        if(!run.Renew()) throw new Exception("renew failed");
                         cleared[run.Round]++;
                         var json=JsonSerializer.Serialize(run.Capture());
                         Run.Restore(JsonSerializer.Deserialize<Run.State>(json));

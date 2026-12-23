@@ -80,6 +80,7 @@ public partial class Cellar : Node3D
     void Rod(V a,V b,float radius,uint rgb,int mat=Iron,int n=7,float top=-1)
     {
         if(top<0)top=radius;
+        if(HeroModels.Enabled && n>4){ SmoothRod(a,b,radius,top,rgb,mat); return; }
         if(n>4 && Max(radius,top)>.02f) n=Max(radius,top)>.12f?Math.Max(n,20):Max(radius,top)>.05f?Math.Max(n,14):Math.Max(n,9);
         var dir=(b-a).Normalized();
         var u=dir.Cross(Abs(dir.Y)<.97f?Y:Z).Normalized();var v=dir.Cross(u);
@@ -96,6 +97,7 @@ public partial class Cellar : Node3D
     }
     void Ring(V p,float r,float thickness,uint c,int mat=Iron,int n=24,float arc=Tau)
     {
+        if(HeroModels.Enabled && arc==Tau){ Bead(p,r,thickness,c,mat,n); return; }
         for(int i=0;i<n;i++)
         {
             V a=Polar(arc*i/n),b=Polar(arc*(i+1)/n);
@@ -105,6 +107,7 @@ public partial class Cellar : Node3D
     void Link(V center,float r,float h,float rot)
     {
         V v=P(Cos(rot),0,Sin(rot));
+        if(HeroModels.Enabled){ Hoop(center,v,Y,r*.84f,h*.84f,r*.15f,0x79604f,Iron,44,10); return; }
         V A(float rad)=>v*r*Cos(rad)+Y*h*Sin(rad);
         for(int i=0;i<8;i++)
         {
@@ -121,6 +124,7 @@ public partial class Cellar : Node3D
             V p=a.Lerp(b,u)-Y*(Sin(PI*u)*sag);
             V up=(b-a-Y*(PI*Cos(PI*u)*sag)).Normalized();
             V side=up.Cross(Abs(up.Z)<.89f?Z:X).Normalized().Rotated(up,i%2==0?.26f:1.05f);
+            if(HeroModels.Enabled){ Hoop(p,side.Rotated(up,i%2==0?0:.62f),up,.030f,.070f,.0125f,i%5==2?0x7d6450u:0x66594eu,Iron,14,7,2.6f); continue; }
             V Vect(float t)=>side*.048f*Cos(t)+up*.094f*Sin(t);
             for(int j=0;j<8;j++)
             {
@@ -137,6 +141,11 @@ public partial class Cellar : Node3D
     }
     void Cable(V a,V b,float sag,float width,uint col)
     {
+        if(HeroModels.Enabled)
+        {
+            var path=new V[33]; for(int i=0;i<33;i++){ float u=i/32f; path[i]=a.Lerp(b,u)-Y*(Sin(u*PI)*sag); }
+            Tube(path,_=>width,col,Iron,8); return;
+        }
         var last=a;
         for(int i=1;i<=16;i++)
         {
@@ -149,6 +158,11 @@ public partial class Cellar : Node3D
     void Candle(float x, float y, float z, float h,float w=.045f)
     {
         V foot=P(x,y,z),tip=foot+Y*h;
+        if(HeroModels.Enabled)
+        {
+            Wax(foot,tip,w); for(int i=0;i<4;i++) Drip(tip,w,i,Min(R(.04f,.15f),h*.8f)); Wick(tip,w);
+            fires.Add((World(tip+Y*.018f),.17f)); lights.Add(World(tip+Y*.07f)); return;
+        }
         Rod(foot,foot+Y*.01f,w*1.63f,Bone,Stone,9);
         Rod(foot,tip,w,0xe0c298,Stone,9);
         for(int i=0;i<4;i++)
@@ -328,6 +342,8 @@ public partial class Cellar : Node3D
         {
             int n=s<0?0:1;
             V shoulder=P(s*.57f,1.61f,.15f),elbow=P(s*.9f,1.28f,.58f),wrist=P(s*.67f,1.202f,1.048f);
+            // His left hand lies on the lid of the pawn chest instead of passing through it.
+            if(HeroModels.Enabled && s>0){ elbow=P(.93f,1.41f,.50f);wrist=P(.80f,1.414f,.968f); }
             shoulders[n]=World(shoulder); elbows[n]=World(elbow); wrists[n]=World(wrist);
             Rod(shoulder,elbow,.355f,Fabric,Cloth,10,.23f);
             uppers[n]=Commit($"Sleeve{n}",shader);
@@ -583,6 +599,18 @@ public partial class Cellar : Node3D
         {
             V c=P(0,2.31f,.34f);
             V a=Polar(i*PI/16+.008f),b=Polar((i+1)*PI/16-.008f);
+            if(HeroModels.Enabled)
+            {
+                // Solid stones over a dark backing, so no light leaks between them.
+                Wedge(c+a*1.36f,c+b*1.36f,c+b*1.74f,c+a*1.74f,.36f,Brick,R(.7f,1.03f));
+                for(int q=0;q<4;q++)
+                {
+                    V d=Polar((i+q*.25f)*PI/16),e=Polar((i+q*.25f+.25f)*PI/16);
+                    V Edge(V o)=>c-Z*.29f+o*Min(1.86f/Max(Abs(o.X),.001f),2f/Max(o.Y,.001f));
+                    Face(c-Z*.29f+d*1.38f,c-Z*.29f+e*1.38f,Edge(e),Edge(d),Brick,Stone,.5f); Face(c+d*1.375f-Z*.03f,c+e*1.375f-Z*.03f,c+e*1.375f-Z*1.15f,c+d*1.375f-Z*1.15f,Brick,Stone,.6f);
+                }
+                continue;
+            }
             Face(c+a*1.36f,c+b*1.36f,c+b*1.74f,c+a*1.74f,Brick,Stone,R(.7f,1.03f));
             Face(c+a*1.36f,c+b*1.36f,c+b*1.36f-Z*1.15f,c+a*1.36f-Z*1.15f,Brick,Stone);
             Face(c+a*1.705f-Z*.39f,c+b*1.705f-Z*.39f,P(b.X*1.76f,4.19f,-.05f),P(a.X*1.76f,4.19f,-.05f),Brick,Stone);
@@ -605,6 +633,7 @@ public partial class Cellar : Node3D
     void Lamp(float x,float z,float y)
     {
         V root=P(x,y,z);
+        if(HeroModels.Enabled){ HangingLamp(root,4.9f); lights.Add(root-Y*.105f); return; }
         Rod(root,root+Y*(4.9f-y),.018f,Steel);
         Rod(root,root+Y*.275f,.437f,0x392a22,Iron,16,.094f);
         Rod(root-Y*.04f,root,.409f,0xffbf73,Shine,16);

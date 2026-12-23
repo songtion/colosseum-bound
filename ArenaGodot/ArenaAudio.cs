@@ -220,6 +220,27 @@ public partial class ArenaAudio : Node
         Put("metal", Group.Cash, 136, new Wave(.79f)
             .Click(0).Link(.017f, 440, .68f).Brass(.02f, 301)
             .Link(.085f, 433, .33f).VaultEcho(), .12f);
+        // Thrown goods meeting stone, bodies and each other.
+        Put("glass", Group.Cash, 70, new Wave(.55f)
+            .Click(0).Noise(0, .022f, 2600, 7600, 1).Link(.004f, 3150, .62f).Link(.021f, 4260, .5f).Link(.047f, 2710, .44f)
+            .Noise(.03f, .06f, 3400, 8200, .5f).Click(.105f, .5f).Link(.12f, 3820, .3f).Link(.18f, 4630, .22f).Click(.23f, .3f).Echo(.071f, .16f), .06f, 1.05f);
+        Put("clink", Group.Cash, 70, new Wave(.26f)
+            .Click(0).Tone(.002f, 2380, .05f, .62f).Tone(.002f, 3610, .03f, .34f).Tone(.004f, 690, .02f, .4f), .06f, .8f);
+        Put("clay", Group.Cash, 70, new Wave(.42f)
+            .Thud(0).Noise(0, .035f, 340, 2300, 1).Tone(.003f, 610, .025f, .5f, 430, .05f).Click(.045f, .7f)
+            .Noise(.06f, .04f, 500, 2600, .5f).Click(.12f, .45f).Click(.17f, .3f), .07f);
+        Put("stick", Group.Cash, 70, new Wave(.62f)
+            .Click(0).Thud(0).Noise(0, .018f, 900, 5200, 1).Tone(.006f, 214, .16f, .55f, 196, .4f)
+            .Tone(.006f, 431, .11f, .34f, 402, .3f).Tone(.008f, 1290, .04f, .3f), .05f);
+        Put("flop", Group.Cash, 70, new Wave(.3f)
+            .Noise(0, .05f, 70, 620, 1).Thud(.004f).Noise(.055f, .05f, 160, 900, .4f), .08f);
+        Put("ping", Group.Cash, 70, new Wave(.5f)
+            .Click(0).Link(.002f, 1730, .7f).Tone(.002f, 2590, .11f, .42f).Tone(.003f, 3940, .05f, .22f).Echo(.06f, .14f), .05f, .85f);
+        Put("paper", Group.Cash, 90, new Wave(.34f)
+            .Noise(0, .03f, 1700, 6400, .9f, .008f).Noise(.07f, .05f, 1300, 5200, .55f, .02f).Noise(.15f, .04f, 900, 3600, .35f, .02f), .08f, .8f);
+        Put("burst", Group.Cash, 120, new Wave(.95f)
+            .Thud(0).Noise(0, .05f, 300, 5200, 1).Noise(.01f, .2f, 40, 520, 1.1f, .01f)
+            .Tone(.004f, 92, .16f, .9f, 41, .34f).Noise(.09f, .26f, 500, 2600, .35f, .05f).Echo(.12f, .22f), .05f);
         Put("keys", Group.Cash, 129, new Wave(.73f)
             .Link(0, 1411, .55f).Link(.027f, 1101, .82f).Link(.074f, 1759, .54f)
             .Link(.124f, 1357, .62f).Link(.19f, 1259, .31f).VaultEcho(), .08f, .69f);

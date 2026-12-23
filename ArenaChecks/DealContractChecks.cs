@@ -36,8 +36,6 @@ static class DealContractChecks
         for(int seed=0;seed<300;seed++)
         {
             var r=Paid(seed);
-            // A full early rack would require the player to choose a discard.
-            // Leave a slot free so the rare-card deal can be drawn as well.
             int[] cards=seed%4==0?new[]{0,1,3,10}:r.Cards.ToArray();
             var s=r.Capture() with {Cards=cards,CardLevels=Enumerable.Repeat(1,cards.Length).ToArray(),Brands=null};
             r=Run.Restore(s);
@@ -50,7 +48,7 @@ static class DealContractChecks
                 Check(r.Clause==n.Arg && r.DealGain(r.Clause)==n.Gain && r.DealCost(r.Clause)==n.Cost,
                     "stable signed terms "+n.Name);
                 int loan=r.NextLoan,debt=r.NextDue,term=r.NextTerm,gold=r.Gold;
-                Check(r.Renew(r.BonusCopies>0 && r.BonusNeedsExchange?-2:-1),"sign "+n.Name);
+                Check(r.Renew(),"sign "+n.Name);
                 r=Reload(r);
                 Check(r.LastLoan==loan && r.Gold==gold+loan && r.Due==debt && r.Remaining==term &&
                     r.Clause==-1 && r.Prepaid==0,"preview matches signature "+n.Name);
@@ -58,9 +56,9 @@ static class DealContractChecks
             var coop=Run.Restore(s with {SharedCalendar=true}).Offers[2];
             if(coop.Arg is Run.Bloodbath or Run.BeastNight)Check(coop.Cost.Contains("전원 적용"),"shared cost disclosed");
             shared.Add(coop.Arg);
-            if(seen.Count==20 && shared.Count==20)break;
+            if(seen.Count==19 && shared.Count==19)break;
         }
-        var active=Enumerable.Range(0,Run.Deals.Length).Except(new[]{Run.Usury,Run.TicketLoan}).ToHashSet();
+        var active=Enumerable.Range(0,Run.Deals.Length).Except(new[]{Run.BloodCard,Run.Usury,Run.TicketLoan}).ToHashSet();
         Check(seen.SetEquals(active),"missing offers "+string.Join(",",active.Except(seen)));
         Check(shared.SetEquals(active),"co-op eligibility "+string.Join(",",active.Except(shared)));
     }
@@ -68,7 +66,7 @@ static class DealContractChecks
     static Run Signed(Run paid,int note)
     {
         var r=Run.Restore(paid.Capture() with {Clause=note});
-        Check(r.Renew(r.BonusCopies>0 && r.BonusNeedsExchange?-2:-1),"test signature "+note);
+        Check(r.Renew(),"test signature "+note);
         return Reload(r);
     }
     static void FinancialTerms()
@@ -87,16 +85,9 @@ static class DealContractChecks
             var rebond=Signed(p,Run.Rebond);
             Check(rebond.Waived==Pct(25) && rebond.Due==face-Pct(25) && rebond.Prepaid==0,"rebond "+face);
 
-            // A related rare with the reserved early slot still vacant.
-            var q=Run.Restore(p.Capture() with {Cards=new[]{10},CardLevels=new[]{1},Brands=null});
-            int rare=q.BloodTarget().Id;
-            Check(rare>=0 && Run.Rare(rare) && Run.Traits[rare].Tag=="나락","related rare");
-            int bonus=rare==q.BonusTrait?q.BonusCopies:0;
-            var card=Signed(q,Run.BloodCard);
-            Check(card.LevelOf(rare)==q.LevelOf(rare)+bonus+1 && card.Due==face+Pct(10),"blood card "+face);
-            var blocked=Run.Restore(q.Capture() with {DealCard=rare,Clause=Run.BloodCard,Banned=new[]{rare}});
-            Check(blocked.NextDue==face && blocked.BloodTarget().Id==-1,"unavailable card voids cost");
-            Check(blocked.Renew() && blocked.Due==face,"no cost for unavailable card");
+            // A retired note signed in an older save gives no card and costs nothing.
+            var old=Signed(p,Run.BloodCard);
+            Check(old.Due==face && old.Cards.SequenceEqual(p.Cards) && old.CardLevels.SequenceEqual(p.CardLevels),"retired blood card "+face);
         }
     }
 
@@ -220,12 +211,12 @@ static class DealContractChecks
         var p=Paid(123);
         var r=Run.Restore(p.Capture() with {Perks=(int)Run.Perk.EarlyDouble,Cards=Array.Empty<int>(),
             CardLevels=Array.Empty<int>(),Brands=null});
-        Check(r.RewardDays==2 && r.BonusCopies==2 && r.BonusTickets==4,"early quote");
+        Check(r.RewardDays==2 && r.BonusTickets==4,"early quote");
         Check(r.Redial() && !r.Redial(),"once per renewal");
-        int before=r.Tickets,id=r.BonusTrait;
+        int before=r.Tickets;
         Check(r.Renew(),"early sign");
         r=Reload(r);
-        Check(r.Tickets==before+5 && r.LevelOf(id)==2 && r.Redials==0,"double only early reward");
+        Check(r.Tickets==before+5 && r.Cards.Count==0 && r.Redials==0,"double only early reward");
         r=Run.Restore(r.Capture() with {Gold=r.Due});
         Check(r.Repay() && r.CanRedial && r.Redial(),"new redraw after renewal");
 
@@ -244,12 +235,12 @@ static class DealContractChecks
             live.Bet(live.Match.Fighters[0]);live.Start();live.Step(120);live.OpenShop();
             Check(live.CoopReceive(live.Due) && live.Repay(),"fund co-op renewal");
             var copy=Reload(live);
-            Check(copy.SharedCalendar && copy.BonusTrait==live.BonusTrait && copy.Offers.SequenceEqual(live.Offers),
+            Check(copy.SharedCalendar && copy.Offers.SequenceEqual(live.Offers),
                 "co-op personal desk after reload");
             Check(live.Redial() && copy.Redial() && copy.Offers.SequenceEqual(live.Offers),
                 "co-op personal redraw after reload");
             Check(live.TakeOffer(2) && copy.TakeOffer(2) && live.Renew() && copy.Renew(),"sign co-op red note");
-            Check(copy.BonusTrait==live.BonusTrait && copy.Due==live.Due && copy.Gold==live.Gold &&
+            Check(copy.Due==live.Due && copy.Gold==live.Gold &&
                 copy.Cards.SequenceEqual(live.Cards) && copy.Oaths==live.Oaths,"co-op contract after reload");
         }
     }
@@ -284,6 +275,6 @@ static class DealContractChecks
         Early();
         CoopReplay();
         SharedArena();
-        Console.WriteLine("Red contracts OK | 20 solo and shared candidates, 5 principals, forecasts, one-shot and compounding terms, early rewards, restored final win");
+        Console.WriteLine("Red contracts OK | 19 solo and shared candidates, 5 principals, forecasts, one-shot and compounding terms, early rewards, restored final win");
     }
 }

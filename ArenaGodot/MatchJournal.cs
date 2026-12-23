@@ -215,7 +215,7 @@ public partial class Game
     {
         var row=journal.LastOrDefault(e=>e.Item>=0);
         if(row==null)return;
-        ItemIcon(row.Item,new(42,585),46);
+        ItemIcon(row.Item,new(42,671),44);
         bool landed=row.Kind==Moment.Delivery;
         var first=row;
         int count=1;
@@ -229,11 +229,11 @@ public partial class Game
                 }
         }
         string who=landed?$"{row.Title}  ·  {row.Source??Run.Items[row.Item]}":row.Title;
-        Text(Seconds(row.Tick),77,572,14,Soft,-1,73);
-        Text(who+(count>1?$" 외 {count-1}명":""),153,572,17,landed?Cyan:White,-1,300);
-        Text(row.Kind==Moment.Throw?"적용 대기":row.Note,77,598,15,row.Kind==Moment.Miss?Red:Soft,-1,209);
+        Text(Seconds(row.Tick),77,659,14,Soft,-1,73);
+        Text(who+(count>1?$" 외 {count-1}명":""),153,659,17,landed?Cyan:White,-1,300);
+        Text(row.Kind==Moment.Throw?"적용 대기":row.Note,77,683,15,row.Kind==Moment.Miss?Red:Soft,-1,209);
         int after=row.Pot+row.Amount;
         string pot=first.Pot==after?$"당시 팟 {first.Pot}G":$"팟 {first.Pot} → {after}G";
-        Text(pot,455,598,16,first.Pot==after?Soft:Yellow,1,161);
+        Text(pot,455,683,16,first.Pot==after?Soft:Yellow,1,161);
     }
 }

@@ -15,6 +15,8 @@ public static class HeroGear
     static readonly Mat Iron=new(0x5d5f6b,1,.5f,0,3,0x43434f), Steel=new(0x98a2ae,1,.7f,0,3), Edge=new(0xc6ccd0,1,.8f), Dark=new(0x3c3b48,1,.5f,0,3), Bronze=new(0xb27a34,1,.65f,0,3,0x8a5626,0xd09a48),
         Gold=new(0xdb9c36,1,.8f,0,0,0,0xf0bd58), Brass=new(0xb9772a,1,.6f), Leather=new(0x4e2d20,0,.25f,0,2), Strap=new(0x7b4a2b,0,.3f,0,2), Wood=new(0x5a3a26,0,.15f,0,1,0x38231a,0x7c5436),
         Bone=new(0xe2d3ac,0,.4f,0,0,0xa98a5c,0xf3e9cd), Ember=new(0xff6a1e,0,.3f,1), Core=new(0xffd98a,0,.3f,1), Ruby=new(0xd8242a,0,.9f,.45f), Blue=new(0x5ac8ff,0,.3f,1), Horn=new(0x4a372f,0,.45f,0,0,0x2a201e,0xa8957a);
+    /// <summary>Cape cloth: the shader weaves the crest of the class into it (grain 7).</summary>
+    internal static readonly Mat Figured=new(0x808080,0,.08f,0,7,0x3c3840,0x9c9690,2);
     static readonly Mat Cloth=new(0x808080,0,.08f,0,1,0x3c3840,0x9c9690,2), Deep=new(0x58535c,0,.08f,0,1,0x35313a,0x6c6668,2), Skin=new(0x808080,0,.3f,0,0,0,0,1);
     static readonly int[] Sides={-1,1};
 
@@ -155,7 +157,7 @@ public static class HeroGear
             float hem=torn?.09f*Abs(Sin(a*7+kind))+.05f*Sin(a*17):.03f*Sin(a*5+1);
             return P(a*w+.035f*Sin(v*3.6f+kind)*v+.02f*v*Sin(ph),.045f-v*length*(1-.1f*a*a)-.11f*a*a*(1-.5f*v)+hem*Pow(q,6),-.05f-(swift?.42f:.3f)*Pow(q,1.25f)+.13f*a*a*(1-.45f*v)+fold-.03f*Sin(v*5.5f));
         }
-        m.Shell(Fall,84,36,.009f,Cloth,P(0,-.5f,3),false,torn?"u0 u1":"v1 u0 u1",.03f,.007f,torn?Deep:kind is 5 or 2?Gold:Bronze);
+        m.Shell(Fall,84,36,.009f,Figured,P(0,-.5f,3),false,torn?"u0 u1":"v1 u0 u1",.03f,.007f,torn?Deep:kind is 5 or 2?Gold:Bronze);
         if(!torn)
         {
             const float e=.002f; foreach(var(v,w,mat) in new[]{(.9f,.04f,Deep),(.868f,.01f,Gold)})

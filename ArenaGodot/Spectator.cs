@@ -29,7 +29,7 @@ public partial class Game
         {
             float distance=new V(subject.X-cam.Position.X,subject.Z-cam.Position.Z).Length();
             float angle=Mathf.Atan2(cam.Position.Y-subject.Y,distance);
-            angle+=Mathf.Atan(140f/450*Mathf.Tan(Mathf.DegToRad(cam.Fov*.5f)));
+            angle+=Mathf.Atan(97f/450*Mathf.Tan(Mathf.DegToRad(cam.Fov*.5f)));
             return new Vector3(subject.X,cam.Position.Y-distance*Mathf.Tan(angle),subject.Z);
         }
         // Payments slow the fight but leave the lens where it is.
@@ -62,7 +62,7 @@ public partial class Game
     void DrawGaze()
     {
         if(phase!=Phase.Fight || idleTime>.65f || paused || aim>=0 || help || startTime>.25f ||
-           mouse.Y<=74 || mouse.Y>=538)return;
+           mouse.Y<=74 || mouse.Y>=Shelf-16)return;
         if(lookTarget==null)return;
         var a=actors[lookTarget.Kind];
         var tint=Mark(lookTarget);

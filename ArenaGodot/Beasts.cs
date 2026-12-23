@@ -10,7 +10,7 @@ using W=Godot.Vector3;
 // and a club-carrying giant. They leap in over the rim and stay to fight.
 public partial class Game
 {
-    sealed class BeastRig
+    sealed partial class BeastRig
     {
         public Node3D Root, Body;
         public Node3D[] Legs=Array.Empty<Node3D>(), Arms=Array.Empty<Node3D>();
@@ -151,11 +151,12 @@ public partial class Game
     }
 
     // The sculpted animal on the very same joints.
-    static BeastRig SculptBeast(BeastKind kind,BeastRig rig)
+    BeastRig SculptBeast(BeastKind kind,BeastRig rig)
     {
         var parts=HeroModels.Parts("beast-"+kind);
-        rig.Paint=HeroModels.Finish();
-        void Wear(Node3D joint,string part)=>joint.AddChild(new MeshInstance3D{Name=part,Mesh=parts[part],MaterialOverride=rig.Paint,
+        rig.Paint=HeroModels.Finish(); rig.Paint.SetShaderParameter("drawn",HeroModels.Drawn);
+        // Every piece has a paint of its own, because each bends in its own place.
+        void Wear(Node3D joint,string part)=>joint.AddChild(new MeshInstance3D{Name=part,Mesh=parts[part],MaterialOverride=rig.Paints[part]=(ShaderMaterial)rig.Paint.Duplicate(),
             CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
         Wear(rig.Body,"Body");
         Vector3[] legs=kind switch
@@ -172,7 +173,9 @@ public partial class Game
             rig.Body.Scale=Vector3.One*1.25f;
             rig.Arms=new[]{-1,1}.Select(s=>Joint(rig.Body,new(s*.9f,2.45f,0))).ToArray();
             for(int i=0;i<2;i++)Wear(rig.Arms[i],"Arm"+i);
+            Wear(rig.Club=Joint(rig.Arms[1],new(0,-1.2f,.06f)),"Club");
         }
+        JointBeast(kind,rig);
         rig.Height=kind switch{BeastKind.Boar=>1.45f,BeastKind.Tiger=>1.6f,_=>4.2f};
         return rig;
     }
@@ -232,6 +235,7 @@ public partial class Game
         {
             rig.Current=m;
             rig.Death=rig.Walk=rig.Flash=0;
+            rig.Phase=rig.Stride=rig.Hurt=rig.HurtSpeed=rig.LastFlash=rig.Spin=0;rig.SinceDash=9;rig.Dashing=false;
             rig.Yaw=MathF.Atan2(m.Dir.X,m.Dir.Y);
             rig.Last=m.Pos;
         }
@@ -248,6 +252,14 @@ public partial class Game
         float age=(match.CurrentTick-m.Born)/60f;
         float y=0;
         if(age<.6f){float s=age/.6f;y=-2.2f*(1-s)*(1-s)+1.6f*MathF.Sin(MathF.PI*s);}
+        if(rig.Paint!=null)
+        {
+            if(!m.Alive)y-=Math.Max(0,rig.Death-1)*(m.Kind==BeastKind.Giant?2.4f:1.2f);
+            MoveBeast(rig,m,dt,moved,y,age,now);
+            rig.Root.Position=Pos(at,.02f+y); rig.Root.Rotation=new(0,rig.Yaw,0);
+            float hurt=Math.Clamp(rig.Flash/.12f,0,1); foreach(var p in rig.Paints.Values)p.SetShaderParameter("reaction",new Vector3(hurt,0,m.Windup>0?.45f+.45f*MathF.Sin(now*30):0));
+            rig.Flash-=dt; return;
+        }
         float pitch=0,lean=0,roll=0;
         float stride=Math.Min(1,speed/2f);
         float swing=MathF.Sin(rig.Walk)*.7f*stride;
@@ -283,15 +295,6 @@ public partial class Game
         rig.Root.Position=Pos(at,.02f+y)+new Vector3(MathF.Sin(rig.Yaw),0,MathF.Cos(rig.Yaw))*lean;
         rig.Root.Rotation=new(0,rig.Yaw,0);
         rig.Body.Rotation=new(pitch,0,roll);
-        if(rig.Paint!=null)
-        {
-            // Breath swells the ribs; a wounded stagger kicks the body sideways.
-            float breath=1+.012f*MathF.Sin(now*(2.6f+3*stride))*(m.Alive?1:0),size=m.Kind==BeastKind.Giant?1.25f:1;
-            rig.Body.Scale=new Vector3(breath,1+(breath-1)*.6f,1)*size;
-            float hurt=Math.Max(0,rig.Flash/.12f);
-            rig.Body.Rotation+=new Vector3(-.05f*hurt,0,.05f*hurt);
-            rig.Paint.SetShaderParameter("reaction",new Vector3(hurt,0,m.Windup>0?.45f+.45f*MathF.Sin(now*30):0));
-        }
         rig.Flash-=dt;
         rig.Skin.AlbedoColor=rig.Flash>0?new Color(1,.45f,.4f):m.Windup>0&&MathF.Sin(now*30)>0?new Color(1,.75f,.6f):Colors.White;
     }

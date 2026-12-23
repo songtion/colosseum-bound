@@ -38,6 +38,7 @@ public sealed partial class Fighter
     public bool UltUsed { get; internal set; }
     public string Personality { get; private set; }
     public string PersonalityDesc { get; private set; }
+    internal int TemperIndex=>Battle.TemperIndex(Personality);
     int _maxHp;
     public int MaxHp => _maxHp + _strHp;
     public int Hp { get; internal set; }
@@ -290,6 +291,7 @@ public sealed partial class Battle
         ("소심함", "최대한 멀리서 싸운다."),
         ("변덕", "공격 대상을 자주 바꾼다.")
     };
+    internal static int TemperIndex(string label)=>Array.FindIndex(Tempers,t=>t.Label==label);
     public static readonly Vector2 ArenaBounds = new(12.8f,7.15f);
     Vector2 ArenaEdge => _legacyRules ? new(10.4f,5.55f) : ArenaBounds * FloorScale;
     bool _legacyRules;

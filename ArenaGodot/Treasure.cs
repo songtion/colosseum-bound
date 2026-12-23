@@ -170,7 +170,9 @@ static class Treasure
     /// <summary>A slot-idol: its mouth is the display window. Local origin on the floor, front on +Z.</summary>
     public static ArrayMesh Machine()
     {
-        var p=new Part(); const uint red=0x541016, dark=0x2c090d, lac=Gloss|0x661015;
+        var p=new Part(); const uint red=0x3f0d12, dark=0x210709, lac=Gloss|0x4c1013;
+        // Old bronze instead of fresh gold: the goods have to be the brightest things in the window.
+        const uint Gold=Metal|0x6b4a22, Pale=Metal|0x8a6a3c, Deep=Metal|0x4a3016;
         const float L=-.945f,R=.555f,B=.655f,T=2.105f,M=-.195f;
         // Hollow lacquered body.
         p.Box(P(-1.045f,1.36f,.02f),P(.20f,2.62f,1.36f),red);p.Box(P(.865f,1.36f,.02f),P(.60f,2.62f,1.36f),red);
@@ -180,9 +182,9 @@ static class Treasure
         for(int j=0;j<3;j++)
         {
             float y=.7f+j*.469f;
-            p.Box(P(M,y,.63f),P(1.50f,.076f,.46f),0x3d2417);p.Box(P(M,y,.860f),P(1.50f,.084f,.022f),Gold);p.Box(P(M,y+.040f,.63f),P(1.48f,.006f,.42f),0x6d1019);
+            p.Box(P(M,y,.63f),P(1.50f,.076f,.46f),0x3d2417);p.Box(P(M,y,.860f),P(1.50f,.084f,.022f),0x2e1a10);p.Box(P(M,y+.040f,.63f),P(1.48f,.006f,.42f),0x6d1019);
             for(int i=0;i<16;i++)p.Orb(P(M+(i-7.5f)*.096f,y-.050f,.862f),P(.013f,.016f,.012f),Pale,8,5);
-            p.Tube(P(L+.03f,y+.400f,.56f),P(R-.03f,y+.400f,.56f),.014f,.014f,Lit|0xffb352,8);
+            p.Tube(P(L+.03f,y+.400f,.56f),P(R-.03f,y+.400f,.56f),.009f,.009f,Metal|0x55402a,8);
         }
         // Gold lips around the window, with fangs biting in from both rows.
         foreach(float x in new[]{L-.030f,R+.018f}){ p.Tube(P(x,B-.03f,.76f),P(x,T+.02f,.76f),.046f,.046f,Gold,14);for(int i=0;i<8;i++)p.Orb(P(x,B+.05f+i*.195f,.800f),V.One*.016f,Ruby,8,5); }
@@ -195,7 +197,7 @@ static class Treasure
         foreach(int q in new[]{-1,1})
         {
             V At(float x,float y,float z)=>P(M+q*x,y,z);
-            p.Orb(At(.335f,2.375f,.755f),P(.175f,.072f,.050f),Black,20,9);p.Orb(At(.335f,2.375f,.785f),P(.125f,.046f,.034f),Lit|0xff8a1c,18,9);p.Orb(At(.320f,2.375f,.815f),P(.014f,.040f,.010f),Black,8,6);
+            p.Orb(At(.335f,2.375f,.755f),P(.175f,.072f,.050f),Black,20,9);p.Orb(At(.335f,2.375f,.785f),P(.125f,.046f,.034f),Lit|0xb8480a,18,9);p.Orb(At(.320f,2.375f,.815f),P(.014f,.040f,.010f),Black,8,6);
             p.Bend(new[]{At(.080f,2.395f,.815f),At(.250f,2.468f,.830f),At(.420f,2.500f,.800f),At(.620f,2.560f,.700f)},.052f,.018f,Gold,12);
             p.Bend(new[]{At(.150f,2.290f,.800f),At(.330f,2.275f,.815f),At(.520f,2.330f,.770f)},.026f,.014f,Gold,10);
             p.Orb(At(.070f,2.215f,.830f),P(.058f,.046f,.050f),Gold,14,8);p.Orb(At(.070f,2.205f,.870f),P(.020f,.016f,.014f),Black,8,5);

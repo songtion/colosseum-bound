@@ -72,7 +72,7 @@ public partial class Game
     /// <summary>Hit box of a good on its stand: two at the lower right, any more climb the right edge.</summary>
     static Rect2 GiftBox(int i)
     {
-        var c=i==0?new V(1383,476):new V(1529,476-(i-1)*128);
+        var c=i==0?new V(1383,565):new V(1529,565-(i-1)*128);
         return new Rect2(c.X-62,c.Y-66,124,122);
     }
     bool OverGift(V at)
@@ -112,11 +112,11 @@ public partial class Game
             if(run.Inventory[item]>1)Text("×"+run.Inventory[item],r.End.X-8,key.Y,20,Yellow,1);
         }
         if(hot<0)return;
-        Box(new(648,465,652,74),Ink,Bronze,false);
+        Box(new(648,552,652,74),Ink,Bronze,false);
         string hint=!run.CanThrow?run.ThrowBlock:hot==22 && match.Royal==3?"황제 전용 우리 · 열쇠 사용 불가":
             phase==Phase.Betting?"클릭하면 개전 때 손에 들기":"잡고 경기장으로 끌어서 던지기";
-        Text(run.ItemLabel(hot),666,487,19,Run.Hostile(hot)?Red:Yellow,-1,180);
-        Text(hint,1282,487,15,Soft,1,427);
-        Text(Run.ItemInfo[hot],666,515,17,White,-1,614);
+        Text(run.ItemLabel(hot),666,574,19,Run.Hostile(hot)?Red:Yellow,-1,180);
+        Text(hint,1282,574,15,Soft,1,427);
+        Text(Run.ItemInfo[hot],666,602,17,White,-1,614);
     }
 }

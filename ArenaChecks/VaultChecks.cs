@@ -97,13 +97,13 @@ static class VaultChecks
         r=Run.Restore(r.Capture() with {Gold=1000000});
         while(r.Round<4)
         {
-            Check(r.Repay() && r.Renew(r.BonusNeedsExchange?-2:-1),"renew");
+            Check(r.Repay() && r.Renew(),"renew");
         }
         int edict=r.PendingRoyal;
         Check(Authority(r,edict),"royal veto");
         r=Restore(r);Check(!r.CanVeto && !r.Veto(),"veto saved");
         r.Advance();Check(r.Match.Royal!=edict && r.Match.Royal!=0,"edict applied");
-        Day(r);Check(r.Repay() && r.Renew(r.BonusNeedsExchange?-2:-1) && r.CanVeto,"veto restored at renewal");
+        Day(r);Check(r.Repay() && r.Renew() && r.CanVeto,"veto restored at renewal");
         Console.WriteLine("Vault OK | shelf, recall, replay, six contracts, veto, renewal");
     }
     static bool Authority(Run r,int previous)=>previous!=0 && r.CanVeto && r.Veto() && previous!=r.PendingRoyal;

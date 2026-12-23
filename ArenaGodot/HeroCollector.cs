@@ -275,29 +275,31 @@ public static class HeroCollector
         for(int i=0;i<10;i++){ float t=(i+.5f)*Tau/10; V o=u0*Sin(t)+w*Cos(t); m.Dome(a+d*(L*.915f)+o*.156f,o,i%2==0?.026f:.016f,i%2==0?Ruby:Brass,.7f,10); }
     }
 
-    /// <summary>Thirteen fingers to a hand, by the owner's order.</summary>
-    const int Fingers=13;
+    /// <summary>Six fingers to a hand, by the owner's order.</summary>
+    const int Fingers=6;
     static void Claw(Sculpt m,V wrist,int s)
     {
-        // The knuckles fan round the palm like the legs of a spider; long and
-        // short fingers alternate so all thirteen can be counted.
+        // The knuckles fan round the palm like the legs of a spider; one
+        // more than there should be, each too long and thick at the joints.
         V palm=wrist-X*s*.039f+Z*.13f-Y*.018f; var j=new V[Fingers][];
         for(int i=0;i<Fingers;i++)
         {
             // Tips land an even step apart, so no finger hides another from the chair.
-            float t=(i-6)/6f,reach=1-.3f*t*t,rise=i%2==0?.006f:0,over=t*s<-.45f?.05f:0;    // inner tips rest on the ledger
-            V k=palm+P(t*.158f,.03f+rise,.1f-.075f*t*t);
-            V b=k+P(t*.09f,.01f+rise+over*.3f,.112f*reach),c=b+P(t*.062f,-.07f+over,.066f*reach);
+            float t=(i-2.5f)/2.5f,reach=1.12f-.26f*t*t,rise=i%2==0?.004f:0,over=t*s<-.45f?.05f:0;    // inner tips rest on the ledger
+            V k=palm+P(t*.128f,.03f+rise,.1f-.075f*t*t);
+            V b=k+P(t*.105f,.01f+rise+over*.3f,.112f*reach),c=b+P(t*.062f,-.07f+over,.066f*reach);
+            // The left hand hangs its fingers over the front of the chest.
+            if(s>0){ b=k+P(t*.080f,.008f,.082f*reach); c=b+P(t*.022f,-.104f*reach,.010f); }
             j[i]=new[]{k-P(t*.05f,.02f,.05f),k,b,c};
         }
         float Hand(V p)
         {
-            float d=Join(Rod(p,wrist-Z*.05f,palm,.062f,.06f),Ball(p,palm+Z*.018f,P(.152f,.04f,.092f)),.03f);
+            float d=Join(Rod(p,wrist-Z*.05f,palm,.062f,.06f),Ball(p,palm+Z*.018f,P(.136f,.043f,.094f)),.03f);
             foreach(var q in j)
             {
-                d=Join(d,Rod(p,q[0]+Y*.012f,q[1],.013f,.0155f),.01f);
-                float f=Join(Rod(p,q[1],q[2],.0138f,.0126f),Rod(p,q[2],q[3],.0126f,.0098f),.005f);
-                f=Join(f,Ball(p,q[1]+Y*.003f,V.One*.0168f),.005f); f=Join(f,Ball(p,q[2]+Y*.003f,V.One*.0168f),.006f);
+                d=Join(d,Rod(p,q[0]+Y*.012f,q[1],.019f,.0215f),.014f);
+                float f=Join(Rod(p,q[1],q[2],.0195f,.0165f),Rod(p,q[2],q[3],.0165f,.0122f),.006f);
+                f=Join(f,Ball(p,q[1]+Y*.004f,V.One*.0238f),.007f); f=Join(f,Ball(p,q[2]+Y*.004f,V.One*.0212f),.008f);
                 d=Join(d,f,.004f);
             }
             return d;
@@ -311,16 +313,16 @@ public static class HeroCollector
         for(int i=0;i<Fingers;i++)
         {
             var q=j[i]; V d=(q[3]-q[2]).Normalized(),o=Flat(q[2]-q[1]).Normalized();
-            m.Sweep(new[]{q[3]-d*.006f+Y*.004f,q[3]+d*.018f+o*.008f,q[3]+o*.03f-Y*.036f},new[]{.0095f,.0085f,.001f},Nail,7,.75f,Y,7);
-            if((i*5+(s>0?0:2))%4!=0) continue;
+            m.Sweep(new[]{q[3]-d*.006f+Y*.004f,q[3]+d*.018f+o*.008f,q[3]+o*.036f-Y*.042f},new[]{.0125f,.011f,.001f},Nail,7,.75f,Y,7);
+            if((i+(s>0?0:1))%3!=1) continue;
             // Pawned rings, never two alike.
             V at=q[1].Lerp(q[2],.45f),along=(q[2]-q[1]).Normalized(),up=(Y-along*along.Y).Normalized();
-            m.Lathe(new[]{(-.009f,.0145f),(-.006f,.0185f),(.006f,.0185f),(.009f,.0145f)},Gold,16,at,new Basis(new Quaternion(Y,along)));
-            m.Dome(at+up*.018f,up,.0135f,(i+s)%3==0?Emerald:Ruby,.95f,10);
+            m.Lathe(new[]{(-.012f,.0205f),(-.008f,.0252f),(.008f,.0252f),(.012f,.0205f)},Gold,16,at,new Basis(new Quaternion(Y,along)));
+            m.Dome(at+up*.0245f,up,.0165f,(i+s)%3==0?Emerald:Ruby,.95f,10);
         }
     }
 
-    /// <summary>The cleaver, with the hand that swings it: twelve fingers and a thumb.</summary>
+    /// <summary>The cleaver, and a right and a left hand to swing it with.</summary>
     public static Dictionary<string,Sculpt> Cleaver(V grip)
     {
         Seed(37); var m=new Sculpt();
@@ -347,26 +349,8 @@ public static class HeroCollector
             for(int i=0;i<4;i++) m.Dome(P(-.03f,.38f+i*.21f,s*.044f),Z*s,.02f,Gold,.7f,10);
             m.Lathe(new[]{(-.004f,.06f),(.006f,.058f),(.006f,.046f)},Void,20,P(.19f,.99f,s*.03f),Turn(X,s*PI/2));
         }
-        const int Curled=Fingers-1;
-        float Hand(V p)
-        {
-            float a=Atan2(p.X,p.Z),d=Join(Slab(p,P(-.06f,-.02f,-.03f),P(.05f,.2f,.065f),.045f),Rod(p,P(-.07f,-.05f,-.06f),P(-.09f,-.12f,-.17f),.062f,.062f),.05f);
-            for(int i=0;i<Curled;i++)
-            {
-                float y=.155f-i*.0335f,q=Math.Clamp(a,-2.5f,1.05f-.1f*(i%3)),r=.066f+.012f*Pow(Abs(Cos(q*1.5f+.4f)),4);
-                d=Join(d,p.DistanceTo(P(Sin(q)*r,y+.005f*Sin(q*2+i),Cos(q)*r))-.0163f+.003f*Smooth(.2f,1,q),.003f);
-            }
-            return Join(d,Rod(p,P(-.05f,-.2f,-.05f),P(.03f,-.05f,.09f),.028f,.022f),.01f);
-        }
-        m.Clay(Hand,P(-.2f,-.3f,-.26f),P(.14f,.24f,.15f),.006f,Knuckle,(p,nn,c)=>c.Lerp(Hex(0x4e3c40),.45f*Pow(Abs(Sin((p.Y-.155f)*PI/.0335f)),8)).Lerp(Hex(0x5f4a48),.4f*Smooth(0,-.8f,nn.Y)));
-        for(int i=0;i<Curled;i++)
-        {
-            float y=.155f-i*.0335f,e=1.0f-.1f*(i%3); V k=P(Sin(e)*.07f,y,Cos(e)*.07f),o=P(Sin(e),0,Cos(e)),to=P(Cos(e),0,-Sin(e));
-            m.Sweep(new[]{k+o*.007f,k+to*.022f+o*.008f,k+to*.05f},new[]{.0115f,.0105f,.001f},Nail,7,.75f,o,6);
-            if(i%5!=1) continue;
-            V g=P(.024f,y,.068f); o=P(.33f,0,.94f); m.Lathe(new[]{(-.009f,.018f),(-.006f,.021f),(.006f,.021f),(.009f,.018f)},Gold,14,g,Turn(Y,.34f)*Turn(Z,PI/2)); m.Dome(g+o*.018f,o,.013f,Ruby,.9f,9);
-        }
-        m.Shift(grip);
-        return new(){["Cleaver"]=m};
+        m.Shift(grip); var parts=new Dictionary<string,Sculpt>{["Cleaver"]=m};
+        for(int side=0;side<2;side++) HeroHands.Clutch(parts["Clutch"+side]=new Sculpt(),side*2-1,Flesh,Nail,Gold,side==0?Ruby:Emerald);
+        return parts;
     }
 }

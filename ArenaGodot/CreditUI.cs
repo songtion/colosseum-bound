@@ -58,7 +58,7 @@ public partial class Game
         Text("외상 증서",800,246,35,Yellow);
         Text($"제{run.Round+1}계약   ·   {run.Deadline}일 차 마감   ·   계약당 한 번",800,293,20,Soft);
         pen.DrawLine(new(460,321),new(1140,321),Bronze,2);
-        DrawSeal(8,new(464,347,116,116),Bronze);
+        PaintIcon(DebtIcon,new(464,347,116,116),Bronze);
         Text(q.Name,608,364,25,White,-1,334);
         Text(q.Gold?"정가  "+q.Price+"G":"정가  티켓 "+q.Price+"장",1134,364,21,Soft,1,162);
         Text("상환금",608,420,21,Soft,-1);

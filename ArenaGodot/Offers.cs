@@ -242,7 +242,6 @@ public sealed partial class Run
                 break;
             default:
                 Clause=o.Arg;
-                DealCard=Clause==BloodCard?BloodTarget().Id:-1;
                 break;
         }
         // A card raised to the top is no longer for sale.

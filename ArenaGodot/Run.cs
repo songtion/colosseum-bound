@@ -430,7 +430,6 @@ public sealed partial class Run
         ContractCount=Math.Max(Round+1,target);
         BoutsToday=DailyBouts;
         Stake=DefaultStake;
-        DrawAgreement();
     }
     public Run BeginSeries(int target=FirstTarget)
     {
@@ -438,7 +437,6 @@ public sealed partial class Run
         if(target<FirstTarget || target>SeriesDebts.Length)throw new ArgumentOutOfRangeException(nameof(target));
         ContractCount=target;
         Series=true;
-        DrawAgreement();
         BoutsToday=DailyBouts;
         Stake=DefaultStake;
         return this;
@@ -462,7 +460,6 @@ public sealed partial class Run
         Match.OnHazard = Incident;
         Match.OnBeast = BeastEvent;
         this.seed = seed;
-        DrawAgreement();
     }
 
     public Fighter Pick => Bets.Count>0 ? Bets[0] : null;

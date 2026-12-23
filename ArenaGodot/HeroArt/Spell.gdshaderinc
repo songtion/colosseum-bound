@@ -68,9 +68,9 @@ void fragment() {
     else if(kind<5.5) {
         float y=UV.y; // 0 at the cutting edge
         float n=noise(vec2(UV.x*3.+seed*7.,y*17.+seed*3.))*.6+noise(vec2(UV.x*9.,y*41.+seed))*.4;
-        float edge=exp(-y*11.);
+        float edge=exp(-y*6.5);
         float streak=pow(1.-y,1.5)*smoothstep(.28,.8,n+.25*(1.-y));
-        a*=clamp(edge+streak*.72,0.,1.);
+        a=clamp(a*1.5,0.,1.)*clamp(edge*1.15+streak*1.05+.34*(1.-y),0.,1.);
         core=max(heat,.35)*edge*.9;
     }
     else if(kind<6.5) {
@@ -90,15 +90,15 @@ void fragment() {
         core=heat*(1.-smoothstep(.0,.5,y))*.8;
         if(heat<.5) c*=mix(.7,1.3,smoothstep(.7,-.7,UV.y));
     }
-    c=mix(c,vec3(1.,.97,.88),clamp(core,0.,1.)*.8);
-    c*=1.+.22*heat;
+    // Hot hearts keep their colour instead of burning out to white.
+    c=mix(c,mix(c,vec3(1.,.93,.74),.62),clamp(core,0.,1.)*.75)*.94;
     if(!OUTPUT_IS_SRGB) c=pow(max(c,vec3(0.)),vec3(2.2));
     a=clamp(a,0.,1.);
     ALBEDO=c;
     // Paint covers in the first pass, light is added in the second.
 #ifdef LIGHT_PASS
-    ALPHA=a*heat*.72;
+    ALPHA=a*heat*.38;
 #else
-    ALPHA=a*mix(1.,.45,heat);
+    ALPHA=a*mix(1.,.66,heat);
 #endif
 }

@@ -48,7 +48,7 @@ public sealed partial class Run
         (Perk.Emperor,"황제의 밀서","황제의 특별전에서 베팅 선수 생존 시 티켓 3장 추가"),
         (Perk.Prison,"단골 죄수","감옥의 무료 약속 성공 시 티켓 3장 · 즉시 구매는 1장"),
         (Perk.BloodBond,"피의 담보","잘린 손가락 하나마다 모든 카드 수당 +25%"),
-        (Perk.EarlyDouble,"사채업자의 실수","조기 상환 추가 티켓과 보너스 카드 지급량 ×2")
+        (Perk.EarlyDouble,"사채업자의 실수","조기 상환 추가 티켓 ×2")
     };
     public Perk Perks { get; private set; }
     public string NoteEffect(int index)=>Series && PerkNotes[index].Id==Perk.AllInPermit

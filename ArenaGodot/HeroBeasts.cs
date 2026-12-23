@@ -190,16 +190,22 @@ public static class HeroBeasts
         for(int i=0;i<2;i++)
         {
             int s=i*2-1; var m=new Sculpt(); r["Arm"+i]=m; V palm=P(0,-1.2f,.06f);
-            m.Clay(p=>{ float d=Many(.07f,Rod(p,P(-s*.05f,.03f,0),P(0,-.56f,-.03f),.24f,.155f),Ball(p,P(0,-.28f,.07f),P(.19f,.24f,.17f)),Rod(p,P(0,-.56f,-.03f),P(0,-1.02f,.03f),.185f,.115f),Ball(p,palm,P(.15f,.17f,.16f))); for(int k=0;k<4;k++){ float y=-1.07f-.085f*k; d=Join(d,Rod(p,P(s*.10f,y,.10f),P(-s*.02f,y,.245f),.055f,.05f),.018f); d=Join(d,Rod(p,P(-s*.02f,y,.245f),P(-s*.12f,y,.13f),.048f,.042f),.018f); } return Join(d,Rod(p,P(-s*.10f,-1.06f,.0f),P(-s*.11f,-1.02f,.19f),.06f,.045f),.03f); },
+            m.Clay(p=>{ float d=Many(.07f,Rod(p,P(-s*.05f,.03f,0),P(0,-.56f,-.03f),.24f,.155f),Ball(p,P(0,-.28f,.07f),P(.19f,.24f,.17f)),Rod(p,P(0,-.56f,-.03f),P(0,-.96f,.04f),.185f,.112f)); return d; },
                 P(-.36f,-1.5f,-.32f),P(.36f,.36f,.38f),.032f,flesh,(p,n,c)=>c.Lerp(Hex(0x4c5c42),.45f*Smooth(0,-.2f,p.Z)).Lerp(Hex(0x9a8c62),.4f*Smooth(-1.0f,-1.15f,p.Y)));
             m.Lathe(new[]{(-.17f,.15f),(-.165f,.175f),(.15f,.215f),(.16f,.19f)},Strap,24,P(0,-.80f,0)); foreach(float y in new[]{-.95f,-.66f}) m.Lathe(new[]{(-.022f,.19f),(0,.225f),(.022f,.19f)},Iron,24,P(0,y,0)); for(int k=0;k<6;k++){ float a=k*Tau/6; m.Lathe(new[]{(0f,.034f),(.10f,.001f)},Iron,8,P(Sin(a)*.19f,-.80f,Cos(a)*.19f),Aim(P(Sin(a),0,Cos(a)))); }
+            // The same hands as everybody else's, a good deal bigger: one round the club, one hanging open.
+            var hand=new Sculpt(); Func<V,Color,Color> grime=(n,c)=>c.Lerp(Hex(0x8a8258),.30f);
+            if(s>0) HeroHands.Fist(hand,s,flesh,Hoof,2.15f,1.12f,grime); else HeroHands.Open(hand,s,flesh,Hoof,2.15f,1.12f,grime,.85f,.5f);
+            m.Take(hand,new Basis(X,Z,-Y),palm);
             if(s<0) continue;
-            // The club: a torn-up trunk, bound in iron, with a grave's worth of spikes.
+            // The club: a torn-up trunk, bound in iron, with a grave's worth of spikes. It turns on its own in the fist.
+            r["Club"]=m=new Sculpt();
             var path=new[]{P(0,-1.2f,-.45f),P(0,-1.2f,.1f),P(0,-1.21f,.7f),P(.02f,-1.19f,1.15f),P(.03f,-1.17f,1.55f)}; m.Sweep(path,new[]{.075f,.082f,.13f,.235f,.20f},Wood,18,1,null,24,2.2f,.12f);
             for(int k=0;k<7;k++){ float t=Rand(.1f,1),a=k*2.4f; V o=P(Sin(a)*.15f,-1.2f+Cos(a)*.15f,.65f+t*.75f); m.Dome(o,P(Sin(a),Cos(a),0),.07f,Wood,.5f,9); }
             foreach(var(z,q) in new[]{(.78f,.165f),(1.08f,.245f),(1.40f,.235f)}) m.Lathe(new[]{(-.05f,q-.01f),(-.045f,q+.018f),(.045f,q+.018f),(.05f,q-.01f)},Iron,24,P(.015f,-1.195f,z),Turn(X,PI/2));
             for(int ring=0;ring<2;ring++) for(int k=0;k<7;k++){ float a=(k+.5f*ring)*Tau/7; V d=P(Sin(a),Cos(a),0); m.Lathe(new[]{(0f,.045f),(.04f,.04f),(.22f,.001f)},ring==0?Iron:Tusk,9,P(.02f,-1.19f,1.08f+.32f*ring)+d*.235f,Aim((d+Z*.15f).Normalized())); }
             for(int k=0;k<5;k++) m.Lathe(new[]{(-.028f,.083f),(0,.096f),(.028f,.083f)},Strap,14,P(0,-1.2f,-.36f+.05f*k),Turn(X,PI/2)*Turn(Z,.15f));
+            m.Shift(P(0,1.2f,-.06f));
         }
         return r;
     }

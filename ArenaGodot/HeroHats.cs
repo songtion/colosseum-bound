@@ -14,12 +14,13 @@ public sealed partial class HeroHeads
     void Wrap(Func<float,V> path,Mat mat,float w,float h,int n=52){ var p=Loop(n,path); m.Ribbon(p,Away(p,Pate),w,h,mat,true); }
     void Helmet(Mat plate,Mat trim,bool cheeks,bool nasal,float grow=1)
     {
+        Sculpt.Surface H2=null;
         V H(float u,float v){ float a=u*Tau,f=Abs(a-Tau*Round(a/Tau)),e=v*(1.28f+.62f*Smooth(.75f,1.6f,f)); V p=HatAt(a,Min(e,1.62f),.178f*grow,.2f*grow,.193f*grow); if(e>1.62f) p.Y-=(e-1.62f)*.2f; return p; }
-        m.Shell(H,52,20,.011f,plate,Pate,true,"v1",.024f,.012f,trim,null,.02f);
-        Wrap(a=>H(a/Tau,.6f),trim,.018f,.009f);
-        foreach(float a in new[]{0,PI/2,PI,PI*1.5f}){ var p=Trace(14,t=>H(a/Tau,Mix(.03f,.95f,t))); m.Ribbon(p,Away(p,Pate),.024f,.01f,trim); for(int i=3;i<13;i+=3) m.Dome(p[i]+(p[i]-Pate).Normalized()*.008f,p[i]-Pate,.0085f,Brass,.7f,8); }
+        H2=m.Plate(H,12,5,.012f,plate,Pate,true,"v1",.026f,.013f,trim,.02f);
+        Wrap(a=>H2(a/Tau,.6f),trim,.022f,.011f);
+        foreach(float a in new[]{0,PI/2,PI,PI*1.5f}){ var p=Trace(14,t=>H2(a/Tau,Mix(.03f,.95f,t))); m.Ribbon(p,Away(p,Pate),.024f,.01f,trim); for(int i=3;i<13;i+=3) m.Dome(p[i]+(p[i]-Pate).Normalized()*.008f,p[i]-Pate,.0085f,Brass,.7f,8); }
         m.Lathe(new[]{(-.012f,.034f),(.006f,.03f),(.02f,.016f),(.05f,.006f),(.07f,.001f)},trim,14,Pate+Y*.198f*grow);
-        if(nasal) m.Prism(new V2[]{new(-.02f,.05f),new(.02f,.05f),new(.0125f,-.03f),new(.0165f,-.05f),new(0,-.064f),new(-.0165f,-.05f),new(-.0125f,-.03f)},-.006f,.006f,trim,.003f,.006f,Turn(X,.04f),P(0,.055f,.2f*grow));
+        if(nasal) m.Prism(new V2[]{new(-.02f,.05f),new(.02f,.05f),new(.0125f,-.03f),new(.0165f,-.05f),new(0,-.064f),new(-.0165f,-.05f),new(-.0125f,-.03f)},-.006f,.006f,trim,.003f,.006f,Turn(X,.04f),P(0,.058f,.182f*grow));
         if(cheeks) foreach(int q in Sides) m.Shell((u,v)=>{ float a=q*Mix(1.02f,1.75f,u); V p=HatAt(a,1.5f,.172f*grow,.2f,.182f*grow); return P(p.X*(1-.12f*v*v),.045f-.18f*v-.02f*Sin(PI*u)*v,p.Z+.012f*v); },11,11,.01f,plate,P(0,-.04f,0),false,"v1 u0 u1",.015f,.009f,trim);
     }
     void HoodUp(bool deep)
@@ -39,6 +40,10 @@ public sealed partial class HeroHeads
     {
         for(int i=0;i<3;i++){ float r=r0+.022f*i; int k=i; m.Sweep(Trace(33,t=>{ float a=t*Tau; return P(Sin(a)*r*1.12f,y0-.036f*k+.016f*Sin(a*2+k*2)-.02f*Max(0,Cos(a)),Cos(a)*r*.92f); }),new[]{.033f,.033f},k==1?dark:cloth,8,.8f,Y,0,2,.06f,70); }
     }
+    /// <summary>How far a head band stands off the scalp to lie over the hair.</summary>
+    float Over=>cut switch{HairCut.Curtain or HairCut.Mane or HairCut.Shaggy or HairCut.Curls=>.036f,HairCut.Crown or HairCut.Dreads or HairCut.HalfUp=>.024f,_=>.016f};
+    /// <summary>Path of a head band: against the bare forehead, then out over the hair.</summary>
+    V Brow(float a){ var d=Dir(a,1.02f+.1f*(1-Cos(a))); return mould?Root(d,.006f).Lerp(On(d,Over),Smooth(.35f,1.05f,Abs(Mathf.Wrap(a,-PI,PI)))):On(d,Over); }
     void Wear()
     {
         switch(s.Gear)
@@ -60,7 +65,7 @@ public sealed partial class HeroHeads
             case "Plague": Plague(); break;
             case "Circlet": case "Crown":
             {
-                bool crown=s.Gear=="Crown"; float y=crown?.115f:.1f; V R(float a,float up=0)=>P(Sin(a)*.156f,y+.012f*Cos(a)+up,Cos(a)*.17f-.016f);
+                bool crown=s.Gear=="Crown"; float y=crown?.115f:.1f; V R(float a,float up=0){ var p=P(Sin(a)*.156f,y+.012f*Cos(a)+up,Cos(a)*.17f-.016f); return crown || !mould?p:Jaw(a,p.Y,.005f).Lerp(p,Smooth(.35f,1.05f,Abs(Mathf.Wrap(a,-PI,PI)))); }
                 m.Ribbon(Loop(48,a=>R(a)),Out(48),crown?.036f:.015f,.012f,Gold,true);
                 if(crown) for(int i=0;i<12;i++)
                 {
@@ -71,21 +76,21 @@ public sealed partial class HeroHeads
             }
             case "Band":
             {
-                var red=s.Cloth==0?new Mat(0x8a2a20,0,.08f,0,1,0x561812):cloth; Wrap(a=>Scalp(a,1.02f+.1f*(1-Cos(a)),.016f),red,.034f,.01f);
-                V k0=Scalp(PI,1.22f,.022f); m.Dome(k0,-Z,.022f,red,.8f,10); foreach(int q in Sides) m.Shell((u,v)=>k0+P(q*(.02f+.05f*v)+(u-.5f)*.03f,-.2f*v-.012f*Sin(v*7),-.02f-.05f*v-.02f*Sin(v*5+q)),5,12,.006f,red,k0+Z); break;
+                var red=s.Cloth==0?new Mat(0x8a2a20,0,.08f,0,1,0x561812):cloth; Wrap(Brow,red,.034f,.01f);
+                V k0=Scalp(PI,1.22f,Over+.006f); m.Dome(k0,-Z,.022f,red,.8f,10); foreach(int q in Sides) m.Shell((u,v)=>k0+P(q*(.02f+.05f*v)+(u-.5f)*.03f,-.2f*v-.012f*Sin(v*7),-.02f-.05f*v-.02f*Sin(v*5+q)),5,12,.006f,red,k0+Z); break;
             }
             case "Blind":
                 for(int i=0;i<3;i++){ float y=.022f-.022f*i,t=.012f*(i-1); Wrap(a=>P(Sin(a)*.153f,y+t*Sin(a)+.02f*(1-Cos(a)),Cos(a)*.176f-.012f),Rag,.03f,.009f); }
                 foreach(int q in Sides) m.Shell((u,v)=>P(q*(.012f+.03f*v)+(u-.5f)*.026f,.03f-.2f*v,-.19f-.045f*Sin(v*3)),5,10,.006f,Rag,P(0,0,0)); break;
             case "Bandit": case "Mask":
-                m.Shell((u,v)=>{ float a=(u-.5f)*4.4f; V n=P(Sin(a),0,Cos(a)); return P(n.X*Mix(.142f,.118f,v),-.016f-.16f*v+.022f*Cos(a)*(1-v),Max(-.1f,n.Z*Mix(.155f,.14f,v))+(.03f*Smooth(.6f,1,Cos(a))+.044f*Bell(a,.2f))*(1-.8f*v)+.004f*Sin(a*9+v*8)); },36,12,.008f,cloth,P(0,-.08f,0),false,"v0",.014f,.007f,dark);
-                if(s.Gear=="Bandit") Wrap(a=>Scalp(a,1.02f+.1f*(1-Cos(a)),.016f),dark,.04f,.01f); break;
+                m.Shell((u,v)=>{ float a=(u-.5f)*4.4f; V n=P(Sin(a),0,Cos(a)); return P(n.X*Mix(.142f,.118f,v),-.036f-.142f*v+.016f*Cos(a)*(1-v),Max(-.1f,n.Z*Mix(.155f,.14f,v))+(.03f*Smooth(.6f,1,Cos(a))+.044f*Bell(a,.2f))*(1-.8f*v)+.004f*Sin(a*9+v*8)); },36,12,.008f,cloth,P(0,-.08f,0),false,"v0",.014f,.007f,dark);
+                if(s.Gear=="Bandit") Wrap(Brow,dark,.04f,.01f); break;
             case "Shroud": Shroud(); break;
             case "Corinth": Corinth(); break;
             case "Sallet": Sallet(); break;
             case "Cage": Cage(); break;
             case "Halo":
-                Wrap(a=>P(Sin(a)*.15f,.008f+.03f*(1-Cos(a)),Cos(a)*.172f-.012f),dark,.056f,.011f); m.Dome(P(0,.008f,.172f),Z,.018f,Gold,.7f,12); Halo(true); break;
+                Wrap(a=>P(Sin(a)*.15f*(1-.16f*Smooth(.1f,-.4f,Cos(a))),.008f+.03f*(1-Cos(a)),Cos(a)*.172f*(1-.16f*Smooth(.1f,-.4f,Cos(a)))-.012f),dark,.056f,.011f); m.Dome(P(0,.008f,.172f),Z,.018f,Gold,.7f,12); Halo(true); break;
         }
     }
     void Halo(bool broken=false)
@@ -155,17 +160,17 @@ public sealed partial class HeroHeads
     void Sallet()
     {
         V C=P(0,.03f,-.015f);
-        V Shape(float u,float v){ float a=u*Tau,c=Cos(a),e=v*1.75f,sn=Sin(Min(e,PI/2)),tail=Smooth(0,1,-c)*Smooth(1.2f,1.75f,e); return C+P(Sin(a)*sn*(.178f+.012f*Smooth(1.4f,1.75f,e)),.2f*Cos(e)-.03f*tail,c*sn*.196f-.1f*tail); }
-        m.Shell(Shape,60,22,.012f,Steel,C,true,"v1",.022f,.011f,Brass,null,.02f);
-        var ridge=Trace(24,t=>C+P(0,.206f*Cos(Mix(-1.3f,1.5f,t)),-.2f*Sin(Mix(-1.3f,1.5f,t)))); m.Ribbon(ridge,Away(ridge,C),.022f,.018f,Steel);
+        V Shape(float u,float v){ float a=u*Tau,c=Cos(a),e=Max(v,0)*1.75f,sn=Sin(Min(e,PI/2)),tail=Smooth(0,1,-c)*Smooth(1.2f,1.75f,e); return C+P(Sin(a)*sn*(.178f+.012f*Smooth(1.4f,1.75f,e)),.212f*Cos(e)-.03f*tail,c*sn*.2f-.1f*tail); }
+        m.Plate(Shape,12,5,.013f,Steel,C,true,"v1",.026f,.012f,Brass,.02f);
+        var ridge=Trace(24,t=>C+P(0,.214f*Cos(Mix(-1.3f,1.5f,t)),-.202f*Sin(Mix(-1.3f,1.5f,t)))); m.Ribbon(ridge,Away(ridge,C),.026f,.034f,Brass);
         // Visor with a dark slit, then a tall bevor under it.
-        m.Shell((u,v)=>{ float a=(u-.5f)*3.3f,c=Cos(a); return P(Sin(a)*(.184f+.004f*v),.085f-.075f*v,c*.206f-.015f+.03f*Pow(Max(0,c),6)*(.3f+v)); },34,8,.012f,Steel,P(0,.04f,0),false,"v0 v1 u0 u1",.016f,.01f,Brass);
+        m.Plate((u,v)=>{ float a=(u-.5f)*3.3f,c=Cos(a); return P(Sin(a)*(.184f+.004f*v),.09f-.08f*v-.02f*Pow(Max(0,c),6)*v,c*.206f-.015f+.056f*Pow(Max(0,c),6)*(.3f+v)); },6,2,.013f,Steel,P(0,.04f,0),false,"v0 v1 u0 u1",.016f,.01f,Brass);
         m.Block(P(.28f,.026f,.12f),Void,P(0,-.004f,.09f),null,.01f);
-        m.Shell((u,v)=>{ float a=(u-.5f)*4.4f,c=Cos(a); return P(Sin(a)*(.168f-.012f*v),-.018f-.19f*v,c*(.2f-.03f*v)-.01f+.035f*Pow(Max(0,c),5)*(1-.6f*v)); },40,12,.012f,Steel,P(0,-.1f,0),false,"v0 v1",.016f,.01f,Brass);
+        m.Plate((u,v)=>{ float a=(u-.5f)*4.4f,c=Cos(a); return P(Sin(a)*(.168f-.012f*v),-.018f-.19f*v,c*(.2f-.03f*v)-.01f+.066f*Pow(Max(0,c),5)*(1-.7f*v)); },8,3,.013f,Steel,P(0,-.1f,0),false,"v0 v1",.016f,.01f,Brass);
         foreach(int q in Sides)
         {
             m.Lathe(new[]{(-.006f,.026f),(.012f,.027f),(.02f,.018f)},Brass,16,P(q*.182f,.045f,0),Turn(Z,-q*PI/2));
-            for(int i=0;i<4;i++){ float x=.03f+.026f*i,z=.214f-.012f*i-.6f*x*x; m.Sweep(new[]{P(q*x,-.075f-.004f*i,z),P(q*x,-.115f,z-.01f)},new[]{.0052f,.0052f},Void,6); }
+            for(int i=0;i<4;i++){ float x=.03f+.026f*i,z=.236f-.02f*i-.5f*x*x; m.Sweep(new[]{P(q*x,-.075f-.004f*i,z),P(q*x,-.115f,z-.01f)},new[]{.0052f,.0052f},Void,6); }
         }
         for(int i=0;i<13;i++){ V o=C+P((i%3-1)*.012f,.19f-.004f*i,-.05f-.01f*i); float l=.3f+.012f*i,x=i%3-1; m.Sweep(new[]{o,o+P(x*.02f,.1f,-.06f),o+P(x*.035f,.04f,-l*.7f),o+P(x*.03f,-.12f,-l)},new[]{.014f,.026f,.022f,.0015f},cloth,7,.55f,null,12,2,.14f); }
     }

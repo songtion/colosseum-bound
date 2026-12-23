@@ -89,21 +89,22 @@ public partial class Cellar
         right+=P(.059f,.054f,-.04f)*stiffen;
         right=right.Lerp(P(.021f,1.618f,-3.298f),swing);
         var left=wrists[1]+P(.14f,0,.096f)*rise;
+        var bladeRotation=new Basis(Z,1.73f*(1-lift)+.398f*lift-.62f*swing)
+            *new Basis(X,-.315f*lift+2.6f*swing)
+            *new Basis(Y,-.3f+.22f*swing);
+        hands[0].Visible=t<.86f;
+        cleaver.Visible=!hands[0].Visible;
         for(int i=0;i<2;i++)
         {
             V shoulder=keeper.Transform*shoulders[i],wrist=i==0?right:left;
             V elbow=i==0 ? elbows[i].Lerp(P(-1.062f,1.373f,-4.835f),reach)
                 .Lerp(P(-1.214f,1.948f,-4.399f),lift).Lerp(P(-.537f,1.711f,-3.88f),swing)
                 : elbows[i]+P(.082f,.198f,.042f)*rise;
+            if(i==0 && cleaver.Visible) wrist=Grasp(0,bladeRotation,right,elbow);
             uppers[i].Transform=Limb(shoulders[i],elbows[i],shoulder,elbow);
             lowers[i].Transform=Limb(elbows[i],wrists[i],elbow,wrist);
             hands[i].Position=wrist-wrists[i];
         }
-        hands[0].Visible=t<.86f;
-        cleaver.Visible=!hands[0].Visible;
-        var bladeRotation=new Basis(Z,1.73f*(1-lift)+.398f*lift-.62f*swing)
-            *new Basis(X,-.315f*lift+2.6f*swing)
-            *new Basis(Y,-.3f+.22f*swing);
         cleaver.Transform=At(bladeRotation,wrists[0],right);
 
         float push=Ease(0,1.93f);

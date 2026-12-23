@@ -78,7 +78,7 @@ static class VaultStudy
                 {
                     int safety=0;
                     while(r.OffersOpen && safety++<5)r.TakeOffer(rng.Next(r.Offers.Length));
-                    if(!r.Renew(r.Remaining>=2 && r.BonusNeedsExchange?-2:-1))throw new Exception("renew");
+                    if(!r.Renew())throw new Exception("renew");
                 }
                 if(r.CanVeto && r.PendingRoyal is 1 or 2 && r.Veto())veto++;
                 r.Advance();

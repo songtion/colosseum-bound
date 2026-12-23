@@ -21,7 +21,6 @@ public partial class Game
     Reward spotlight;
     float beatAge=9, beatStrength, focusMix;
     Vector3 focusPoint;
-    ShaderMaterial screenFilter;
     bool ThrowView=>aim>=0 || tossedItem>=0 || shots.Count!=0;
     float BeatScale=>speed==1 ? 1 : speed==2 ? .68f : .42f;
     float ImpactRate
@@ -123,18 +122,6 @@ public partial class Game
         if(age>=.50f && focusMix<.01f){spotlight=null;focusMix=0;}
     }
 
-    void DrawSpotlight()
-    {
-        if(screenFilter==null)return;
-        Vector3 beam=Vector3.Zero;
-        if(!title && !pauseMenu && !help && !paused && arena.Visible && spotlight!=null && focusMix>0)
-        {
-            var center=cam.UnprojectPosition(focusPoint);
-            beam=new Vector3(center.X/1600,center.Y/900,focusMix);
-        }
-        screenFilter.SetShaderParameter("reward",beam);
-    }
-
     void DrawRewardTags()
     {
         if(phase==Phase.Betting || phase==Phase.Result && resultTime>.6f)return;
@@ -152,8 +139,8 @@ public partial class Game
             var caption=r.Label;
             string amount="+"+r.Gold+"G";
             int size=27+(int)(bump*4);
-            float left=Math.Min(149,font.GetStringSize(caption,HorizontalAlignment.Left,-1,20).X);
-            float right=Math.Min(170,font.GetStringSize(amount,HorizontalAlignment.Left,-1,size).X);
+            float left=Math.Min(149,UiForge.Face(20).GetStringSize(caption,HorizontalAlignment.Left,-1,20).X);
+            float right=Math.Min(170,UiForge.Face(size).GetStringSize(amount,HorizontalAlignment.Left,-1,size).X);
             float w=left+right+44;
             var anchor=a.Top;
             if(a.Death>=.9f)anchor=Screen(r.Actor.Pos,1.45f);
@@ -168,7 +155,7 @@ public partial class Game
                 float dx=column==0?0:(column==1?side:-side)*(w+20);
                 float dy=(j/3) switch{0=>0,1=>-43,2=>43,_=>-86};
                 var next=new Rect2(x-w/2+dx,y-21+dy,w,42);
-                if(next.Position.Y<77 || next.End.Y>=542 || next.Position.X<10 || next.End.X>1590)continue;
+                if(next.Position.Y<77 || next.End.Y>=Shelf-18 || next.Position.X<10 || next.End.X>1590)continue;
                 bool clash=false;
                 foreach(var taken in occupied)if(taken.Intersects(next)){clash=true;break;}
                 if(clash)continue;

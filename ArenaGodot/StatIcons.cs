@@ -1,150 +1,73 @@
 using Godot;
+using System;
+using V=Godot.Vector2;
 
 public partial class Game
 {
-    // The first three use the same order as Fighter.Groups. Each 16 px glyph
-    // uses 1–5 for its own shade ramp and 7–a for the shared bronze trim.
-    static readonly (Color[] Ramp,string[] Rows)[] StatGlyphs=
+    // Each 4x4 plate is read left to right. Card IDs remain the IDs in saved runs.
+    static readonly string[] IconSheets={
+        "Blades","Fortune","Blood","Abyss","Trophies","Sorcery",
+        "Arsenal","Passives","Conditions","ArtsI","ArtsII","ArtsIII",
+        "Supplies","Relics","Market","Medals",
+        "Favors","Pacts","RedNotes","Warrants"
+    };
+    readonly Texture2D[] iconTextures=new Texture2D[IconSheets.Length];
+    const int StatStart=27, WeaponStart=96, SkillStart=104, PassiveStart=112, UltimateStart=120,
+        TemperStart=128, ElementStart=136, ThreatIcon=142, BribeIcon=143, ArtStart=144,
+        SupplyStart=192, GoodsStart=227, TitleStart=244, DebtIcon=253, GoldIcon=254, TicketIcon=255;
+
+    // Perk slots 0, 1 and 10 were retired and now hold the limit, pouch and luck symbols.
+    const int PerkStart=256, ContractStart=288, ForgedIcon=310, RepeatIcon=311, SignedIcon=312,
+        DropStart=313, DoomIcon=316, TargetIcon=317, WagerIcon=318, ThrowIcon=319;
+    static int OfferIcon(Run.Offer offer)=>offer.Kind switch
     {
-        // Strength · gauntlet
-        (new Color[]{new("5e1822"),new("9d2327"),new("d7352e"),new("ff6340"),new("ffaa67")},
-        new[]{
-            "......000.......",
-            "...00056000.....",
-            "..05640540640...",
-            "..0543053043050.",
-            ".054320430420430",
-            ".043210320310320",
-            ".032010210100210",
-            ".021010000000110",
-            "..01220555443210",
-            "..0232044322110.",
-            "...02211011110..",
-            "...0122332210...",
-            "...0a99999880...",
-            "...0844333280...",
-            "...0a98778980...",
-            "....00000000...."
-        }),
-        // Agility · quill
-        (new Color[]{new("123629"),new("176040"),new("289950"),new("71db63"),new("cafa85")},
-        new[]{
-            "............000.",
-            ".....4...005550.",
-            "........0544540.",
-            "......055445430.",
-            "..5..0554453320.",
-            ".5650544453300..",
-            "..5.0544532340..",
-            "...0444533440...",
-            "...045532200....",
-            "..044a333430....",
-            "..034933200..4..",
-            "..0390230.......",
-            "...9800....45...",
-            "..98...2345.....",
-            ".a8.............",
-            "................"
-        }),
-        // Intellect · cut crystal
-        (new Color[]{new("192a76"),new("2450b0"),new("2889e3"),new("47cdff"),new("acffff")},
-        new[]{
-            ".......5........",
-            "......565....4..",
-            "..4..56445......",
-            "....5644445.....",
-            "...566555445....",
-            "..56452223545...",
-            ".5644422223345..",
-            "..54443221323...",
-            "...544322123.4..",
-            "....5432213.565.",
-            ".....53213...4..",
-            "..8...521...8...",
-            "...9...5...9....",
-            "....898.898.....",
-            "......9a9.......",
-            ".......8........"
-        }),
-        // Attack · longsword
-        (new Color[]{new("5a322c"),new("47495f"),new("748199"),new("b1c9e1"),new("e8faff")},
-        new[]{
-            ".............99a",
-            "............9559",
-            "...........96529",
-            "......9...96538.",
-            ".........96538..",
-            "........96538...",
-            "...9...96538..9.",
-            "..a98.96538.....",
-            "...a996538..9...",
-            "....a9938.......",
-            ".....a99........",
-            "....710a99......",
-            "...810..a98.....",
-            ".8910....9......",
-            ".a90............",
-            "................"
-        }),
-        // Defence · heater shield
-        (new Color[]{new("16223b"),new("284367"),new("47739c"),new("77afcd"),new("bbdef4")},
-        new[]{
-            ".......a9.......",
-            "....a9999999....",
-            ".a9985545438998.",
-            ".98544465333288.",
-            ".98534465322288.",
-            ".98433465321278.",
-            ".98455566555478.",
-            ".98444465444378.",
-            ".88433465321278.",
-            "..983346532178..",
-            "..884346532178..",
-            "...8834653218...",
-            "....88365218....",
-            ".....884318.....",
-            "......9878......",
-            ".......98......."
-        })
+        0=>CardIconIndex(offer.Arg),
+        1=>ForgedIcon, 3=>ContractStart+offer.Arg, 4=>PerkStart+10, 5=>PerkStart,
+        6=>PerkStart+1, 7=>PerkStart+offer.Arg, 8=>RepeatIcon, 9=>SignedIcon,
+        _=>DebtIcon
     };
 
-    readonly ImageTexture[] statTextures=new ImageTexture[StatGlyphs.Length];
-
-    void StatIcon(int kind,Rect2 rect)
+    static int CardIconIndex(int id)=>id switch
     {
-        pen.DrawTextureRect(statTextures[kind]??=MakeStatTexture(kind),rect,false);
+        <23=>id,
+        <Run.HighRoller=>32+id-23,
+        <=Run.Cautious=>23+id-Run.HighRoller,
+        _=>75+id-Run.Pain
+    };
+
+    Texture2D IconSheet(int index) =>
+        iconTextures[index]??=GD.Load<Texture2D>($"res://Art/Icons/{IconSheets[index]}.png");
+
+    // A small inset keeps neighbouring cells out of filtered thumbnails.
+    static Rect2 IconRegion(int index,Texture2D sheet)
+    {
+        var size=sheet.GetSize()/4;
+        return new Rect2(new V(index%4,index/4%4)*size,size).Grow(-size.X*.032f);
     }
 
-    static ImageTexture MakeStatTexture(int kind)
+    void PaintIcon(int index,Rect2 frame,Color trim,float alpha=1)
     {
-        const int side=20;
-        var (ramp,rows)=StatGlyphs[kind];
-        Color ink=new("0d090e"),shade=new("533024"),bronze=new("ae6530"),
-            gold=new("edab4f"),glint=new("ffefad"),light=new("fffbe5");
-        using var image=Image.CreateEmpty(side,side,false,Image.Format.Rgba8);
-        for(int y=0;y<side;y++)
-        for(int x=0;x<side;x++)
+        var sheet=IconSheet(index/16);
+        float side=Math.Min(frame.Size.X,frame.Size.Y);
+        float bevel=side>=64?3:side>=30?2:1;
+        var square=new Rect2(frame.GetCenter()-V.One*(side*.5f),V.One*side);
+        var inner=square.Grow(-bevel);
+        pen.DrawRect(square,new Color("090609",alpha));
+        pen.DrawTextureRectRegion(sheet,inner,IconRegion(index,sheet),new Color(1,1,1,alpha));
+        var edge=square.Grow(-.5f);
+        pen.DrawRect(edge,new Color(trim.Darkened(.32f),alpha),false,1);
+        if(side<26)return;
+        var light=new Color(trim.Lightened(.20f),alpha);
+        pen.DrawLine(edge.Position,new V(edge.End.X,edge.Position.Y),light,1);
+        pen.DrawLine(edge.Position,new V(edge.Position.X,edge.End.Y),new Color(trim,alpha),1);
+        if(side<55)return;
+        for(int i=0;i<4;i++)
         {
-            int dx=Mathf.Min(x,side-x-1),dy=Mathf.Min(y,side-y-1);
-            Color color;
-            if(dx+dy==0)color=Colors.Transparent;
-            else if(dx==0 || dy==0)color=ink;
-            else if(dx==1 || dy==1)
-                color=dx==dy?glint:y==1?gold:x==1?bronze:shade;
-            else
-            {
-                float glow=(dx+dy-4)/14f;
-                color=rows[y-2][x-2] switch
-                {
-                    '.'=>ink.Lerp(kind==3?bronze:ramp[2],glow*.49f),
-                    '0'=>ink,'6'=>light,'7'=>shade,'8'=>bronze,'9'=>gold,'a'=>glint,
-                    var c=>ramp[c-'1']
-                };
-            }
-            image.SetPixel(x,y,color);
+            var d=new V(i%2==0?1:-1,i<2?1:-1);
+            var p=edge.GetCenter()-edge.Size*d*.5f;
+            pen.DrawLine(p+new V(d.X*8,0),p+new V(0,d.Y*8),light,1.5f,true);
         }
-        // Keep hard pixel edges under the HUD's linear sampling at fractional scales.
-        image.Resize(side*4,side*4,Image.Interpolation.Nearest);
-        return ImageTexture.CreateFromImage(image);
     }
+
+    void StatIcon(int kind,Rect2 rect)=>PaintIcon(StatStart+kind,rect,Brass);
 }

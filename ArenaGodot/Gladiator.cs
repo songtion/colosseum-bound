@@ -203,7 +203,7 @@ public partial class Gladiator : Node3D
         Sculpted(f);
         foreach(int i in new[] {Head,Cape,Apron,Boot,Boot+SideStride,Fist,Fist+SideStride})
             envelope[i]=pieces[i].Hull();
-        gait=kind;clip="";hung=false;blows=kind;age=length=0;
+        gait=kind;clip="";hung=false;jolt=joltV=whip=whipV=V.Zero;blows=kind;age=length=0;
         Pose(0,0,0,0,0,0,0,0,0,false,false);
     }
 
@@ -465,10 +465,12 @@ public partial class Gladiator : Node3D
     // it, and a slower follow-through after it.
     float strike,turns,freeze;
     bool released,flowing;
+    float nodShake;
     public bool Channelling=>clip is "whirl" or "flurry" or "jabs" or "kneel" && age<length;
     public void React(string key,float direction=1f,float hold=0,bool art=false)
     {
         if(clip=="roll" || (key=="stagger" && clip=="backstep")) return;
+        if(key=="stagger") struck=true;
         length=key switch {
             "roll"=>.50f, "backstep"=>.36f, "parry"=>.28f, "guard"=>.38f,
             "stagger"=>.35f, "heavy"=>.66f, "thrust"=>.45f, "cast"=>.58f,
@@ -505,7 +507,11 @@ public partial class Gladiator : Node3D
         V x=up.Cross(forward).Normalized();
         return new Basis(x,up,x.Cross(up));
     }
-    void Set(int index,V pos,Basis frame)=>bones[index].Transform=new Transform3D(painted==null?frame:frame*Basis.FromScale(fit[index]),pos);
+    void Set(int index,V pos,Basis frame)
+    {
+        bones[index].Transform=new Transform3D(painted==null?frame:frame*Basis.FromScale(fit[index]),pos);
+        if(painted!=null && index is Fist or Fist+SideStride) hands[index==Fist?0:1].Basis=Basis.Identity;
+    }
     static Basis Stretch(Basis frame,float length)=>new(frame.X,frame.Y*length,frame.Z);
 
     // Analytic two-link IK with pole direction. A planted foot remains planted
@@ -560,11 +566,11 @@ public partial class Gladiator : Node3D
         float thrust=clip is "thrust" or "riposte"?Ease(.14f,.47f,t)*(1-Ease(.62f,1,t)):0;
         float Span(float a,float b,float c,float d)=>Ease(a,b,t)*(1-Ease(c,d,t));
         float Arc(float from,float span)=>Sin(PI*Math.Clamp((t-from)/span,0,1));
-        float hop=0,crouch=0,vanish=0,kick=0,knee=0,roar=0,sky=0,lunge=0,alt=0,rise=0,coil=0;
+        float hop=0,crouch=0,vanish=0,kick=0,knee=0,roar=0,sky=0,lunge=0,alt=0,rise=0,coil=0,fan=0,fanned=0,other=0,tuck=0;
         switch(clip)
         {
             case "leap":
-                coil=Span(0,.14f,.16f,.3f); hop=1.9f*Arc(.18f,.46f);
+                coil=Span(0,.14f,.16f,.3f); hop=1.9f*Arc(.18f,.46f); tuck=Span(.2f,.34f,.5f,.62f);
                 raise=Span(.2f,.42f,.55f,.64f); cut=Span(.55f,.64f,.82f,1);
                 crouch=.2f*coil+.24f*Span(.6f,.66f,.8f,1);
                 break;
@@ -591,12 +597,17 @@ public partial class Gladiator : Node3D
             case "flurry": case "jabs":
                 float beat=t>.2f?Sin(PI*(clip=="jabs"?4:5)*(t-.2f)/.8f):0;
                 coil=Span(0,.12f,.15f,.2f); alt=beat;
-                if(clip=="jabs") thrust=Abs(beat); else cut=Abs(beat);
+                if(clip=="jabs"){ if(kind==4 && beat<0) other=-beat; else thrust=Abs(beat); lunge=.35f*Abs(beat); }
+                else
+                {
+                    // Cuts from right to left and straight back again, the hips leading each one.
+                    fanned=Span(.08f,.2f,.9f,1); fan=t<.2f?1:Cos(PI*5*(t-.2f)/.8f); alt=0; crouch=.07f*fanned; hop=.05f*Abs(beat);
+                }
                 break;
             case "roar": roar=Span(.15f,.45f,.75f,1); crouch=.14f*Span(0,.15f,.2f,.42f); break;
             case "launch":
                 coil=Span(0,.3f,.4f,.5f); crouch=.26f*Span(0,.3f,.42f,.52f);
-                rise=Span(.42f,.54f,.8f,1); hop=.42f*Arc(.46f,.4f);
+                rise=Span(.42f,.54f,.8f,1); hop=.42f*Arc(.46f,.4f); tuck=.45f*Span(.48f,.6f,.7f,.84f);
                 break;
             case "kick": hop=.62f*Arc(.25f,.5f); kick=Span(.35f,.58f,.7f,.9f); break;
             case "throw":
@@ -620,6 +631,7 @@ public partial class Gladiator : Node3D
             crouch+=.07f*snap+.06f*settle;
         }
         float quick=clip==""?Ease(1,.78f,swing)*Ease(0,.68f,swing):0;
+        if(roar>0) nodShake=.05f*roar*Sin(age*58); else nodShake=0;
         float swingStrike=Max(cut,quick);
         float attack=Max(thrust,swingStrike);
         float set=clip=="" && windup>0 ? .21f+.79f*Ease(1,.15f,windup):coil;
@@ -635,31 +647,36 @@ public partial class Gladiator : Node3D
         float leap=.28f*backstep+.17f*spin+.1f*sidestep+hop;
         float sneak=kind==3?.35f:kind==0?.327f:kind==4?.184f:kind==6?.108f:.00f;
         float breath=Sin(clock*3+kind*2.7f);
-        gait+=dt*(6+move*5);
+        var walk=Walks[kind]; gait+=dt*(6+move*5)/Mathf.Lerp(1,walk.Step,move);
         float stride=move*(1-curl)*(1-attack)*(1-defend)*(1-fall);
         float sway=Sin(gait)*stride;
-        float h=.939f-.22f*sneak+.012f*breath-.065f*move+.046f*Abs(sway)
+        float h=.939f-.22f*sneak+.015f*breath-(.050f+walk.Sink)*move-.052f*walk.Bounce*Abs(sway)
             -.09f*attack-.083f*defend-.046f*set-.065f*stagger-crouch;
         float rest=(1-stride)*(1-fall)*Sin(clock*.83f+kind*1.9f);
-        V pelvis=new(.046f*sway+.014f*rest-.085f*sign*sidestep,h+.022f*stride*Cos(2*gait),.269f*attack-.098f*set-.131f*flinch-.094f*backstep+.12f*snap);
-        float twist=.125f+.05f*rest+.19f*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin+.45f*alt-.5f*rise+.32f*snap;
-        float lean=.064f+sneak+.132f*stride+.27f*attack+.092f*defend-.222f*backstep-.51f*flinch-.34f*raise
+        V pelvis=new(.052f*walk.Roll*sway+.030f*rest-.085f*sign*sidestep,h+.018f*walk.Bounce*stride*Cos(2*gait),.269f*attack-.098f*set-.131f*flinch-.094f*backstep+.12f*snap);
+        float twist=.125f+.07f*rest+.27f*walk.Twist*sway+.44f*attack-.61f*set-.4f*raise-.37f*defend+.31f*spin+.45f*alt-.5f*rise+.32f*snap-.62f*fan*fanned-.44f*other;
+        float lean=.064f+sneak+walk.Lean*stride+.035f*walk.Bounce*stride*Cos(2*gait+.6f)+.27f*attack+.092f*defend-.222f*backstep-.51f*flinch-.34f*raise
             +.38f*lunge-.42f*roar-.62f*kick-.2f*sky-.3f*rise+.5f*crouch+.16f*snap+.07f*settle;
         lean=Mathf.Lerp(lean,1.36f,curl);
-        float tilt=-.042f*sway+.19f*sidestep+.125f*sign*parry+.22f*stagger;
+        float tilt=-.085f*walk.Roll*sway+.022f*rest+.19f*sidestep+.125f*sign*parry+.22f*stagger;
         float nod=0;
         if(actWeight>0)
         {
-            pelvis=pelvis.Lerp(new V(0,.939f-.22f*sneak,0)+At(k=>k.Hip),actWeight);
-            twist=Mathf.Lerp(twist,At(k=>k.Twist),actWeight); lean=Mathf.Lerp(lean,At(k=>k.Lean)+.6f*sneak,actWeight);
-            tilt=Mathf.Lerp(tilt,At(k=>k.Tilt),actWeight); nod=At(k=>k.Nod)*actWeight;
+            float drive=Drive[kind]; pelvis=pelvis.Lerp(new V(0,.939f-.22f*sneak,0)+At(k=>k.Hip)*new V(drive,Mathf.Lerp(1,drive,.5f),drive),actWeight);
+            twist=Mathf.Lerp(twist,At(k=>k.Twist)*drive,actWeight); lean=Mathf.Lerp(lean,At(k=>k.Lean)*Mathf.Lerp(1,drive,.6f)+.6f*sneak,actWeight);
+            tilt=Mathf.Lerp(tilt,At(k=>k.Tilt)*drive*1.3f,actWeight); nod=At(k=>k.Nod)*actWeight;
         }
+        // A blow runs through the whole body on top of whatever it is doing.
+        Rattle(dt,hit,struck,actWeight>0 && actDown);
+        float give=(1-curl)*(1-fall);
+        pelvis+=new V(.10f*jolt.Z,-.10f*Abs(jolt.X)-.05f*Max(0,jolt.Y),-.16f*jolt.X)*give;
+        lean+=(-.52f*jolt.X+.30f*jolt.Y)*give; twist+=.62f*jolt.Z*give; tilt+=-.34f*jolt.Z*give;
         Basis core=Roll(tilt)*Pitch(lean)*Yaw(twist);
-        Basis waist=Yaw(twist*.38f);
+        Basis waist=Yaw(twist*.38f-.30f*walk.Twist*sway)*Roll(.07f*walk.Roll*sway);
         V crown=pelvis+core*new V(0,.786f,.045f+.028f*sneak);
         Set(Chest,pelvis,core);
         Set(Hips,pelvis,waist);
-        Set(Head,crown,Yaw(twist*.23f+.1f*rest)*Pitch(.021f+nod+lean*.33f+.97f*curl-.09f*raise-.12f*flinch-.45f*roar-.3f*sky)*Roll(tilt*.45f));
+        Set(Head,crown,Yaw(twist*.23f+.20f*rest-.10f*walk.Twist*sway+.55f*whip.Z*give)*Pitch(.021f+nod+lean*.33f-.62f*whip.X*give+.30f*whip.Y*give-.03f*walk.Bounce*stride*Cos(2*gait+.2f)+.97f*curl-.09f*raise-.12f*flinch-.45f*roar-.3f*sky+nodShake)*Roll(tilt*.45f-.38f*whip.Z*give));
         float flap=.03f+.047f*breath+.35f*stride+.53f*spin+.18f*attack;
         flap+=.3f*lean*(1-curl)*(1-fall)+.12f*fall;
         float hem=-.163f-.26f*attack-.14f*stride;
@@ -673,18 +690,20 @@ public partial class Gladiator : Node3D
         for(int side=-1;side<=1;side+=2)
         {
             int i=side==-1?0:SideStride;
-            float stretch=side*Sin(gait)*.331f*stride;
-            float up=Max(0,side*Cos(gait))*.194f*stride;
+            float stretch=side*Sin(gait)*.350f*walk.Step*stride;
+            float up=Max(0,side*Cos(gait))*.194f*walk.Lift*stride;
             V foot=new(side*(.237f*bulk+.1f*sneak+.055f*defend),.11f+up,
                 side*(.182f*(1-stride)-.102f*set-.083f*defend)+stretch);
             foot.Z+=side<0?.241f*attack:.129f*attack;
-            foot+=side<0?new V(.1f,.66f,.9f)*kick+new V(0,.56f,.2f)*knee:new V(0,.3f,-.34f)*kick;
+            foot+=side<0?new V(.1f,.82f,1.0f)*kick+new V(0,.56f,.2f)*knee:new V(0,.3f,-.34f)*kick;
             foot.Z+=side*-.3f*lunge;
+            foot+=(side<0?new V(.02f,.20f,-.30f):new V(-.02f,.46f,.12f))*tuck;   // legs drawn up in the air, one ahead of the other
+            if(side<0 && flinch>0) foot+=new V(-.05f,.10f*Sin(PI*Min(1,2.2f*t)),-.24f)*(clip=="stagger"?flinch:0);   // the back foot catches the weight
             foot+=new V(.09f*side*fall,.171f*backstep*(side<0?1:.2f),-.198f*spin*side);
             float heel=stride*(.62f*Max(0,side*Cos(gait))*Max(0,-side*Sin(gait))-.2f*Max(0,side*Sin(gait)));
             if(actWeight>0)
             {
-                V planted=new V(side*(.237f*bulk+.1f*sneak),.11f,side*.182f)+At(k=>side<0?k.FootR:k.FootL);
+                V planted=new V(side*(.237f*bulk+.1f*sneak),.11f,side*.182f)+At(k=>side<0?k.FootR:k.FootL)*new V(1,1.2f,Drive[kind]);
                 foot=foot.Lerp(planted,actWeight); heel=Mathf.Lerp(heel,side<0?At(k=>k.Heel):0,actWeight);
             }
             foot.Y+=.1f*Max(0,heel);
@@ -696,16 +715,17 @@ public partial class Gladiator : Node3D
 
         // Weapon arcs and hand constraints. Both hands follow the same rigid
         // shaft on long weapons rather than being posed independently.
-        V right=new(-.427f*bulk,.09f+.034f*breath,.416f+.16f*sneak+.101f*sway);
-        V left=new(.424f*bulk,.092f+.037f*breath,.426f+.128f*sneak-.101f*sway);
+        V right=new(-.427f*bulk,.09f+.034f*breath,.416f+.16f*sneak+.20f*walk.Arms*sway);
+        V left=new(.424f*bulk,.092f+.037f*breath,.426f+.128f*sneak-.20f*walk.Arms*sway);
+        float dip=stride*Cos(2*gait+.9f); right.Y+=.030f*walk.Bounce*dip+.05f*walk.Arms*Max(0,sway); left.Y+=.030f*walk.Bounce*dip+.05f*walk.Arms*Max(0,-sway);
         V blade=kind switch {
-            0=>new(-.033f,-.56f,1f), 1=>new(-.73f,.55f,-.499f),
-            2=>new(-.75f,.51f,.63f), 3=>new(-.48f,-.51f,.84f),
-            4=>new(-.776f,-.309f,-.463f), 5=>new(.122f,-.157f,.95f),
+            0=>new(-.12f,.30f,1f), 1=>new(-.73f,.55f,-.499f),
+            2=>new(-.75f,.51f,.63f), 3=>new(-.42f,.20f,.88f),
+            4=>new(-.66f,.34f,.42f), 5=>new(.10f,.42f,.90f),
             6=>new(-.921f,.282f,.238f), _=>new(-.105f,1,.086f)};
-        V second=kind==4?new(.71f,-.28f,.55f):V.Up;
+        V second=kind==4?new(.50f,.46f,.66f):V.Up;
         if(TwoHands) right=new(-.228f,.25f+.022f*breath,.456f+.053f*sway);
-        if(kind==1) right=new(-.393f,.403f+.017f*breath,.184f+.046f*sway);
+        if(kind==1) right=new(-.37f,.29f+.017f*breath,.36f+.046f*sway);
         if(kind==5) left=new(.319f,.32f,.574f);
         if(kind==7) left=new(.434f,.368f,.563f);
         right+=set*new V(-.138f,.124f,-.329f);
@@ -739,6 +759,13 @@ public partial class Gladiator : Node3D
         blade=blade.Lerp(new V(.72f,.63f,.047f),defend);
         left=left.Lerp(new(.107f,.476f,.681f),defend);
         second=second.Lerp(new V(-.586f,.81f,.08f),kind==4?defend:0);
+        if(other>0){ left=left.Lerp(new V(.061f,.418f,1.03f),other); second=second.Lerp(new V(0,.048f,1),other); }
+        if(fanned>0)
+        {
+            right=right.Lerp(new V(-.06f-.44f*fan,.36f+.20f*fan,.60f+.16f*(1-fan*fan)),fanned); blade=blade.Lerp(new V(-.95f*fan,.20f+.35f*fan,.80f-.45f*Abs(fan)),fanned);
+            if(kind==4){ left=left.Lerp(new V(.10f+.40f*fan,.36f-.20f*fan,.52f+.14f*(1-fan*fan)),fanned); second=second.Lerp(new V(.95f*fan,.20f-.35f*fan,.80f-.45f*Abs(fan)),fanned); }
+            else left=left.Lerp(new V(.50f,.34f+.08f*fan,.10f+.16f*fan),kind==5?.35f*fanned:fanned);
+        }
         V edge=V.Back,edge2=V.Back;
         if(actWeight>0)
         {
@@ -754,10 +781,14 @@ public partial class Gladiator : Node3D
         }
         right+=flinch*new V(-.19f,-.023f,-.31f);
         left+=flinch*new V(.12f,.112f,-.29f);
-        right=right.Lerp(new(-.31f,.038f,.427f),curl);
-        left=left.Lerp(new(.31f,.041f,.427f),curl);
-        blade=blade.Lerp(V.Left,curl);
-        second=second.Lerp(V.Right,curl);
+        // Hands trail the body they hang from; the weapon drags behind them.
+        if(actWeight<1){ float loose=(1-actWeight)*(1-attack); blade=blade.Normalized()+new V(.10f*walk.Arms*sway,.10f*walk.Bounce*dip,0)*loose; second=second.Normalized()+new V(.10f*walk.Arms*sway,.10f*walk.Bounce*dip,0)*loose; }
+        right+=(new V(-.12f,.10f,-.16f)*Max(0,whip.X)+new V(.10f*whip.Z,-.06f*Max(0,whip.Y),.05f*whip.Y))*give; left+=(new V(.14f,.16f,-.12f)*Max(0,whip.X)+new V(.10f*whip.Z,-.06f*Max(0,whip.Y),.05f*whip.Y))*give;
+        blade+=new V(.30f*whip.Z,.45f*whip.X,-.10f*Abs(whip.X))*give; second+=new V(.30f*whip.Z,.45f*whip.X,-.10f*Abs(whip.X))*give;
+        right=right.Lerp(new(-.34f,-.20f,.36f),curl);
+        left=left.Lerp(new(.34f,-.20f,.36f),curl);
+        blade=blade.Lerp(new V(-.55f,.35f,.75f),curl);
+        second=second.Lerp(new V(.55f,.35f,.75f),curl);
         right=right.Lerp(new(-.655f,.021f,-.089f),fall);
         left=left.Lerp(new(.628f,.072f,.119f),fall);
         blade=blade.Lerp(V.Left,fall);
@@ -769,15 +800,18 @@ public partial class Gladiator : Node3D
             left=right-main.Y*(kind==2?.41f:.32f);
             off=main;
         }
-        Set(Fist,pelvis+right,main);
-        Set(Fist+SideStride,pelvis+left,off);
         for(int side=-1;side<=1;side+=2)
         {
             V wrist=pelvis+(side<0?right:left);
             // Shoulders ride up with raised arms.
             float reach=Math.Clamp((side<0?right:left).Y-.45f,0,.5f)*(1-curl)*(1-fall);
-            V shoulder=pelvis+core*new V(side*(.296f-.05f*reach)*bulk,.477f+.12f*reach,.012f);
-            Limb(Arm+(side<0?0:SideStride),shoulder,wrist,new V(side*.53f,-.74f,-.53f),.381f);
+            V shoulder=pelvis+core*new V(side*(.296f-.05f*reach)*bulk*Broad,.477f+.12f*reach,.012f);
+            if(side<0) main=Grasp(side,wrist,main,shoulder,new V(side*.53f,-.74f,-.53f),core);
+            else
+            {
+                if(TwoHands){ wrist=pelvis+right-main.Y*(kind==2?.41f:.32f); off=main; }
+                Grasp(side,wrist,off,shoulder,new V(side*.53f,-.74f,-.53f),core,TwoHands || kind==5);
+            }
         }
 
         // Whole-body movement about the tucked centre of mass. The clip does

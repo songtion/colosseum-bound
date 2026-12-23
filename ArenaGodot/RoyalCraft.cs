@@ -36,6 +36,7 @@ internal sealed class RoyalCraft
         =>m.Box(P(x,y,z),P(w,h,d),tint);
     public static void Loop(Part m,V p,V axis1,V axis2,float radius,uint tint,int sides=16)
     {
+        if(HeroModels.Enabled){ m.Hoop(p,axis1,axis2,radius,tint,sides); return; }
         V prev=p+axis1;
         for(int i=1;i<=sides;i++)
         {
@@ -53,6 +54,7 @@ internal sealed class RoyalCraft
         {
             V v=At((i+1f)/count)-At((float)i/count),axis=v.Normalized();
             V u=axis.Cross(Abs(axis.Z)<.93f?Z:X).Rotated(axis,i%2==0?.12f:1.54f).Normalized();
+            if(HeroModels.Enabled){ m.Hoop(At((i+.5f)/count),v*.79f,u*size*.47f,size*.145f,i%4==0?Brass:Steel,8,2.6f); continue; }
             Loop(m,At((i+.5f)/count),v*.81f,u*size*.55f,size*.153f,i%4==0?Brass:Steel,8);
         }
     }

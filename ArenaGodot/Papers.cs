@@ -59,7 +59,6 @@ public partial class Game
                 case PBox: DrawPawnBox(hot);break;
                 case PNote: DrawNote(p.Index,hot);break;
                 case PCard: DrawDeskCard(p.Index,hot);break;
-                case PSlip: DrawSlip(hot);break;
                 case PContract: DrawContract();break;
             }
         }

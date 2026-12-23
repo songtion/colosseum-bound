@@ -504,7 +504,7 @@ static class Extra
     }
     static bool Sign(Run r)
     {
-        if (!r.Renew(r.Remaining >= 2 && r.BonusNeedsExchange ? -2 : -1)) return false;
+        if (!r.Renew()) return false;
         Check(r.Phase==Phase.Shop, "renewal leaves the player at the desk");
         r.Advance();
         return r.Phase == Phase.Betting;
@@ -521,7 +521,7 @@ static class Extra
     {
         Check(Run.Deals.Length == 22 && Run.Deals.All(d => d.Name.Length > 0 && d.Line.Length > 0) &&
             Run.CashGain.Zip(Run.CashDebt).All(p => p.Second > p.First) &&
-            new[] { Run.CashGain, Run.CashDebt, Run.BloodDebt, Run.HitGain, Run.HitDebt, Run.UsuryDebt, Run.PactDebt, Run.ExtendDebt }.All(t => t.Length == Run.Debts.Length),
+            new[] { Run.CashGain, Run.CashDebt, Run.HitGain, Run.HitDebt, Run.UsuryDebt, Run.PactDebt, Run.ExtendDebt }.All(t => t.Length == Run.Debts.Length),
             "deal tables");
         // No notes while the pact is unpaid.
         var early = Shop(1, 50);
@@ -600,15 +600,6 @@ static class Extra
         Check(cash.DealDebt == Run.CashDebt[1] && cash.Due == next + Run.CashDebt[1], "deal debt lost on restore");
         Reject(cash.Capture() with { Due = int.MaxValue }, "out of bounds debt");
 
-        var blood = Deal(Run.BloodCard, 10, new[] { 13 });
-        var target = blood.BloodTarget();
-        Check(target.Slot < 0 && Run.Rare(target.Id) && blood.Offers[2].Gain.Contains(Run.Traits[target.Id].Name), "blood card names its card");
-        Check(blood.TakeOffer(2) && blood.Cards.Count == 1 && Sign(blood) && blood.LevelOf(target.Id) == 1 && blood.Cards.Count == 2 &&
-            blood.Due == next + Run.BloodDebt[1], "blood card");
-        var packed = Deal(Run.BloodCard, 10, new[] { 0, 1, 2, 3, 10 });
-        var low = packed.BloodTarget();
-        Check(low.Slot == 4 && packed.TakeOffer(2) && Sign(packed) && packed.LevelOf(10) == 2 && packed.Cards.Count == 5, "blood card on a full rack");
-
         // Double or nothing on the first match of the pact.
         foreach (bool live in new[] { true, false })
         {
@@ -655,8 +646,9 @@ static class Extra
         }
         Check(fell > 0 && stood > 0, "hit list coverage");
 
-        // Usury is retired with savings interest: it is never offered.
-        for (int seed = 0; seed < 200; seed++) Check(new Run(seed).Offers.All(o => !o.Red || o.Arg != Run.Usury), "usury offered");
+        // Usury is retired with savings interest, the bloody card with every card handed out at renewal.
+        for (int seed = 0; seed < 200; seed++)
+            Check(Shop(seed, 0).Offers.All(o => !o.Red || o.Arg is not (Run.Usury or Run.BloodCard)), "retired note offered");
 
         // The blood pact triples kill payments for the whole pact.
         var pact = Deal(Run.BloodPact, 10, new[] { 3 });
@@ -680,7 +672,7 @@ static class Extra
         more = With(more, more.Due);
         Check(more.Repay() && more.OffersOpen && Sign(more) && !more.Extended && !more.Bloody && more.DealDebt == 0 &&
             more.Remaining == Run.Term - 1 && more.Round == 2, "clause kept after renewal");
-        Console.WriteLine("Notes OK | three notes a pact, redraw, repeat seal, chains, pocket, clauses: lump sum, blood card, double life, hit list, blood pact, extension");
+        Console.WriteLine("Notes OK | three notes a pact, redraw, repeat seal, chains, pocket, clauses: lump sum, double life, hit list, blood pact, extension");
     }
 
     public static void TestSavings()

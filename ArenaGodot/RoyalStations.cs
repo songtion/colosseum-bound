@@ -231,6 +231,7 @@ internal sealed class RoyalStation
                 foreach(int d in Sides)
                 {
                     var hub=P(.784f*s,.324f,d*.467f);
+                    if(HeroModels.Enabled){ Wheel(m,hub,d); continue; }
                     Loop(m,hub,X*.293f,Y*.293f,.043f,Leather,14);
                     Loop(m,hub,X*.324f,Y*.324f,.019f,Steel,14);
                     for(int j=0;j<8;j++)Bar(m,hub,hub+Circle(Tau*j/8)*.285f,.022f,Wood);
@@ -417,10 +418,14 @@ internal sealed class RoyalStation
         }
         Beam(m,0,1.106f,.047f,1.88f,.099f,1,Wood);
         Beam(m,0,1.092f,.563f,1.92f,.057f,.064f,Brass);
+        if(HeroModels.Enabled) Bookie();
+        else
+        {
         m.Orb(P(-.084f,1.698f,-.309f),P(.23f,.264f,.191f),Cloth,10);
         m.Orb(P(-.086f,1.661f,-.188f),P(.166f,.157f,.084f),Night);
         foreach(int s in Sides)m.Orb(P(-.086f+s*.057f,1.69f,-.108f),P(.023f,.007f,.007f),Hot);
         m.Tube(P(-.083f,1.148f,-.397f),P(-.08f,1.555f,-.349f),.372f,.202f,Cloth);
+        }
         // Tokens and a pair of dice.
         for(int j=0;j<13;j++)
         {
@@ -433,27 +438,46 @@ internal sealed class RoyalStation
             m.Box(centre,V3.One*.109f,Bone);
             for(int i=-1;i<=1;i++)
             {
-                Stud(m,centre+P(.03f*i,.03f*i,.054f),.01f,Night);
-                Stud(m,centre+P(.03f*i,.054f,.03f*i),.01f,Blood);
+                m.Orb(centre+P(.027f*i,.027f*i,.0545f),P(.0105f,.0105f,.0026f),Night,12,5);
+                m.Orb(centre+P(.027f*i,.0545f,.027f*i),P(.0105f,.0026f,.0105f),Blood,12,5);
             }
         }
         var offer=new Part();
-        offer.Tube(P(-.232f,.126f,-.416f),P(-.078f,.084f,-.029f),.117f,.06f,Cloth);
-        offer.Orb(P(-.07f,.083f,0),P(.1f,.048f,.08f),0x845240);
+        // Both forearms come out of the dark; the hands themselves are sculpted (HeroGrip.cs).
+        foreach(int s in Sides)
+        {
+            V3 elbow=P(s*.25f,.15f,-.44f),cuff=P(s<0?-.092f:.226f,.088f,s<0?-.062f:-.142f),d=(cuff-elbow).Normalized();
+            offer.Tube(elbow,cuff,.112f,.062f,Cloth); offer.Tube(cuff-d*.022f,cuff+d*.004f,.067f,.066f,Leather); offer.Tube(cuff-d*.004f,cuff+d*.006f,.052f,.052f,Night);
+        }
         Beam(offer,0,.046f,.168f,.416f,.013f,.274f,Bone);
         for(int i=0;i<4;i++)Beam(offer,-.027f,.054f,.095f+i*.042f,.24f-(i%2)*.046f,.006f,.008f,Leather);
         Bar(offer,P(.135f,.05f,.168f),P(.135f,.067f,.168f),.045f,Wine,9);
-        for(int i=0;i<4;i++)
-        {
-            V3 a=P(-.135f+i*.042f,.082f,.035f),b=a+P(.013f,.011f,.087f+i*.006f);
-            Bar(offer,a,b,.021f,0xae7755);Bar(offer,b,b+P(.009f,-.028f,.042f),.018f,0xac6950);
-            if(i==2)Bar(offer,b,b-Z*.017f,.023f,Gold);
-        }
         motion=craft.Put(root,"FoldedWager",offer);
+        // One hand holds the contract down, the other stays by his winnings.
+        var skin=HeroModels.Finish(); skin.SetShaderParameter("drawn",HeroModels.Drawn); var hands=HeroModels.Parts("hand-rest");
+        foreach(int s in Sides)
+        {
+            var mesh=hands[s<0?"R":"L"]; var lie=HeroHands.Settle(mesh,s,.78f); var at=s<0?P(-.066f,.054f,.066f):P(.206f,-.006f,-.012f);
+            motion.AddChild(new MeshInstance3D{Name=s<0?"RightHand":"LeftHand",Mesh=mesh,MaterialOverride=skin,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,Transform=new Transform3D(new Basis(Y,s<0?.10f:-.16f),at)*lie});
+        }
         var shutter=new Part();
         for(int i=0;i<5;i++)Beam(shutter,0,.081f+i*.161f,0,1.336f,.15f,.055f,Ash);
         foreach(int s in Sides)Beam(shutter,s*.52f,.398f,.029f,.056f,.82f,.037f,Rust);
         work=craft.Put(root,"Shutter",shutter);
+    }
+
+    // His face keeps to the shade of the hood; the eyes catch the lantern.
+    Node3D bookie;
+    void Bookie()
+    {
+        bookie=Group(root,"Bookie",P(-.084f,1.715f,-.335f));
+        void Put(Mesh mesh,ShaderMaterial paint,float size,V3 at)=>bookie.AddChild(new MeshInstance3D{Mesh=mesh,MaterialOverride=paint,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,Scale=V3.One*size,Position=at});
+        var cloth=HeroModels.Finish(); cloth.SetShaderParameter("drawn",HeroModels.Drawn);
+        Put(HeroModels.Parts("bookie-0")["Body"],cloth,1,V3.Zero);
+        static V3 Tone(uint c)=>new((c>>16&255)/255f,(c>>8&255)/255f,(c&255)/255f);
+        var skin=HeroModels.Finish(); skin.SetShaderParameter("drawn",HeroModels.Drawn); skin.SetShaderParameter("tone_skin",Tone(0x4a3128)); skin.SetShaderParameter("tone_hair",Tone(0x2a1d18)); skin.SetShaderParameter("tone_eye",Tone(0xffa82e)); skin.SetShaderParameter("eye_glow",1f);
+        Put(HeroModels.Parts("face-c-07")["Head"],skin,1.06f,P(0,-.018f,.010f));
+        Put(HeroModels.Parts("hair-m-Hood-Waves")["Head"],skin,1.06f,P(0,-.018f,.010f));
     }
 
     void Cart(Part still,SponsorHand goods)
@@ -469,6 +493,7 @@ internal sealed class RoyalStation
             for(int i=-1;i<=1;i+=2)
             {
                 V3 hub=P(s*.778f,.327f,i*.556f);
+                if(HeroModels.Enabled){ Wheel(m,hub,i); continue; }
                 Loop(m,hub,X*.287f,Y*.287f,.052f,Leather,14);
                 Loop(m,hub,X*.326f,Y*.326f,.026f,Steel,14);
                 for(int j=0;j<8;j++)Bar(m,hub,hub+Circle(Tau*j/8)*.286f,.022f,Wood);
@@ -528,6 +553,22 @@ internal sealed class RoyalStation
                 Beam(still,.783f*s,.011f,.158f+j*.15f,.053f,.012f,.103f,Leather);
     }
 
+    // A cart wheel: bent rim between two iron tyres, tapered spokes and a turned hub.
+    static void Wheel(Part m,V3 hub,int side)
+    {
+        Loop(m,hub,X*.284f,Y*.284f,.036f,Wood,14);
+        foreach(int z in Sides){ Loop(m,hub+Z*(z*.022f),X*.312f,Y*.312f,.017f,Steel,14); Loop(m,hub+Z*(z*.026f),X*.258f,Y*.258f,.008f,Brass,14); }
+        for(int j=0;j<10;j++)
+        {
+            var ray=Circle(Tau*(j+.5f)/10); var end=hub+ray*.262f;
+            m.Tube(hub+ray*.052f,hub+ray*.150f,.027f,.017f,Wood); m.Tube(hub+ray*.150f,end,.017f,.024f,Wood);
+            Stud(m,hub+ray*.284f+Z*(side*.038f),.010f,Steel);
+        }
+        m.Tube(hub-Z*.070f,hub+Z*.070f,.076f,.076f,Leather,20);
+        foreach(int z in Sides){ Loop(m,hub+Z*(z*.062f),X*.078f,Y*.078f,.012f,Brass,14); m.Tube(hub+Z*(z*.070f),hub+Z*(z*.098f),.052f,.034f,Iron,16); }
+        Stud(m,hub+Z*(side*.100f),.026f,Gold);
+    }
+
     void Bell(Part m)
     {
         Beam(m,0,.113f,0,1.765f,.226f,1.143f,Stone);
@@ -551,9 +592,15 @@ internal sealed class RoyalStation
         Loop(casting,-Y*.07f,X*.136f,Y*.148f,.046f,Gold);
         float[] radii={.155f,.306f,.365f,.382f,.409f,.491f,.582f,.594f,.544f};
         float[] heights={-.18f,-.242f,-.358f,-.6f,-.838f,-.982f,-1.069f,-1.117f,-1.154f};
-        for(int i=1;i<radii.Length;i++)
+        if(HeroModels.Enabled)
+        {
+            // One casting: shoulder, waist and a flared sound bow, with the mouth cut dark.
+            casting.Turned(V3.Zero,new[]{(-.150f,.020f),(-.166f,.120f),(-.205f,.235f),(-.262f,.318f),(-.358f,.362f),(-.600f,.384f),(-.838f,.418f),(-.965f,.486f),(-1.050f,.566f),(-1.100f,.600f),(-1.135f,.592f),(-1.156f,.556f),(-1.150f,.500f)},Brass,18,52);
+            foreach(var(y,r,w) in new[]{(-.300f,.342f,.020f),(-.392f,.370f,.013f),(-.838f,.422f,.017f),(-.880f,.440f,.012f),(-1.108f,.602f,.024f)})Loop(casting,Y*y,X*r,Z*r,w,Gold,18);
+        }
+        else for(int i=1;i<radii.Length;i++)
             casting.Tube(Y*heights[i-1],Y*heights[i],radii[i-1],radii[i],i==7 || i==3?Gold:Brass,18);
-        foreach(int i in new[]{1,2,4,5,6})
+        if(!HeroModels.Enabled)foreach(int i in new[]{1,2,4,5,6})
             Loop(casting,Y*heights[i],X*radii[i],Z*radii[i],.017f,Gold,18);
         Bar(casting,-Y*1.151f,-Y*1.165f,.483f,Night,18);
         for(int i=0;i<16;i++)
@@ -705,6 +752,8 @@ internal sealed class RoyalStation
             case 1:
                 motion.Position=P(0,1.17f+warm*.008f*breath,-.31f+.491f*warm);
                 work.Position=P(0,1.162f+.823f*warm,.06f);
+                // He leans toward whoever stops at the window, and breathes.
+                if(bookie!=null){ bookie.Position=P(-.084f,1.715f+.004f*breath,-.355f+.03f*warm); bookie.Rotation=P(.05f*warm+.008f*breath,.05f*Sin(.7f*time),.02f*Sin(.9f*time)); }
                 break;
             case 2:
                 motion.Position=Z*(-.272f*(1-warm)-.111f*(1-Mathf.SmoothStep(0,.596f,arrival)));

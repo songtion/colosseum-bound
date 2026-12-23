@@ -33,7 +33,7 @@ public static class HeroPaladin
         {
             string L=s<0?"R":"L";
             Thigh(New(L+"Thigh"),s); Shin(New(L+"Shin"),s); Boot(New(L+"Boot"),s);
-            Arm(New(L+"Arm")); Bracer(New(L+"Bracer")); Fist(New(L+"Fist"),s);
+            Arm(New(L+"Arm")); Bracer(New(L+"Bracer")); Fist(New(L+"Fist"),s); HeroHands.Open(New(L+"Open"),s,Leather,null,1.08f);
         }
         if(whole) Hammer(parts["RFist"]);
         return parts;
@@ -53,10 +53,10 @@ public static class HeroPaladin
                 -.012f*Bell(v-.36f,.035f)*Smooth(.02f,.06f,Abs(x))+.012f*Bell(v-.15f,.1f));
             return P(x,y+.012f*c*(1-v),z);
         }
-        m.Shell(Cuirass,76,30,.012f,Steel,mid,true,"v0 v1",.036f,.014f,Gold);
+        var shell=m.Plate(Cuirass,14,5,.013f,Steel,mid,true,"v0 v1",.04f,.016f,Gold);
         foreach(int s in new[]{-1,1})
         {
-            var line=Trace(20,t=>Cuirass(s*Mix(.012f,.205f,t),.36f+.1f*t*t));
+            var line=Trace(20,t=>shell(s*Mix(.012f,.205f,t),.36f+.1f*t*t));
             m.Ribbon(line,Away(line,mid),.026f,.012f,Gold,false,q=>1-.45f*q);
         }
         // Sun medallion.
@@ -74,25 +74,25 @@ public static class HeroPaladin
             m.Shell((u,v)=>{ var d=Super(u*Tau,2.3f); return P(d.X*(.236f+.008f*k+.017f*(1-v)),y-.068f*(1-v)+.02f,d.Y*(.18f+.008f*k+.015f*(1-v))); },
                 56,5,.01f,Steel,P(0,y,0),true,"v0",.016f,.008f,Bronze);
         }
-        m.Shell((u,v)=>
+        m.Plate((u,v)=>
         {
             float a=u*Tau,s=Sin(a),c=Cos(a),fl=1+.16f*v*v;
             return P(s*(.152f-.012f*v)*fl,.555f+(.098f-.036f*Smooth(.2f,1,c))*v,.008f+c*(.142f-.012f*v)*fl);
-        },48,8,.012f,Steel,P(0,.6f,0),true,"v1",.024f,.013f,Gold);
+        },10,1,.013f,Steel,P(0,.6f,0),true,"v1",.03f,.015f,Gold);
         m.Sweep(new[]{P(0,.52f,0),P(0,.74f,.025f)},new[]{.105f,.09f},Skin,18);
 
         foreach(int s in new[]{-1,1})
         {
             var tilt=Turn(Z,-s*.34f)*Turn(X,.06f); V o=P(s*.372f,.497f,0);
             // Dome: u runs around, v from the crown to the rim.
-            V Cop(float u,float v)
+            V Raw(float u,float v)
             {
-                float a=u*Tau,e=v*1.72f,r=Sin(Min(e,PI/2))+.1f*Smooth(1.35f,1.72f,e),sx=Sin(a);
-                return tilt*P(sx*r*.212f,.178f*Cos(e)+.02f+.055f*Smooth(.35f,1,-s*sx*r)+.012f*Bell(e-1,.07f),Cos(a)*r*.238f)+o;
+                float a=u*Tau,sx=Sin(a),far=Max(0,s*sx),r=Curve(v,(0,.02f),(.25f,.52f),(.5f,.86f),(.75f,1),(1,1.12f)),y=Curve(v,(0,.196f),(.25f,.178f),(.5f,.112f),(.75f,.012f),(1,-.04f));
+                return tilt*P(sx*r*(.206f+.05f*far),y+.055f*Smooth(.35f,1,-s*sx*r)+far*far*(.03f*Bell(v-.5f,.3f)+.075f*Smooth(.6f,1,v)),Cos(a)*r*.236f)+o;
             }
-            m.Shell(Cop,56,20,.014f,Steel,o,true,"v1",.05f,.02f,Gold,null,.03f);
+            var Cop=m.Plate(Raw,10,4,.015f,Steel,o,true,"v1",.052f,.021f,Gold);
             var t=Enumerable.Range(0,26).Select(i=>Mix(-.86f,.9f,i/25f)).ToArray();
-            var crest=t.Select(q=>Cop(q*s>0?.25f:.75f,Abs(q))).ToArray();
+            var crest=t.Select(q=>Cop(q*s>0?.25f:.75f,Max(.02f,Abs(q)))).ToArray();
             m.Ribbon(crest,Away(crest,o),.062f,.026f,Gold,false,q=>.55f+.45f*Sin(PI*q));
             foreach(float w in new[]{-.42f,-.1f,.22f,.54f})
             {
@@ -221,7 +221,7 @@ public static class HeroPaladin
                 -.055f-.3f*Pow(q,1.25f)+.13f*a*a*(1-.45f*v)+fold-.03f*Sin(v*5.5f));
         }
         V back=P(0,-.5f,3);
-        m.Shell(Cloak,96,40,.009f,Cloth,back,false,"v1 u0 u1",.042f,.008f,Bronze);
+        m.Shell(Cloak,96,40,.009f,Cloth with { Grain=7 },back,false,"v1 u0 u1",.042f,.008f,Bronze);
         foreach(var(v,w,mat) in new[]{(.885f,.055f,Ivory),(.852f,.012f,Gold),(.918f,.012f,Gold)})
         {
             const float e=.002f;
@@ -237,11 +237,11 @@ public static class HeroPaladin
     static void Thigh(Sculpt m,int s)
     {
         m.Lathe(new[]{(.03f,.12f),(-.04f,.158f),(-.18f,.16f),(-.3f,.132f),(-.41f,.112f)},Mail,24);
-        m.Shell((u,v)=>
+        m.Plate((u,v)=>
         {
-            float a=(u-.5f)*4.3f+s*.35f,r=Curve(v,(0,.182f),(.4f,.186f),(1,.152f))+.012f*Bell(Sin(a/2),.05f);
+            float a=(u-.5f)*4.3f+s*.35f,r=Curve(v,(0,.184f),(.4f,.19f),(1,.152f))+.024f*Bell(u-.5f,.08f);
             return P(Sin(a)*r,-.07f-.27f*v+.03f*Cos(a)*(1-v),Cos(a)*r);
-        },36,12,.012f,Steel,P(0,-.2f,0),false,"v0 v1 u0 u1",.026f,.01f,Bronze);
+        },6,2,.013f,Steel,P(0,-.2f,0),false,"v0 v1 u0 u1",.026f,.01f,Bronze);
         m.Ribbon(Circle(28,.158f,-.13f),Out(28),.034f,.01f,Strap,true);
         m.Ribbon(Circle(28,.14f,-.27f),Out(28),.034f,.01f,Strap,true);
     }
@@ -251,17 +251,17 @@ public static class HeroPaladin
         V Greave(float u,float v)
         {
             float a=u*Tau,c=Cos(a),r=Curve(v,(0,.124f),(.3f,.143f),(.62f,.124f),(.82f,.126f),(1,.158f));
-            float back=.024f*Bell(v-.3f,.25f)*Smooth(0,1,-c),ridge=.016f*Bell(Sin(a/2),.06f);
+            float back=.024f*Bell(v-.3f,.25f)*Smooth(0,1,-c),ridge=.03f*Bell(Sin(a/2),.1f);
             return P(Sin(a)*(r+back),-.075f-.315f*v,c*(r+back+ridge));
         }
-        m.Shell(Greave,44,18,.012f,Steel,P(0,-.23f,0),true,"v0 v1",.034f,.013f,Gold);
-        foreach(float v in new[]{.52f,.6f}) m.Ribbon(Loop(32,a=>Greave(a/Tau,v)),Out(32),.017f,.008f,Bronze,true);
+        var greave=m.Plate(Greave,10,4,.013f,Steel,P(0,-.23f,0),true,"v0 v1",.036f,.014f,Gold);
+        foreach(float v in new[]{.52f,.6f}) m.Ribbon(Loop(32,a=>greave(a/Tau,v)),Out(32),.017f,.008f,Bronze,true);
         V Knee(float u,float v)
         {
             float t=(u-.5f)*3.5f,e=(v-.5f)*2.5f,r=.142f+.03f*Bell(t,.28f)*Cos(e);
             return P(Sin(t)*r,-.012f+.118f*Sin(e),.012f+Cos(t)*r*(.55f+.45f*Cos(e)));
         }
-        m.Shell(Knee,30,16,.013f,Steel,P(0,0,-.05f),false,"v0 v1 u0 u1",.024f,.011f,Gold);
+        m.Plate(Knee,6,4,.014f,Steel,P(0,0,-.05f),false,"v0 v1 u0 u1",.026f,.012f,Gold);
         m.Dome(Knee(.5f,.5f)-Z*.004f,Z,.036f,Gold,.75f,14);
         var fan=Enumerable.Range(0,14).Select(i=>{ float a=i*Tau/14; bool b=i%2==0; return new V2(Sin(a)*(b?.085f:.07f),Cos(a)*(b?.095f:.078f)); }).ToArray();
         m.Prism(fan,-.009f,.009f,Gold,.004f,.014f,Turn(Y,s*PI/2),P(s*.146f,-.01f,.01f));
@@ -296,21 +296,21 @@ public static class HeroPaladin
     static void Arm(Sculpt m)
     {
         m.Lathe(new[]{(.05f,.06f),(.03f,.1f),(-.03f,.124f),(-.18f,.112f),(-.3f,.092f),(-.42f,.084f)},Mail,22);
-        m.Shell((u,v)=>{ float r=Curve(v,(0,.136f),(.4f,.132f),(1,.112f)); return P(Sin(u*Tau)*r,-.16f-.15f*v,Cos(u*Tau)*r); },
-            32,8,.011f,Steel,P(0,-.23f,0),true,"v0 v1",.024f,.01f,Bronze);
+        m.Plate((u,v)=>{ float r=Curve(v,(0,.14f),(.4f,.134f),(1,.112f)); return P(Sin(u*Tau)*r,-.16f-.15f*v,Cos(u*Tau)*r); },
+            8,2,.012f,Steel,P(0,-.23f,0),true,"v0 v1",.024f,.01f,Bronze);
     }
     static void Bracer(Sculpt m)
     {
         m.Lathe(new[]{(.04f,.06f),(.01f,.088f),(-.1f,.1f),(-.3f,.078f),(-.4f,.07f)},Mail,20);
-        m.Shell((u,v)=>{ float t=u*Tau,e=v*1.45f; return P(Sin(t)*Sin(e)*.118f,.01f+Cos(t)*Sin(e)*.118f,-.02f-.128f*Cos(e)); },
-            28,10,.012f,Steel,V.Zero,true,"v1",.028f,.011f,Gold,null,.03f);
+        m.Plate((u,v)=>{ float t=u*Tau,e=v*1.45f; return P(Sin(t)*Sin(e)*.122f,.01f+Cos(t)*Sin(e)*.122f,-.02f-.128f*Cos(e)); },
+            6,3,.013f,Steel,V.Zero,true,"v1",.03f,.012f,Gold,.03f);
         m.Sweep(new[]{P(0,.01f,-.13f),P(0,.012f,-.205f)},new[]{.036f,.002f},Gold,8);
-        V Gaunt(float u,float v)
+        V Raw(float u,float v)
         {
-            float t=u*Tau,r=Curve(v,(0,.172f),(.18f,.147f),(.55f,.122f),(.85f,.104f),(1,.112f));
+            float t=u*Tau,r=Curve(v,(0,.184f),(.18f,.147f),(.55f,.122f),(.85f,.104f),(1,.112f));
             return P(Sin(t)*r,-.085f-.27f*v+.035f*(1-v)*(1-v)*Cos(2*t),Cos(t)*r);
         }
-        m.Shell(Gaunt,44,16,.013f,Steel,P(0,-.22f,0),true,"v0 v1",.042f,.016f,Gold);
+        var Gaunt=m.Plate(Raw,8,4,.014f,Steel,P(0,-.22f,0),true,"v0 v1",.044f,.018f,Gold);
         m.Ribbon(Loop(32,a=>Gaunt(a/Tau,.5f)),Out(32),.03f,.01f,Bronze,true);
         for(int i=0;i<8;i++){ V p=Gaunt((i+.5f)/8,.22f); m.Dome(p,Flat(p),.018f,Gold); }
         for(int i=0;i<4;i++)
@@ -321,22 +321,8 @@ public static class HeroPaladin
     }
     static void Fist(Sculpt m,int s)
     {
-        // Mailed fingers wrapped round the haft, thumb locked over them.
-        for(int i=0;i<4;i++)
-        {
-            float y=(i-1.5f)*.05f,rad=.076f-.003f*Abs(i-1.5f); V Lift=Y*y;
-            float At(int k)=>-s*(Mix(-.2f,4.9f,k/14f)+.4f);
-            m.Sweep(Enumerable.Range(0,15).Select(k=>P(Sin(At(k))*rad,y,Cos(At(k))*rad*1.02f)).ToArray(),new[]{.034f,.027f},Leather,8,1,Y,0,2.6f);
-            foreach(int k in new[]{1,4,7,10})
-            {
-                V c=P(Sin(At(k)),0,Cos(At(k)));
-                m.Block(P(.052f,.046f,.02f),Steel,c*(rad+.029f)+Lift,new Basis(Y.Cross(c),Y,c),.006f);
-                if(k==1) m.Dome(c*(rad+.038f)+Lift,c,.015f,Gold);
-            }
-        }
-        m.Sweep(new[]{P(s*.055f,-.06f,-.04f),P(s*.1f,-.075f,.025f),P(s*.06f,-.03f,.108f),P(s*-.02f,.03f,.117f)},new[]{.038f,.038f,.034f,.024f},Leather,10,1,null,10);
-        m.Block(P(.05f,.05f,.02f),Steel,P(s*.042f,-.012f,.142f),Turn(Z,s*.7f),.007f);
-        m.Lathe(new[]{(-.105f,.05f),(-.07f,.084f),(.07f,.084f),(.105f,.05f)},Leather,16);
+        // A leather glove with rounded steel over the knuckles and fingers.
+        HeroHands.Fist(m,s,Leather,null,1.08f); HeroHands.Gauntlet(m,s,Steel,Dark,Gold,1.08f);
     }
 
     internal static void Hammer(Sculpt m)

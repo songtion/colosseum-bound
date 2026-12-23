@@ -97,16 +97,16 @@ public partial class Game
         {
             var a=Screen(Edge(i,radius),.026f);
             var b=Screen(Edge(i+1,radius),.026f);
-            if(a.Y<60 || a.Y>544 || b.Y<60 || b.Y>544)continue;
+            if(a.Y<60 || a.Y>Shelf-14 || b.Y<60 || b.Y>Shelf-14)continue;
             pen.DrawLine(a,b,warning,3);
             if(i%3==0)
             {
                 var c=Screen(Edge(i+1,match.FloorScale),.025f);
-                if(c.Y>60 && c.Y<544)pen.DrawLine(a,c,new Color(warning,.5f),2);
+                if(c.Y>60 && c.Y<Shelf-14)pen.DrawLine(a,c,new Color(warning,.5f),2);
             }
         }
         var tag=Screen(Edge(32,radius),.4f);
-        float x=Math.Clamp(tag.X,170,1430),y=Math.Clamp(tag.Y,150,507);
+        float x=Math.Clamp(tag.X,170,1430),y=Math.Clamp(tag.Y,150,590);
         Slab(new(x-97,y-19,194,38),new Color("210e0bef"),7);
         Text($"붕괴까지 {MathF.Ceiling(left/6f)*.1f:F1}초",x,y,20,new Color("ffae77"));
     }

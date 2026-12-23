@@ -32,10 +32,7 @@ public partial class Game : Node2D
 		pen=this;
 		DisplayServer.WindowSetMinSize(new Vector2I(960,540));
 		TextureFilter=TextureFilterEnum.LinearWithMipmaps;
-		seals=GD.Load<Texture2D>("res://Art/Seals.png");
-		oaths=GD.Load<Texture2D>("res://Art/Oaths.png");
-		font=GD.Load<Font>("res://Art/Galmuri.ttf");
-		InitScreen();
+		font=UiForge.Letters();
 		AddChild(arena=new Stage());
 		AddChild(cam=new Camera3D {Position=new(0,9.3f,23), Fov=29, Current=true});
 		cam.LookAt(new Vector3(0,-1.42f,0));
@@ -44,10 +41,10 @@ public partial class Game : Node2D
 		BuildRoyalBox();
 		cam.AddChild(viewModel=new Node3D());viewModel.AddChild(hand=new SponsorHand());viewModel.AddChild(rack=new GiftRack(hand));
 		GetWindow().FocusExited+=StopCharge;
-		InitItemArt();InitTreasure();
+		InitTreasure();
 		InitCheck();
 		seriesTrial=!IsCheck || checkMode=="series";
-		if(HeroModels.BakeAll()){ Visible=false; SetProcess(false); GetTree().Quit(); return; }
+		if(HeroModels.BakeAll() || UiForge.BakeAll()){ Visible=false; SetProcess(false); GetTree().Quit(); return; }
 		if(InitLookBook() || InitHeroShot()) return;
 		savePath=ProjectSettings.GlobalizePath(IsCheck
 			? "user://smoke-test-"+checkName+".json"
@@ -377,8 +374,8 @@ public partial class Game : Node2D
 	}
 	public override void _Draw()
 	{
+		if(IsCheck && checkMode=="icons"){DrawIconProof();return;}
 		if(vaultOpen){DrawVault();return;}
-		DrawSpotlight();
 		if(title || pauseMenu)DrawMenu();
 		else if(arena.Visible)
 		{

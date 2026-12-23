@@ -72,17 +72,7 @@ public partial class Game
             float u=t/.34f,l=150*OutCubic(u*2.2f); var d=new V(fallSeed%2==0?.9f:-.9f,-.44f); var n=new V(-d.Y,d.X)*9*(1-u);
             pen.DrawPolygon(new V[]{at-d*l,at+n,at+d*l,at-n},new[]{new Color(fallTint,0),new Color(1,.97f,.88f,1-u),new Color(fallTint,0),new Color(1,.97f,.88f,1-u)});
         }
-        if(fallTint==Red || fallTint==Yellow)EdgeGlow(fallTint,.42f*k*k);
     }
-    /// <summary>Light or blood creeping in from the borders of the arena view.</summary>
-    void EdgeGlow(Color c,float a)
-    {
-        if(a<=.004f)return; var on=new Color(c,a);var off=new Color(c,0); const float w=170,h=96,y0=0,y1=548;
-        void Quad(V p,V q,V r,V s)=>pen.DrawPolygon(new[]{p,q,r,s},new[]{on,on,off,off});
-        Quad(new(0,y0),new(0,y1),new(w,y1),new(w,y0));Quad(new(1600,y0),new(1600,y1),new(1600-w,y1),new(1600-w,y0));
-        Quad(new(0,y0),new(1600,y0),new(1600,h),new(0,h));Quad(new(0,y1),new(1600,y1),new(1600,y1-h),new(0,y1-h));
-    }
-
     // ---- a passive goes off ----
     void DrawUltimate()
     {
@@ -128,8 +118,7 @@ public partial class Game
     void DrawCloseBars()
     {
         float env=CloseEnv; if(env<=0)return;
-        float h=34*env; pen.DrawRect(new(0,0,1600,68*0+h),new Color(0,0,0,.94f));pen.DrawRect(new(0,548-h,1600,h),new Color(0,0,0,.94f));
-        pen.DrawRect(new(0,h,1600,1.5f),new Color(Brass,.7f*env));pen.DrawRect(new(0,548-h-1.5f,1600,1.5f),new Color(Brass,.7f*env));
-        bool lost=closeOn==run.Pick; EdgeGlow(lost?new Color("3a0004"):new Color("180a04"),.75f*env);
+        float h=34*env; pen.DrawRect(new(0,0,1600,68*0+h),new Color(0,0,0,.94f));pen.DrawRect(new(0,Shelf-h,1600,h),new Color(0,0,0,.94f));
+        pen.DrawRect(new(0,h,1600,1.5f),new Color(Brass,.7f*env));pen.DrawRect(new(0,Shelf-h-1.5f,1600,1.5f),new Color(Brass,.7f*env));
     }
 }

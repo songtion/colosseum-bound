@@ -58,7 +58,7 @@ static class Econ
         }
         r = Run.Restore(r.Capture() with { Gold = r.Due });
         Check(r.Repay() && r.CanRenew, "fixture repayment");
-        Check(r.Renew(r.Remaining >= 2 && r.BonusNeedsExchange ? -2 : -1), "fixture renewal");
+        Check(r.Renew(), "fixture renewal");
         // A negative amount keeps the balance the renewal left.
         if (gold < 0) gold = r.Gold;
         return Run.Restore(r.Capture() with { Gold = gold, Stake = Math.Min(r.Stake, gold), Cards = Array.Empty<int>(), Brands = null, CardLevels = Array.Empty<int>() });
@@ -667,17 +667,15 @@ static class Econ
 
     public static void TestAgreements()
     {
-        // Early closing: tickets per skipped match, plus a card for two.
+        // Early closing: tickets per skipped match, and never a card.
         var r = new Run(71);
         PlayToShop(r);
         Check(!r.CanRenew && !r.Renew(), "renewal before repayment");
         r = Run.Restore(r.Capture() with { Gold = r.Due + 3 });
-        int bonus = r.BonusTrait;
-        Check(Resume(r).BonusTrait == bonus, "bonus card changed after restore");
-        Check(r.Repay() && r.CanRenew && r.Remaining == 2 && !r.Renew(0) && !r.Renew(-2), "renewal arguments");
+        Check(r.Repay() && r.CanRenew && r.Remaining == 2, "paid with two matches left");
         var late = Resume(r);
         Check(r.Renew() && r.Round == 1 && r.Match.Day == 1 && r.Phase == Phase.Shop && r.Gold == 3 + r.Loan && r.Loan == Run.Loans[1] &&
-            r.Cards.SequenceEqual(new[] { bonus }) && r.LevelOf(bonus) == 1 &&
+            r.Cards.Count == 0 &&
             r.Due == r.Principal && r.CreditDebt == 0 && r.Remaining == Run.Term && r.Tickets == late.Tickets + Run.RoundTickets + 2*Run.EarlyTickets, "two skipped matches");
         r.Advance();
         Check(r.Match.Day==2 && r.Phase==Phase.Betting && r.Remaining==Run.Term-1, "leave the cellar after signing");
@@ -696,22 +694,14 @@ static class Econ
         due = Run.Restore(due.Capture() with { Gold = due.Due });
         Check(due.Repay() && due.Remaining == 0 && due.Renew() && due.Gold == due.Loan && due.Cards.Count == 0, "on-time renewal");
 
-        // A full rack must exchange or decline. An owned bonus card levels up.
+        // Signing leaves the rack, its levels and its training alone.
         var full = new Run(71);
         PlayToShop(full);
-        var rack = Enumerable.Range(0, Run.Traits.Length).Where(id => id != bonus).Take(5).ToArray();
-        full = Run.Restore(full.Capture() with { Gold = full.Due, Cards = rack, Brands = null, CardLevels = Ones(5) });
-        Check(full.Repay() && full.BonusNeedsExchange && !full.Renew() && !full.Renew(5), "exchange required");
-        var declined = Resume(full);
-        Check(full.Renew(2) && full.Cards[2] == bonus && full.Cards.Count == 5 && full.Gold == full.Loan, "exchange");
-        Check(declined.Renew(-2) && declined.Cards.SequenceEqual(rack) && declined.Gold == declined.Loan, "declined card");
-        var owned = new Run(71);
-        PlayToShop(owned);
-        rack[4] = bonus;
-        owned = Run.Restore(owned.Capture() with { Gold = owned.Due, Cards = rack, Brands = null, CardLevels = new[] { 1, 1, 1, 1, 6 } });
-        owned.Training[bonus] = 2;
-        Check(owned.Repay() && !owned.BonusNeedsExchange && owned.Renew() && owned.LevelOf(bonus) == 7 &&
-            owned.Cards.Count == 5 && owned.Training[bonus] == 2, "owned bonus card keeps training past Lv6");
+        var rack = new[] { 0, 1, 2, 3, 4 };
+        full = Run.Restore(full.Capture() with { Gold = full.Due, Cards = rack, Brands = null, CardLevels = new[] { 1, 1, 1, 1, 6 } });
+        full.Training[4] = 2;
+        Check(full.Repay() && full.Renew() && full.Cards.SequenceEqual(rack) &&
+            full.CardLevels.SequenceEqual(new[] { 1, 1, 1, 1, 6 }) && full.Training[4] == 2 && full.Gold == full.Loan, "full rack untouched");
 
         // One purchase on credit per contract, at 150% rounded up.
         Check(Run.CreditCost(12,true) == 18 && Run.CreditCost(9,true) == 14 && Run.CreditCost(25,true) == 38, "credit price");
@@ -867,7 +857,7 @@ static class Econ
                 }
                 if (r.Due == 0)
                 {
-                    Check(r.Renew(r.Remaining >= 2 && r.BonusNeedsExchange ? -2 : -1), "economy renewal");
+                    Check(r.Renew(), "economy renewal");
                 }
                 r.Advance();
             }

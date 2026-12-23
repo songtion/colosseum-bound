@@ -290,12 +290,7 @@ static partial class StrategyStudy
                             4=>50,0=>Base(r.Cards[offers[i].Arg])+13,1=>25,8=>22,7=>15,6=>10,_=>2});
                         if(!r.TakeOffer(index))throw new Exception("note");
                     }
-                    int ex=-1;
-                    if(r.BonusCopies>0 && r.BonusNeedsExchange)
-                    {
-                        int w=Weak(r);ex=build && Card(r,r.BonusTrait)>Base(r.Cards[w])+4*r.CardLevels[w]?w:-2;
-                    }
-                    if(!r.Renew(ex))throw new Exception("renew");
+                    if(!r.Renew())throw new Exception("renew");
                     if(plan!=null)ShopCards(r,build,row);
                 }
                 r.Advance();

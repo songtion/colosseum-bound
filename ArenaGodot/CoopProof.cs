@@ -299,6 +299,6 @@ public sealed partial class Run
     internal bool BotRenew(bool beasts)
     {
         if(beasts)Clause=BeastNight;
-        return CoopReceive(Due) && Repay() && Renew(RewardDays>=2 && BonusNeedsExchange?-2:-1);
+        return CoopReceive(Due) && Repay() && Renew();
     }
 }

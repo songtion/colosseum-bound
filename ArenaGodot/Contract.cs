@@ -55,7 +55,6 @@ public sealed partial class Run
         public int DealDebt { get; init; }
         public int Waived { get; init; }
         public int LastLoan { get; init; }
-        public int DealCard { get; init; }=-1;
         public int SignedPicks { get; init; }
         public int KeepsakeGold { get; init; }
         public int DeliveryItem { get; init; }=-1;
@@ -121,7 +120,7 @@ public sealed partial class Run
         CardLevels.ToArray(), (int[])Sale.Clone(), Stake, Round, CreditDebt, Rush)
         {
             Side=Side,SharedCalendar=SharedCalendar,RunSeed=seed,
-            Waived=Waived,LastLoan=LastLoan,DealCard=DealCard,SignedPicks=SignedPicks,KeepsakeGold=KeepsakeGold,
+            Waived=Waived,LastLoan=LastLoan,SignedPicks=SignedPicks,KeepsakeGold=KeepsakeGold,
             DeliveryItem=DeliveryItem,DeliveryResult=DeliveryResult,UsedFreeItem=usedFreeItem,FreeCard=FreeCard,
             OpeningPrincipal=openingPrincipal, FirstGift=FirstGift, GiftOnLoan=GiftOnLoan,
             OpeningItems=Phase==Phase.Fight ? (int[])openingItems.Clone() : null,
@@ -181,7 +180,7 @@ public sealed partial class Run
             // Signed today in the cellar: the new pact starts with the next match.
             (s.Phase==Phase.Shop && day==s.Deadline-term)));
         Require(s.OpeningPrincipal is >=1 and <=1000000);
-        Require(s.Waived>=0 && s.LastLoan>=0 && s.DealCard>=-1 && s.DealCard<Traits.Length &&
+        Require(s.Waived>=0 && s.LastLoan>=0 &&
             s.SignedPicks>=0 && s.SignedPicks<=s.Battle.Day && s.KeepsakeGold>=0);
         Require(s.DeliveryResult is >=-2 and <=1 &&
             (s.DeliveryItem==-1?s.DeliveryResult==0:(uint)s.DeliveryItem<Items.Length && !Hostile(s.DeliveryItem)));
@@ -267,7 +266,7 @@ public sealed partial class Run
         var run=new Run(s.RunSeed??s.Battle.Seed,battle)
         {
             Side=s.Side??new SideState(),SharedCalendar=s.SharedCalendar,
-            Waived=s.Waived,LastLoan=s.LastLoan,DealCard=s.DealCard,SignedPicks=s.SignedPicks,KeepsakeGold=s.KeepsakeGold,
+            Waived=s.Waived,LastLoan=s.LastLoan,SignedPicks=s.SignedPicks,KeepsakeGold=s.KeepsakeGold,
             DeliveryItem=s.DeliveryItem,DeliveryResult=s.DeliveryResult,usedFreeItem=s.UsedFreeItem,FreeCard=s.FreeCard,
             openingPrincipal=s.OpeningPrincipal,FirstGift=s.FirstGift,GiftOnLoan=s.GiftOnLoan,
             formerMarket=series && !s.RankMarket && s.Phase!=Phase.Betting,
@@ -300,7 +299,6 @@ public sealed partial class Run
         s.GoodsSale.CopyTo(run.GoodsSale,0);
         run.Brands.AddRange(s.Brands ?? Enumerable.Repeat(-1,s.Cards.Length));
         run.Banned.AddRange(s.Banned);
-        run.DrawAgreement();
         foreach(int k in s.Bets)run.Bets.Add(battle.Fighters.Single(f=>f.Kind==k));
         run.Cards.AddRange(s.Cards);
         run.CardLevels.AddRange(s.CardLevels);

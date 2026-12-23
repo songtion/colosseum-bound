@@ -22,7 +22,7 @@ public partial class Gladiator
         var hit=new Key(1,new(.03f,-.13f,.30f),spear?.5f:.78f,.42f,.02f,H(.02f,.40f,1.0f,new(-.02f,.36f,1.0f)),new(0,.03f,1),V.Up,new(.52f,.22f,-.24f),new(.3f,.6f,.2f),-.12f,default,new(.02f,0,.36f),.42f);
         return new(new[]
         {
-            new Key(0,V.Zero,.125f,.10f,0,H(-.43f,.10f,.41f,new(-.23f,.25f,.46f)),spear?new(-.7f,.4f,.7f):new(-.03f,-.35f,1),V.Up,new(.42f,.1f,.42f),V.Up),
+            new Key(0,V.Zero,.125f,.10f,0,H(-.43f,.10f,.41f,new(-.23f,.25f,.46f)),spear?new(-.7f,.4f,.7f):new(-.10f,.30f,1),V.Up,new(.42f,.1f,.42f),V.Up),
             new Key(.3f,new(.02f,-.05f,.05f),.34f,.22f,.02f,H(-.34f,.12f,.5f,new(-.18f,.18f,.52f)),new(-.05f,-.08f,1),V.Up,new(.36f,.16f,.46f),V.Up,.04f),
             new Key(.66f,new(-.04f,-.05f,-.15f),spear?-.36f:-.78f,-.03f,-.05f,H(-.47f,.27f,-.08f,new(-.27f,.34f,.20f)),new(.04f,.03f,1),V.Up,new(.17f,.40f,.62f),new(.1f,.9f,.3f),0,default,new(.01f,.05f,.06f)),
             new Key(.87f,new(-.045f,-.07f,-.19f),spear?-.46f:-.92f,-.06f,-.06f,H(-.48f,.29f,-.14f,new(-.28f,.36f,.13f)),new(.03f,.02f,1),V.Up,new(.14f,.42f,.65f),new(.1f,.9f,.3f),-.03f,default,new(.02f,.09f,.16f)),
@@ -31,7 +31,7 @@ public partial class Gladiator
         {
             hit with {T=0}, hit with {T=.16f,Hip=new(.03f,-.155f,.33f),Lean=.47f,Hand=hit.Hand+new V(0,-.01f,.05f)}, hit with {T=.34f,Hip=new(.02f,-.14f,.29f)},
             new Key(.62f,new(-.02f,-.05f,.08f),.05f,.14f,-.02f,H(-.30f,.26f,.55f,new(-.22f,.32f,.56f)),new(-.05f,.12f,1),V.Up,new(.46f,.2f,.2f),V.Up,0,default,new(.01f,.04f,.16f),.1f),
-            new Key(1,V.Zero,.125f,.10f,0,H(-.43f,.10f,.41f,new(-.23f,.25f,.46f)),spear?new(-.7f,.4f,.7f):new(-.03f,-.35f,1),V.Up,new(.42f,.1f,.42f),V.Up),
+            new Key(1,V.Zero,.125f,.10f,0,H(-.43f,.10f,.41f,new(-.23f,.25f,.46f)),spear?new(-.7f,.4f,.7f):new(-.10f,.30f,1),V.Up,new(.42f,.1f,.42f),V.Up),
         });
     }
     static Act MakeSlash()
@@ -39,7 +39,7 @@ public partial class Gladiator
         var hit=new Key(1,new(.04f,-.10f,.22f),.36f,.36f,.04f,new(-.04f,.38f,.80f),new(-.12f,.12f,1),new(.62f,-.78f,0),new(.50f,.24f,-.10f),new(.3f,.8f,0),-.1f,default,new(.03f,0,.28f),.36f);
         return new(new[]
         {
-            new Key(0,V.Zero,.125f,.08f,0,new(-.43f,.10f,.41f),new(-.2f,-.1f,.9f),V.Up,new(.42f,.1f,.42f),V.Up),
+            new Key(0,V.Zero,.125f,.08f,0,new(-.43f,.10f,.41f),new(-.1f,.32f,.9f),V.Up,new(.42f,.1f,.42f),V.Up),
             new Key(.28f,new(.03f,-.06f,.04f),.42f,.24f,.03f,new(-.26f,.02f,.50f),new(.1f,-.3f,.95f),new(-.3f,.8f,.3f),new(.36f,.18f,.44f),V.Up,.05f),
             new Key(.64f,new(-.06f,.01f,-.12f),-.80f,-.13f,-.09f,new(-.50f,.86f,.0f),new(-.42f,.80f,-.42f),new(.1f,.45f,.88f),new(.14f,.38f,.62f),new(.2f,.9f,.3f),0,default,new(.02f,.10f,.08f)),
             new Key(.86f,new(-.07f,.015f,-.15f),-.98f,-.18f,-.11f,new(-.49f,.92f,-.08f),new(-.36f,.62f,-.70f),new(.1f,.74f,.66f),new(.10f,.40f,.66f),new(.2f,.9f,.3f),-.03f,default,new(.03f,.12f,.18f)),
@@ -50,7 +50,7 @@ public partial class Gladiator
             new Key(.17f,new(.07f,-.14f,.25f),.98f,.46f,.10f,new(.40f,.02f,.60f),new(.78f,-.36f,.50f),new(.42f,-.88f,0),new(.48f,.30f,-.26f),new(.3f,.8f,-.2f),-.16f,default,new(.03f,0,.28f),.42f),
             new Key(.36f,new(.07f,-.13f,.23f),1.02f,.44f,.10f,new(.43f,.0f,.54f),new(.86f,-.40f,.32f),new(.40f,-.90f,0),new(.48f,.30f,-.26f),new(.3f,.8f,-.2f),-.14f,default,new(.03f,0,.28f),.38f),
             new Key(.66f,new(-.01f,-.05f,.06f),.30f,.16f,0,new(-.08f,.22f,.60f),new(.1f,.25f,.95f),new(.2f,-.6f,.3f),new(.46f,.18f,.2f),V.Up,0,default,new(.01f,.05f,.12f),.1f),
-            new Key(1,V.Zero,.125f,.08f,0,new(-.43f,.10f,.41f),new(-.2f,-.1f,.9f),V.Up,new(.42f,.1f,.42f),V.Up),
+            new Key(1,V.Zero,.125f,.08f,0,new(-.43f,.10f,.41f),new(-.1f,.32f,.9f),V.Up,new(.42f,.1f,.42f),V.Up),
         });
     }
     static Act MakeCross()
@@ -58,7 +58,7 @@ public partial class Gladiator
         var hit=new Key(1,new(0,-.13f,.27f),.12f,.44f,0,new(.02f,.32f,.78f),new(.42f,-.05f,.9f),new(.7f,-.7f,0),new(-.02f,.40f,.74f),new(-.42f,-.05f,.9f),-.12f,default,new(.02f,0,.34f),.4f);
         return new(new[]
         {
-            new Key(0,V.Zero,.125f,.2f,0,new(-.43f,.10f,.41f),new(-.77f,-.3f,-.46f),V.Down,new(.42f,.1f,.42f),new(.71f,-.28f,.55f)),
+            new Key(0,V.Zero,.125f,.2f,0,new(-.43f,.10f,.41f),new(-.66f,.34f,.42f),V.Down,new(.42f,.1f,.42f),new(.50f,.46f,.66f)),
             new Key(.28f,new(0,-.08f,.05f),.1f,.4f,0,new(-.20f,.02f,.46f),new(-.7f,-.1f,.6f),V.Down,new(.20f,.02f,.46f),new(.7f,-.1f,.6f),.06f),
             new Key(.64f,new(0,.02f,-.12f),0,-.2f,0,new(-.62f,.74f,.06f),new(-.62f,.76f,-.12f),new(0,.2f,1),new(.62f,.74f,.06f),new(.62f,.76f,-.12f),-.02f,default,new(.02f,.10f,.10f)),
             new Key(.87f,new(0,.03f,-.16f),0,-.28f,0,new(-.66f,.78f,-.04f),new(-.52f,.74f,-.42f),new(0,.4f,.9f),new(.66f,.78f,-.04f),new(.52f,.74f,-.42f),-.06f,default,new(.03f,.13f,.2f)),
@@ -69,7 +69,7 @@ public partial class Gladiator
             new Key(.17f,new(0,-.17f,.30f),.10f,.54f,0,new(.40f,.06f,.56f),new(.88f,-.30f,.34f),new(.3f,-.9f,0),new(-.40f,.12f,.54f),new(-.88f,-.30f,.34f),-.2f,default,new(.02f,0,.34f),.46f),
             new Key(.38f,new(0,-.16f,.28f),.10f,.50f,0,new(.42f,.04f,.50f),new(.92f,-.32f,.2f),new(.3f,-.9f,0),new(-.42f,.10f,.48f),new(-.92f,-.32f,.2f),-.16f,default,new(.02f,0,.34f),.4f),
             new Key(.68f,new(0,-.06f,.08f),.1f,.26f,0,new(-.16f,.2f,.56f),new(-.1f,.2f,.95f),V.Down,new(.18f,.2f,.54f),new(.2f,.2f,.95f),0,default,new(.01f,.05f,.14f),.1f),
-            new Key(1,V.Zero,.125f,.2f,0,new(-.43f,.10f,.41f),new(-.77f,-.3f,-.46f),V.Down,new(.42f,.1f,.42f),new(.71f,-.28f,.55f)),
+            new Key(1,V.Zero,.125f,.2f,0,new(-.43f,.10f,.41f),new(-.66f,.34f,.42f),V.Down,new(.42f,.1f,.42f),new(.50f,.46f,.66f)),
         });
     }
     static Act MakeInvoke()
@@ -141,6 +141,40 @@ public partial class Gladiator
     Key[] Track=>actDown?act.Down:act.Up;
     float At(Func<Key,float> g)=>Sculpt.Curve(actTime,Track.Select(k=>(k.T,g(k))).ToArray());
     V At(Func<Key,V> g)=>new(At(k=>g(k).X),At(k=>g(k).Y),At(k=>g(k).Z));
+
+    // ---- bearing ----------------------------------------------------------
+    // How each class walks: length of step (the pace slows to match, so feet do not skate), height of the
+    // foot, bounce, side-to-side roll, turn of the shoulders, swing of the arms, forward lean, sink of the hips.
+    readonly record struct Walk(float Step,float Lift,float Bounce,float Roll,float Twist,float Arms,float Lean,float Sink);
+    static readonly Walk[] Walks={
+        new(1.12f,.80f,.45f,.55f,.95f,.70f,.21f,.050f),   // the assassin prowls, low and level
+        new(.94f,1.10f,1.55f,1.70f,.90f,.45f,.10f,.010f), // plate and hammer: every step lands
+        new(1.10f,1.15f,.90f,.60f,.75f,.55f,.08f,.000f),  // the spearman marches upright
+        new(.84f,1.35f,1.35f,1.10f,1.25f,1.10f,.20f,.030f), // the goblin scurries
+        new(1.06f,1.00f,.95f,1.15f,1.45f,1.20f,.13f,.015f), // twin blades swagger
+        new(.96f,1.00f,1.10f,1.00f,.60f,.35f,.12f,.012f), // the knight keeps his shield still
+        new(1.04f,1.10f,1.45f,1.85f,1.30f,.75f,.19f,.020f), // the berserker lumbers
+        new(.86f,.70f,.55f,.45f,.50f,.45f,.06f,.000f)};   // the mage glides
+    // Springs for a struck body. X: knocked back, Y: driven down and forward, Z: spun aside. The head follows late.
+    // How far a class throws its body into a blow.
+    static readonly float[] Drive={1.22f,1.14f,1.42f,1.26f,1.16f,1.24f,1.18f,1.22f};
+    static readonly float[] Frame={1.22f,.74f,1f,1.28f,1f,.84f,.70f,1.12f};
+    V jolt,joltV,whip,whipV; float lastHit; bool wasDown,struck; int knocks;
+    void Rattle(float dt,float hit,bool stagger,bool down)
+    {
+        if(stagger || hit>lastHit+.3f)
+        {
+            float f=Frame[kind]*(stagger?1:.45f),s=knocks++%2==0?1:-1; joltV+=new V(14f,0,9f*s)*f;
+        }
+        if(down && !wasDown) joltV+=new V(0,7.5f,0);   // his own blow landing
+        struck=false; lastHit=hit; wasDown=down; if(dt<=0) return;
+        float h=Min(dt,.05f)/4; for(int i=0;i<4;i++)
+        {
+            joltV+=(-jolt*200-joltV*13.5f)*h; jolt+=joltV*h;
+            whipV+=((jolt*1.25f-whip)*165-whipV*10.5f)*h; whip+=whipV*h;
+        }
+        jolt=jolt.Clamp(-V.One,V.One); whip=whip.Clamp(-V.One,V.One);
+    }
 
     // ---- cloth ------------------------------------------------------------
     float drapeAngle,drapeSpeed,drapeTurn,drapeTurnSpeed,hemAngle,hemSpeed,lastHeading; V lastPelvis; bool hung;

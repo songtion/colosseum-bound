@@ -56,6 +56,11 @@ internal sealed class RoyalBalcony
         lower=new Node3D[2], thighs=new Node3D[2], regalia=new Node3D[7];
     readonly Node3D[] falling=new Node3D[12];
     readonly Node3D finger;
+    // Sculpted gauntlets: on the armrest the palm is down, a held thing stands upright, one finger points at the sky.
+    Node3D pointing,shut;
+    static readonly Quaternion Raised=new(new Basis(Z,X,Y));
+    static Quaternion Resting(int s)=>new(Z,s*PI*.5f);
+    const float WristBack=.150f*HeroHands.RegalSize;
     const float CentreZ=-10.96f;
     const uint Jet=0x021d1a23, Garnet=0x02b52621;
     static readonly int[] Sides={-1,1};
@@ -378,24 +383,47 @@ internal sealed class RoyalBalcony
             Stud(hand,P(x,.042f,.067f),.027f,Gold);
             Bar(hand,P(x,-.012f,.077f),P(x,-.039f,.082f),.025f,Brass);
         }
-        hands[index]=craft.Put(box,"Signet"+index,hand);
+        if(HeroModels.Enabled)
+        {
+            hands[index]=Group(box,"Signet"+index); var paint=HeroModels.Finish(); paint.SetShaderParameter("drawn",HeroModels.Drawn);
+            foreach(string pose in s<0?new[]{"R","One"}:new[]{"L"})
+            {
+                var mesh=new MeshInstance3D{Name=pose,Mesh=HeroModels.Parts("hand-regal")[pose],MaterialOverride=paint,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
+                hands[index].AddChild(mesh); if(pose=="One"){ mesh.Visible=false; pointing=mesh; } else if(s<0) shut=mesh;
+            }
+        }
+        else hands[index]=craft.Put(box,"Signet"+index,hand);
     }
 
     void Orders()
     {
         var cup=new Part();
+        if(HeroModels.Enabled)
+        {
+            // A turned goblet: foot, knop, round bowl with a rolled lip, wine inside.
+            cup.Turned(V3.Zero,new[]{(-.172f,.094f),(-.160f,.096f),(-.148f,.070f),(-.120f,.028f),(-.02f,.020f),(.090f,.022f),(.104f,.036f),(.118f,.024f)},Gold,28,26);
+            cup.Turned(V3.Zero,new[]{(.116f,.026f),(.128f,.070f),(.160f,.106f),(.210f,.121f),(.262f,.122f)},Garnet,28,20);
+            cup.Turned(V3.Zero,new[]{(.196f,.123f),(.204f,.128f),(.212f,.124f)},Gold,28,9);
+            cup.Turned(V3.Zero,new[]{(.258f,.123f),(.272f,.130f),(.290f,.132f),(.298f,.126f),(.290f,.114f)},Pale,28,14);
+            Bar(cup,Y*.280f,Y*.286f,.116f,0x018a1a14,24);
+        }
+        else
+        {
         Bar(cup,Y*-.16f,Y*.198f,.021f,Gold);
         Bar(cup,-Y*.167f,-Y*.152f,.093f,Gold);
         cup.Tube(Y*.096f,Y*.277f,.037f,.13f,Garnet,10);
         Bar(cup,Y*.275f,Y*.3f,.143f,Pale,10);
         Bar(cup,Y*.3f,Y*.307f,.126f,0x01b52a20,10);
+        }
         regalia[2]=craft.Put(hands[0],"CrimsonChalice",cup);
         var keys=new Part();
-        Loop(keys,V3.Zero,X*.101f,Y*.117f,.015f,Gold);
+        Loop(keys,HeroModels.Enabled?X*.101f:V3.Zero,X*.101f,Y*.117f,.015f,Gold);
         regalia[3]=craft.Put(hands[0],"KeeperRing",keys);
         var coin=new Part();
-        Bar(coin,Z*.065f,Z*.1f,.083f,Gold,12);
-        Seal(coin,P(0,0,.118f),.067f);
+        // Balanced on the thumb, face to the crowd.
+        V3 face=HeroModels.Enabled?P(0,.196f,-.075f):V3.Zero;
+        Bar(coin,face+Z*.065f,face+Z*.1f,.083f,Gold,12);
+        Seal(coin,face+P(0,0,.118f),.067f);
         regalia[4]=craft.Put(hands[0],"Aureus",coin);
         var sword=new Part();
         Bar(sword,-Y*.204f,Y*.163f,.031f,Leather);
@@ -427,6 +455,7 @@ internal sealed class RoyalBalcony
                 Bar(m,-Y*.012f,Y*.011f,.058f,Pale,10);
                 Bar(m,Y*.011f,Y*.014f,.046f,Gold,10);
             }
+            else if(HeroModels.Enabled) m.Turned(V3.Zero,new[]{(-.062f,.004f),(-.054f,.018f),(-.034f,.026f),(-.010f,.022f),(.040f,.010f),(.110f,.002f)},0x01a01812,14,16);
             else m.Orb(V3.Zero,P(.033f,.123f,.035f),0x01ca241b,6,4);
             falling[i]=craft.Put(box,"Offering"+i,m);
         }
@@ -483,12 +512,20 @@ internal sealed class RoyalBalcony
             }
             wrist=wrist.Lerp(P(s*.099f,1.35f,.66f),clap);
             elbow+=P(.04f*s,.06f,.073f)*clap;
+            var cuff=wrist;
+            if(HeroModels.Enabled)
+            {
+                var turn=k==0?Resting(s).Slerp(rule==1?Raised:rule==3?Resting(s):Quaternion.Identity,decree):Resting(s); turn=turn.Slerp(Quaternion.Identity,clap);
+                if(k==0) turn=new Quaternion(Z,rule switch{2=>1.98f*S(.38f,.55f)*(1-S(.72f,.88f)),5=>.33f*decree,1=>-.024f*decree,3=>0,_=>.112f*decree})*turn;
+                hands[k].Quaternion=turn; wrist+=Z*(.085f*(1-(k==0?decree:0))); cuff=wrist-new Basis(turn)*(Z*WristBack);
+            }
             hands[k].Position=wrist;
             Segment(upper[k],shoulder,elbow);
-            Segment(lower[k],elbow,wrist);
+            Segment(lower[k],elbow,cuff);
             Segment(thighs[k],waist.Position+P(.156f*s,0,0),P(.315f*s,.603f,.676f));
         }
-        finger.Visible=rule==1 && decree>.13f;
+        bool point=rule==1 && decree>.13f; finger.Visible=point && !HeroModels.Enabled;
+        if(pointing!=null){ pointing.Visible=point; shut.Visible=!point; }
         for(int i=2;i<regalia.Length;i++)
         {
             regalia[i].Visible=i==rule && decree>.02f;
@@ -502,6 +539,8 @@ internal sealed class RoyalBalcony
             if(!n.Visible)continue;
             n.Position=P(-.54f+(i>=8?.12f:1.09f)*Sin(i*4)*t,1.59f-1.54f*t*t,.9f+t*.45f);
             n.Rotation=i>=8?V3.Zero:P(i,t*7,i-4*t);
+            // The wine leaves the lip of the tipped goblet.
+            if(i>=8 && HeroModels.Enabled) n.Position=P(-.945f+.05f*Sin(i*4)*t,1.40f-1.35f*t*t,.90f+t*.10f);
         }
     }
     public void Film(Camera3D camera,float p,bool third)

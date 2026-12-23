@@ -5,11 +5,9 @@ using V=Godot.Vector2;
 using NV=System.Numerics.Vector2;
 
 // Screens of the expansion: the scoreboard after a match, what lies on the
-// sand, the patron's goading, and stand-in plates for cards without art.
+// sand and the patron's goading.
 public partial class Game
 {
-    static readonly Color[] TagHues={new("d9a441"),new("5fb4c9"),new("c8463c"),new("7d68b8"),new("74af61"),new("e07a3a"),new("cfc7b0")};
-
     // Only this client owns its throws until delivery. In co-op a pulled
     // gift will still go through the usual host-confirmed pickup path.
     bool PullLooseGift(Fighter f)
@@ -115,43 +113,32 @@ public partial class Game
         foreach(var d in match.Drops)
         {
             var p=Screen(d.Pos,.12f);
-            if(p.Y is <70 or >545)continue;
+            if(p.Y is <70 or >Shelf-15)continue;
             float left=1-(match.CurrentTick-d.Born)/(float)(d.Kind==1?Battle.WeaponLife:Battle.DropLife);
             float bob=MathF.Sin(now*5+d.Born)*2;
             var tint=d.Kind switch{0=>Yellow,1=>new Color("c9d3da"),_=>new Color("e889a8")};
             pen.DrawCircle(p+new V(0,4),11,new Color(0,0,0,.45f));
             p.Y+=bob;
-            switch(d.Kind)
-            {
-                case 0:
-                    pen.DrawCircle(p,8,new Color("7a5330"));
-                    pen.DrawRect(new Rect2(p.X-4,p.Y-11,8,5),new Color("5b3c22"));
-                    pen.DrawCircle(p+new V(0,1),3,tint);
-                    break;
-                case 1:
-                    pen.DrawLine(p+new V(-9,8),p+new V(8,-9),tint,3);
-                    pen.DrawLine(p+new V(-7,2),p+new V(-2,7),new Color("6b4226"),3);
-                    break;
-                default:
-                    pen.DrawRect(new Rect2(p.X-7,p.Y-7,14,14),tint);
-                    pen.DrawLine(p+new V(0,-7),p+new V(0,7),White,2);
-                    pen.DrawLine(p+new V(-7,0),p+new V(7,0),White,2);
-                    break;
-            }
+            PaintIcon(DropStart+d.Kind,new Rect2(p-V.One*10,V.One*20),tint);
             pen.DrawArc(p,12,-MathF.PI/2,-MathF.PI/2+MathF.Tau*Math.Clamp(left,0,1),16,new Color(tint,.7f),1.5f);
         }
         foreach(var f in match.Fighters)
         {
             if(!f.Alive)continue;
-            string mark=f.Crown?"♛":null;
-            if(f.Bounty)mark=(mark==null?"":mark+" ")+"현상금";
-            if(f.Flag>0)mark=(mark==null?"":mark+" ")+"깃발";
-            if(f.Doom>0)mark=(mark==null?"":mark+" ")+"엄지↓";
-            if(match.MarkedOne==f)mark=(mark==null?"":mark+" ")+"표적";
-            if(mark==null)continue;
             var at=Screen(f.Pos,2.35f);
-            if(at.Y is <70 or >540)continue;
-            Text(mark,at.X,at.Y,15,match.MarkedOne==f || f.Doom>0?Red:Yellow,0,160);
+            if(at.Y is <70 or >Shelf-20)continue;
+            int count=(f.Crown?1:0)+(f.Bounty?1:0)+(f.Flag>0?1:0)+(f.Doom>0?1:0)+(match.MarkedOne==f?1:0);
+            float left=at.X-11*count;
+            void Mark(int index,Color trim)
+            {
+                PaintIcon(index,new Rect2(left,at.Y-10,20,20),trim);
+                left+=22;
+            }
+            if(f.Crown)Mark(SupplyStart+18,Yellow);
+            if(f.Bounty)Mark(SupplyStart+19,Yellow);
+            if(f.Flag>0)Mark(SupplyStart+17,Brass);
+            if(f.Doom>0)Mark(DoomIcon,Red);
+            if(match.MarkedOne==f)Mark(TargetIcon,Red);
         }
         if(match.Storm)
         {
@@ -163,7 +150,7 @@ public partial class Game
     // The board: every fighter's match on one sheet, the titles, then the money.
     void DrawResult()
     {
-        pen.DrawRect(new Rect2(0,0,1600,548),new Color(0,0,0,.55f));
+        pen.DrawRect(new Rect2(0,0,1600,Shelf-13),new Color(0,0,0,.55f));
         var sheet=new Rect2(246,74,1108,468);
         Box(sheet,Dark,Brass);
         var pick=run.Pick;
@@ -234,7 +221,7 @@ public partial class Game
             {
                 int t=titles[j];
                 string name=Run.TitleNames[t];
-                float w=font.GetStringSize(name,HorizontalAlignment.Left,-1,15).X+12;
+                float w=UiForge.Face(15).GetStringSize(name,HorizontalAlignment.Left,-1,15).X+32;
                 if(x+w+(j+1<titles.Count?38:0)>1324)
                 {
                     Text($"+{titles.Count-j}",x+15,y,15,Brass);
@@ -243,7 +230,8 @@ public partial class Game
                 var tag=new Rect2(x,y-12,w,24);
                 bool hot=tag.HasPoint(mouse);
                 Slab(tag,hot || mine?new Color("60421a"):new Color("382d23"),4);
-                Text(name,tag.GetCenter().X,y,15,hot || mine?Yellow:White,0,w-6);
+                PaintIcon(TitleStart+t,new Rect2(x+2,y-10,20,20),Brass);
+                Text(name,tag.GetCenter().X+10,y,15,hot || mine?Yellow:White,0,w-26);
                 if(hot)tip=name+"    ·    "+Run.TitleInfo[t];
                 x+=w+5;
             }
@@ -255,46 +243,6 @@ public partial class Game
         {
             Text("처치 · 도움 · 준 피해 최댓값은 금색으로 표시",281,510,15,Brass,-1);
             Text("선수에 마우스를 올리면 상세 기록    ·    칭호에 올리면 획득 조건",1319,510,15,Soft,1);
-        }
-    }
-
-    // A stand-in plate for cards that have no etching yet: the tag's colour,
-    // a plain emblem and the first letters of the name.
-    void DrawStandIn(int id,Rect2 frame,Color trim)
-    {
-        var c=Run.Traits[id];
-        int tag=Math.Max(0,Array.IndexOf(Run.Tags,c.Tag));
-        var hue=TagHues[tag];
-        pen.DrawRect(frame,Colors.Black);
-        var inner=frame.Grow(-4);
-        pen.DrawRect(inner,hue.Darkened(.72f));
-        // Hatching, so the plate reads as unfinished on purpose.
-        for(float k=-inner.Size.Y;k<inner.Size.X;k+=9)
-        {
-            V a=inner.Position+new V(Math.Max(0,k),Math.Max(0,-k)), b=inner.Position+new V(Math.Min(inner.Size.X,k+inner.Size.Y),Math.Min(inner.Size.Y,inner.Size.X-k));
-            pen.DrawLine(a,b,new Color(hue,.10f),1);
-        }
-        var m=inner.GetCenter()-new V(0,inner.Size.Y*.08f);
-        float s=inner.Size.X*.27f;
-        switch(tag)
-        {
-            case 0: for(int i=-1;i<=1;i++)pen.DrawLine(m+new V(i*s*.55f-s*.3f,s*.7f),m+new V(i*s*.55f+s*.3f,-s*.7f),hue,3);break;
-            case 1: pen.DrawArc(m,s*.75f,MathF.PI*.15f,MathF.PI*1.85f,24,hue,3);pen.DrawLine(m,m+new V(s*.9f,-s*.5f),hue,3);break;
-            case 2: pen.DrawLine(m+new V(-s*.7f,-s*.7f),m+new V(s*.7f,s*.7f),hue,4);pen.DrawLine(m+new V(s*.7f,-s*.7f),m+new V(-s*.7f,s*.7f),hue,4);break;
-            case 3: pen.DrawColoredPolygon(new[]{m+new V(-s*.8f,-s*.6f),m+new V(s*.8f,-s*.6f),m+new V(0,s*.8f)},new Color(hue,.85f));break;
-            case 4: pen.DrawCircle(m+new V(0,s*.15f),s*.5f,hue);pen.DrawColoredPolygon(new[]{m+new V(-s*.42f,0),m+new V(s*.42f,0),m+new V(0,-s*.9f)},hue);break;
-            case 5: pen.DrawArc(m,s*.7f,MathF.PI*.4f,MathF.PI*2.1f,24,hue,4);pen.DrawColoredPolygon(new[]{m+new V(s*.35f,-s*.95f),m+new V(s*1.0f,-s*.45f),m+new V(s*.3f,-s*.3f)},hue);break;
-            default: for(int i=0;i<3;i++)pen.DrawRect(new Rect2(m.X-s*.8f+i*s*.6f,m.Y+s*.6f-(i+1)*s*.45f,s*.42f,(i+1)*s*.45f),hue);break;
-        }
-        string glyph=c.Name.Replace(" ","");
-        glyph=glyph[..Math.Min(2,glyph.Length)];
-        Text(glyph,inner.GetCenter().X,inner.End.Y-inner.Size.Y*.17f,(int)Math.Max(11,inner.Size.X*.2f),new Color(1,1,1,.92f),0,inner.Size.X-6);
-        if(inner.Size.X>70 && run?.Series!=true)Text("임시",inner.End.X-4,inner.Position.Y+10,11,new Color(1,1,1,.5f),1,40);
-        pen.DrawRect(frame,trim,false,1);
-        if(c.Rarity>0)
-        {
-            var gem=frame.Position+new V(10,10);
-            pen.DrawColoredPolygon(new[]{gem+new V(0,-6),gem+new V(6,0),gem+new V(0,6),gem+new V(-6,0)},c.Rarity==2?Yellow:Cyan);
         }
     }
 }

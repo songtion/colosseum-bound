@@ -16,6 +16,13 @@ public partial class Game
         public float Hit, Swing, Death, Evade;
         public float Facing, DodgeLength, Charge, Block, Counter, Loft, LoftSpan;
         public NV DodgeDir;
+        // Weight of a blow, for the eye only: the body hangs for a moment, slides back and rocks.
+        public float Hold, Rest; public NV Shove, Seen;
+        public void Strike(float hold,NV push)
+        {
+            if(Rest<=0){ Hold=hold; Rest=hold+.22f; }
+            Shove+=push; if(Shove.Length()>.62f) Shove=NV.Normalize(Shove)*.62f;
+        }
         public void Show(bool show) { Body.Visible=Foot.Visible=show; }
         public void Reset(Fighter f)
         {
@@ -23,7 +30,7 @@ public partial class Game
             Facing=-Math.Sign(f.Pos.X)*.52f;
             Body.Build(f);
             Body.RefreshPortrait();
-            Body.Scale=Vector3.One*TierSize[f.Tier];
+            Body.Scale=Vector3.One*(TierSize[f.Tier]*Grown); Hold=Rest=0; Shove=default; Seen=default;
             Show(true);
         }
     }
@@ -39,7 +46,7 @@ public partial class Game
             var a=actors[i]=new Actor();
             a.Glow=new ShaderMaterial{Shader=shader};
             a.Glow.SetShaderParameter("extent",new V(Battle.ArenaBounds.X,Battle.ArenaBounds.Y));
-            a.Foot=new MeshInstance3D{Mesh=new PlaneMesh{Size=new(3.22f,1.9f)},MaterialOverride=a.Glow};
+            a.Foot=new MeshInstance3D{Mesh=new PlaneMesh{Size=new(3.6f,2.3f)},MaterialOverride=a.Glow};
             a.Body=new Gladiator {Name="Fighter"+i};
             arena.AddChild(a.Foot);arena.AddChild(a.Body);
         }
@@ -73,7 +80,9 @@ public partial class Game
                 if(a.Death>=1 && f.Fallen || !f.Fallen && match.Royal==6 &&
                     (f.Pos/Battle.ArenaBounds).LengthSquared()>glowScale*glowScale){a.Show(false);continue;}
             }
-            a.Swing-=dt;a.Hit-=dt;a.Evade-=dt;a.Block-=dt;
+            float beat=dt; bool held=a.Hold>0 && f.Alive && !f.Fallen; a.Rest-=dt;
+            if(held){ a.Hold-=dt; beat=dt*.06f; }
+            a.Swing-=beat;a.Hit-=beat;a.Evade-=dt;a.Block-=dt;
             if(a.Counter>0 && (a.Counter-=dt)<=0 && f.Alive)a.Body.React("riposte");
             var delta=f.Target==null?NV.Zero:f.Target.Pos-f.Pos;
             if(match.FightsBeast(f))delta=match.OpposingBeastPos(f)-f.Pos;
@@ -83,7 +92,12 @@ public partial class Game
                 a.Facing=Mathf.LerpAngle(a.Facing,Mathf.Atan2(delta.X,delta.Y),dt==0?1:1-MathF.Exp(-(a.Evade>0?45:22)*dt));
             float evade=Math.Max(0,a.Evade)/Math.Max(.01f,a.DodgeLength);
             float charge=f.Windup>0 ? Mathf.Clamp(f.Windup/Math.Max(a.Charge,.1f),0,1):0;
-            NV at=match.DisplayPos(f)+a.DodgeDir*(.58f*Mathf.Sin(Mathf.Pi*evade));
+            a.Shove*=held?1:MathF.Exp(-8.5f*dt);
+            var home=match.DisplayPos(f);
+            // A held body waits where it was struck, then catches up with the fight.
+            if(a.Seen==default || dt==0 || NV.DistanceSquared(a.Seen,home)>1.4f)a.Seen=home;
+            else a.Seen=NV.Lerp(a.Seen,home,held?0:1-MathF.Exp(-26*dt));
+            NV at=(f.Fallen?home:a.Seen)+(held?NV.Zero:a.Shove)+a.DodgeDir*(.58f*Mathf.Sin(Mathf.Pi*evade));
             if(!f.Fallen || match.Royal!=6)
                 at/=Math.Max(1,(at/(Battle.ArenaBounds*match.FloorScale)).Length());
             float hop=0;
@@ -109,8 +123,10 @@ public partial class Game
             if(f.Alive && payout!=null)tint=tint.Lerp(Yellow,1-Mathf.SmoothStep(.15f,.57f,payout.Age));
             a.Glow.SetShaderParameter("ring",tint);
             a.Body.Position=world;
-            a.Body.Pose(poseClock,dt,a.Facing,move,charge,Math.Max(0,a.Swing)/.30f,
+            a.Body.Pose(poseClock,beat,a.Facing,move,charge,Math.Max(0,a.Swing)/.30f,
                 Math.Max(0,a.Hit)/.17f,evade,a.Death,f==lookTarget,f.UltCasting || f.UltTimer>0);
+            float rock=f.Alive?a.Shove.Length():0;
+            if(rock>.02f)a.Body.Rotate(new Vector3(a.Shove.Y,0,-a.Shove.X).Normalized(),Math.Min(.30f,rock*.62f));
             if(f.Fallen)a.Body.RotateObjectLocal(Vector3.Right,fall*2.2f);
             if(loft>0)a.Body.RotateObjectLocal(Vector3.Right,-1.25f*loft);
             a.Base=cam.UnprojectPosition(world);
@@ -121,7 +137,7 @@ public partial class Game
     }
     Fighter UnderPointer()
     {
-        if(mouse.Y<66 || mouse.Y>=551 || OverAudience || viewerPanel)return null;
+        if(mouse.Y<66 || mouse.Y>=Shelf || OverAudience || viewerPanel)return null;
         if(phase==Phase.Betting)
             foreach(var f in match.Fighters)
             {
@@ -164,9 +180,9 @@ public partial class Game
             if((e.Size>=24?1:0)!=priority)continue;
             float t=1-e.Life/e.Max;
             V p=Screen(e.Floor,.86f)+new V(e.Drift*t,-(e.Size<24?49:77)*t-e.Offset);
-            if(p.X<5 || p.X>1595 || p.Y<76 || p.Y>545)continue;
+            if(p.X<5 || p.X>1595 || p.Y<76 || p.Y>Shelf-15)continue;
             int size=(int)(e.Size*(1+.13f*MathF.Sin(t*5)));
-            var extent=new V(font.GetStringSize(e.Text,HorizontalAlignment.Left,-1,size).X+7,size+6);
+            var extent=new V(UiForge.Face(size).GetStringSize(e.Text,HorizontalAlignment.Left,-1,size).X+7,size+6);
             var spot=new Rect2(p-extent*.5f,extent);
             spot.Position=new V(Math.Clamp(spot.Position.X,6,1594-extent.X),spot.Position.Y);
             for(int k=0;k<9;k++)
@@ -178,7 +194,7 @@ public partial class Game
                     6=>new V(-82,3),7=>new V(82,3),_=>new V(0,2*extent.Y)
                 };
                 Rect2 candidate=new(spot.Position+offset,extent);
-                if(candidate.Position.Y<72 || candidate.End.Y>=547 ||
+                if(candidate.Position.Y<72 || candidate.End.Y>=Shelf-14 ||
                    candidate.Position.X<1 || candidate.End.X>1599) continue;
                 bool free=true;
                 foreach(var taken in occupied)if(taken.Intersects(candidate)){free=false;break;}
@@ -260,6 +276,14 @@ public partial class Game
                 if(key=="정타")a.Swing=.30f;
                 var victim=actors[g.Kind];
                 victim.Hit=.17f;
+                if(f!=g)
+                {
+                    float weight=Math.Clamp(amount/(g.MaxHp*.14f),.25f,1.25f);var away=g.Pos-f.Pos;
+                    away=away.LengthSquared()>.0001f?NV.Normalize(away):NV.UnitX;
+                    bool steady=victim.Block>0 || g.Shield;
+                    victim.Strike(.045f+.055f*weight,away*((steady?.10f:.24f)+(steady?.08f:.26f)*weight));
+                    if((f.Pos-g.Pos).LengthSquared()<9)a.Strike(.03f+.045f*weight,NV.Zero);
+                }
                 if(g.Alive && victim.Block<=0 && g.Windup<=0 && victim.Evade<=0 && g.ArtFlow<=0)
                 {
                     if(g.Stun>.12f || amount>=g.MaxHp*.13f)victim.Body.React("stagger");
@@ -444,5 +468,7 @@ public partial class Game
     }
     static readonly Color LegendGold=new("ffb43a");
     // Favourites stand a little taller, the hopeless a little smaller.
+    // Everyone is drawn a size larger than the rules measure them.
+    const float Grown=1.30f;
     static readonly float[] TierSize={1.16f,1.1f,1.05f,1,.96f,.92f,.86f};
 }

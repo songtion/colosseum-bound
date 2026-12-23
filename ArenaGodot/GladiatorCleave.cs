@@ -62,7 +62,6 @@ public partial class Gladiator
         V right=hip+W(b=>b.Hand)+new V(0,.022f*breath+.006f*shake,0),axis=W(b=>b.Axis).Normalized(),edge=W(b=>b.Edge);
         Basis grip=Grip(axis,edge); if(shake!=0) grip=grip*Pitch(shake*.02f);
         V left=right-grip.Y*F(b=>b.Slide);
-        Set(Fist,right,grip); Set(Fist+SideStride,left,grip);
         for(int side=-1;side<=1;side+=2)
         {
             int i=side<0?0:SideStride;
@@ -72,7 +71,7 @@ public partial class Gladiator
             // Shoulders ride up with raised arms.
             float reach=Math.Clamp((side<0?right:left).Y-hip.Y-.45f,0,.5f);
             V shoulder=hip+core*new V(side*(.296f-.05f*reach)*bulk,.477f+.12f*reach,.012f);
-            Limb(Arm+i,shoulder,side<0?right:left,new V(side*.62f,-.6f,-.35f),.381f);
+            Grasp(side,side<0?right:left,grip,shoulder,new V(side*.62f,-.6f,-.35f),core,true);
         }
         // Pelt and loincloth lag behind on springs.
         if(dt>0)

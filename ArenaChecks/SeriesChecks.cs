@@ -36,7 +36,7 @@ static class SeriesChecks
         for(int i=1;i<prices.Length;i++)
         {
             series=Run.Restore(series.Capture() with {Gold=prices[i-1]});
-            if(series.NextDue!=prices[i] || !series.Repay() || !series.Renew(series.BonusNeedsExchange?-2:-1) ||
+            if(series.NextDue!=prices[i] || !series.Repay() || !series.Renew() ||
                 series.Due!=prices[i] || Run.Restore(series.Capture()).Principal!=prices[i])
                 throw new Exception("contract preview, charge and save must agree");
             if(i==1)
@@ -61,7 +61,7 @@ static class SeriesChecks
                 if(test.ContractCount!=target || test.Principal!=prices[stage-1] ||
                     !test.Repay() || (test.Phase==Phase.Won)!=(stage==target))
                     throw new Exception("wrong win threshold");
-                if(stage<target && !test.Renew(test.BonusNeedsExchange?-2:-1))
+                if(stage<target && !test.Renew())
                     throw new Exception("renewal blocked before goal");
             }
             if(test.NextTarget!=Math.Min(8,target+1) || test.CanRenew || test.Renew())
@@ -83,7 +83,7 @@ static class SeriesChecks
             for(int stage=2;stage<=8;stage++)
             {
                 run=Run.Restore(run.Capture() with {Gold=run.Due});
-                if(!run.Repay() || !run.Renew(run.BonusNeedsExchange?-2:-1))
+                if(!run.Repay() || !run.Renew())
                     throw new Exception("cannot reach late contract");
                 if(stage<7)continue;
                 int expected=stage==7?2_450_000:8_500_000;
@@ -245,7 +245,7 @@ static class SeriesChecks
             if(day==1)
             {
                 var host=seats[0];
-                if(!host.CoopReceive(10000) || !host.Repay() || !host.Renew(host.BonusNeedsExchange?-2:-1))
+                if(!host.CoopReceive(10000) || !host.Repay() || !host.Renew())
                     throw new Exception("early room renewal");
             }
             if(day<3)foreach(var r in seats)r.Advance();

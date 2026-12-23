@@ -109,8 +109,10 @@ public partial class Game
         public void Draw(CanvasItem pen,int i,Rect2 to,Color tint)=>pen.DrawTextureRectRegion(art,to,new Rect2(new V2(i%cols,i/cols)*cell,cell),tint);
     }
     const int CoinTurns=16, CoinRests=8;
-    Sheet3 coinArt, drinkArt;
-    static MeshInstance3D Shown(ArrayMesh m)=>new(){Mesh=m,MaterialOverride=Gladiator.PartFinish(),CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
+    Sheet3 coinArt;
+    static ShaderMaterial gilded;
+    static ShaderMaterial Gilded(){ if(gilded==null){ gilded=HeroModels.Finish(); gilded.SetShaderParameter("gilt",1f); } return gilded; }
+    static MeshInstance3D Shown(ArrayMesh m)=>new(){Mesh=m,MaterialOverride=Gilded(),CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};
     void InitTreasure()
     {
         var coin=Treasure.Coin();
@@ -120,11 +122,6 @@ public partial class Game
             var m=Shown(coin);
             m.Basis=i<CoinTurns?new Basis(V.Up,PI*i/CoinTurns)*new Basis(V.Right,.10f):new Basis(V.Right,-.92f+.13f*(i%3))*new Basis(V.Up,.38f*Sin(i*2.1f))*new Basis(V.Back,i*.9f);
             return m;
-        });
-        drinkArt=new Sheet3(this,Run.Goods.Length,6,new Vector2I(192,256),i=>
-        {
-            var mesh=Treasure.Drink(i);var box=mesh.GetAabb();float fit=Min(.90f/box.Size.Y,.68f/Max(box.Size.X,box.Size.Z*.8f));
-            var root=new Node3D{Position=new V(0,-.46f,0)};var m=Shown(mesh);m.Basis=(new Basis(V.Right,.10f)*new Basis(V.Up,-.32f)).Scaled(V.One*fit);m.Position=new V(-box.GetCenter().X*fit,-box.Position.Y*fit,0);root.AddChild(m);return root;
         });
     }
     /// <summary>A coin turned by `turn` radians, radius r.</summary>
@@ -144,11 +141,11 @@ public partial class Game
     {
         if(coinArt is not {Ready:true} || run==null)return;
         int gold=Math.Max(0,phase==Phase.Shop?CashNumber:run.Gold);if(gold==0)return;
-        int n=Math.Min(150,4+(int)(MathF.Sqrt(gold)*2.6f));float full=n/150f,tall=12+54*full,half=70+92*Math.Min(1,full*2.4f);
+        int n=Math.Min(150,4+(int)(MathF.Sqrt(gold)*2.6f));float full=n/150f,tall=12+46*full,half=70+92*Math.Min(1,full*2.4f);
         for(int i=0;i<n;i++)
         {
             // Back rows first, so the front ones overlap them.
-            float row=(float)i/n,x=((i*.6180339f)%1)*2-1,y=862-tall*(1-x*x)*(1-row)-3*((i*7)%3);
+            float row=(float)i/n,x=((i*.6180339f)%1)*2-1,y=876-tall*(1-x*x)*(1-row)-3*((i*7)%3);
             LyingCoin(new V2(1386+x*half,y),10+(i*5)%4,i*3+(int)(row*5));
         }
     }
@@ -157,7 +154,7 @@ public partial class Game
     VendorStock stockModels; Cellar stockCellar;
     void TickStock(float dt)
     {
-        coinArt?.Tick();drinkArt?.Tick();
+        coinArt?.Tick();
         if(cellar==null || run==null || !HeroModels.Enabled || !cellar.Visible)return;
         if(stockCellar!=cellar){cellar.AddChild(stockModels=new VendorStock(hand));stockCellar=cellar;}
         bool near=phase==Phase.Shop && station==Station.Machine;var stock=run.ItemStock;

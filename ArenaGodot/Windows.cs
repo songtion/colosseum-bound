@@ -101,7 +101,8 @@ public partial class Game
     void DrawHelp()
     {
         pen.DrawRect(new(0,0,1600,900),new Color(0,0,0,.71f));
-        Box(new(299,106,1002,679),Dark,Brass);
+        var sheet=new Rect2(299,106,1002,679);
+        UiSkin.Hang(pen,sheet);Box(sheet,Ink,Brass);UiSkin.Stakes(pen,544,1056,113);
         Text("콜로세움 바운드",800,165,36,Yellow);
         string[] rows={
             "선수 위에 마우스를 올려 정보를 확인해. 클릭하면 베팅과 함께 정보창이 고정돼. 빈 곳을 클릭하면 창만 닫혀.",
@@ -120,7 +121,7 @@ public partial class Game
             "지하실에서 WASD로 이동하고 E로 책상, 자판기, 철문을 이용해. 책상에 카드를 맡겨 빚을 깔 수도 있어.",
             "돈이 모자라면 마감 전 한 번 외상으로 후원품과 술을 살 수 있어. 정가의 1.5배가 빚에 더해져.",
             run?.Series==true?"잔액이 5G 미만이면 손가락을 담보로 급전을 받는다. 급전의 1.5배가 빚에 더해진다.":$"잔액이 {Run.MinStake}G 미만이면 손가락을 담보로 빚의 {Run.RushShare}%를 빌려. 급전의 1.5배가 빚에 더해지고 투척 궤적은 절반만 보여.",
-            "기본 재계약 보상은 티켓 1장. 건너뛴 경기당 1장 추가. 두 경기 이상 남기면 압류품 카드도 받아.",
+            "기본 재계약 보상은 티켓 1장. 건너뛴 경기당 1장 추가. 재계약으로 카드는 받지 않아.",
             "마지막 빚을 갚으면 승리해. 상환금에 마우스를 올리면 계약 조건이 보여."};
         for(int i=0;i<rows.Length;i++)Text(rows[i],800,204+27*i,19,i%2==0?White:Soft,0,940);
         Text("Esc  메뉴    스페이스  개전·정지    휠·↑↓  판돈    1~4  투척    F11  전체 화면",800,680,20,Cyan);

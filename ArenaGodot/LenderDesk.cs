@@ -205,9 +205,9 @@ static class LenderDesk
         return p.Bake();
     }
     /// <summary>The wax the player signs with. Radius .08, facing +Z; the label is written over it.</summary>
-    public static ArrayMesh Seal(bool ready)
+    public static ArrayMesh Seal()
     {
-        var p=new Part(); uint wax=ready?Treasure.Gloss|0xb01a14:0x5b4a3e,rim=ready?Treasure.Gloss|0x8a100d:0x473930;
+        var p=new Part(); uint wax=Treasure.Gloss|0xb01a14,rim=Treasure.Gloss|0x8a100d;
         p.Tube(P(0,0,-.004f),P(0,0,.014f),.078f,.074f,rim,34);
         for(int i=0;i<17;i++){ float a=i*Tau/17,r=.076f+.006f*Sin(i*2.7f); p.Orb(P(Cos(a)*r,Sin(a)*r,.004f),P(.017f+.005f*Sin(i*1.9f),.017f+.004f*Cos(i*2.3f),.011f),wax,9,6); }
         p.Orb(P(.030f,-.092f,.002f),P(.013f,.024f,.009f),wax,9,6);
@@ -220,7 +220,7 @@ static class LenderDesk
 public partial class Game
 {
     // ---- the contract in the room ----
-    MeshInstance3D scroll,sealLive,sealDull; Cellar scrollRoom; float sealWarm;
+    MeshInstance3D scroll,sealLive; Cellar scrollRoom; float sealWarm;
     void ShowContract(DeskProp? on)
     {
         if(!HeroModels.Enabled || cellar==null)return;
@@ -228,13 +228,12 @@ public partial class Game
         if(scrollRoom!=cellar || !IsInstanceValid(scroll))
         {
             MeshInstance3D Make(ArrayMesh m,Node3D to){ var n=new MeshInstance3D{Mesh=m,MaterialOverride=Cellar.Furnish(),CastShadow=GeometryInstance3D.ShadowCastingSetting.Off};to.AddChild(n);return n; }
-            scroll=Make(LenderDesk.Scroll(),cellar);sealLive=Make(LenderDesk.Seal(true),scroll);sealDull=Make(LenderDesk.Seal(false),scroll);scrollRoom=cellar;
+            scroll=Make(LenderDesk.Scroll(),cellar);sealLive=Make(LenderDesk.Seal(),scroll);scrollRoom=cellar;
         }
         var (c,x,u)=PropFrame(p);scroll.Transform=new Transform3D(new Basis(x,u,x.Cross(u).Normalized()),c);scroll.Visible=true;
-        bool hot=CanSign && hotProp==PContract*16 && SignButton.HasPoint(mouse);sealWarm+=((hot?1:0)-sealWarm)*.25f;
+        bool hot=hotProp==PContract*16 && SignButton.HasPoint(mouse);sealWarm+=((hot?1:0)-sealWarm)*.25f;
         var s=SealOnContract.GetCenter();var at=new V((s.X/p.Px-.5f)*p.W,(.5f-s.Y/p.Py)*p.D,.004f+.012f*sealWarm);
-        foreach(var m in new[]{sealLive,sealDull}){ m.Position=at;m.Scale=V.One*(1+.07f*sealWarm); }
-        sealLive.Visible=CanSign;sealDull.Visible=!CanSign;
+        sealLive.Position=at;sealLive.Scale=V.One*(1+.07f*sealWarm);
     }
 
     // ---- old paper ----

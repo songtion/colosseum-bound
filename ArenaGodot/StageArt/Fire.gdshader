@@ -22,8 +22,8 @@ void fragment() {
         float body=width-abs(uv.x)-(1.-tear)*.24*h-.03;
         float flame=smoothstep(0.,.05,body);
         vec3 paint=mix(vec3(.86,.13,.02),vec3(1.,.46,.06),smoothstep(.02,.13,body));
-        paint=mix(paint,vec3(1.,.86,.36),smoothstep(.12,.23,body+.07*(1.-h)));
-        paint=mix(paint,vec3(1.,.97,.8),smoothstep(.24,.36,body+.1*(1.-h)));
+        paint=mix(paint,vec3(.86,.58,.14),smoothstep(.12,.23,body+.07*(1.-h)));
+        paint=mix(paint,vec3(.90,.70,.28),smoothstep(.24,.36,body+.1*(1.-h)));
         c=mix(c,paint,flame*step(-.12,UV.y));
         // Embers ride the draught.
         for(int i=0;i<7;i++){

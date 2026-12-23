@@ -40,7 +40,7 @@ static class NoteChecks
                     if(!expected.Remove(o.Name))continue;
                     var r=Reload(paid);
                     Check(r.Offers.SequenceEqual(desk) && r.TakeOffer(j) && !r.OffersOpen && !r.TakeOffer(j),"select "+o.Name);
-                    Check(r.Renew(r.BonusCopies>0 && r.BonusNeedsExchange?-2:-1),"confirm "+o.Name);
+                    Check(r.Renew(),"confirm "+o.Name);
                     r=Reload(r);
                     Check(o.Kind switch
                     {

@@ -63,7 +63,8 @@ public partial class Game
         Fill(13,45,w-26,1,Bronze);
         string name=(f.Legend?"★ ":"")+f.Name+(f.Survived>0?" "+Roman(f.Survived+1):"");
         Put(name+"  ·  "+f.Job,20,27,22,f.Legend?LegendGold:White,-1,260);
-        Put(f.Profile+"  /  "+f.Weapon,289,28,15,Soft,-1,182);
+        PaintIcon(WeaponStart+f.Kind,R(280,11,32,32),Brass);
+        Put(f.Weapon+"  ·  "+f.Profile,319,28,15,Soft,-1,176);
         if(pinned)
         {
             Put("고정",w-60,27,16,Yellow,1);
@@ -147,31 +148,35 @@ public partial class Game
         else Put("주 능력  "+Fighter.Groups[f.Group],580,212,16,accent,1);
         Fill(15,232,w-30,1,Bronze);
 
-        void Ability(int i,string label,string title,string detail,Color tint)
+        int abilityIcon=f.HasArt?ArtStart+f.ArtId:ElementStart+f.WeaponElement;
+        int passiveIcon=f.HasFinisher?UltimateStart+f.Kind:PassiveStart+f.PassiveId;
+        int temperIcon=TemperStart+f.TemperIndex;
+        void Ability(int i,int icon,string label,string title,string detail,Color tint)
         {
             int sy=256+37*i;
             Fill(14,sy-16,w-28,33,i%2==0?Ink:new Color("251a16"));
             Fill(14,sy-16,4,33,tint);
-            Put(label,28,sy,15,Soft,-1,59);
-            Put(title,97,sy,16,tint,-1,148);
+            PaintIcon(icon,R(20,sy-15,30,30),tint,i==2 && f.PassiveSpent?.5f:1);
+            Put(label,55,sy,14,Soft,-1,44);
+            Put(title,103,sy,16,tint,-1,146);
             Put(detail,256,sy,15,White,-1,319);
         }
         if(f.HasArt)
-            Ability(0,"공격",f.ArtName+"  "+f.ArtCooldown.ToString("0.#")+"초",f.ArtDesc,ArtTint);
+            Ability(0,abilityIcon,"공격",f.ArtName+"  "+f.ArtCooldown.ToString("0.#")+"초",f.ArtDesc,ArtTint);
         else
-            Ability(0,"공격",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
-        Ability(1,"스킬",f.Skill+"  "+f.Cooldown.ToString("0.#")+"초",f.SkillDesc,Brass);
-        Ability(2,"패시브",f.EquippedPassive+(f.PassiveSpent?" · 소진":" · 1회"),f.EquippedTrigger,PassiveTint);
-        Ability(3,"성격",f.Personality,f.PersonalityDesc,Cyan);
+            Ability(0,abilityIcon,"공격",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
+        Ability(1,SkillStart+f.Kind,"스킬",f.Skill+"  "+f.Cooldown.ToString("0.#")+"초",f.SkillDesc,Brass);
+        Ability(2,passiveIcon,"패시브",f.EquippedPassive+(f.PassiveSpent?" · 소진":" · 1회"),f.EquippedTrigger,PassiveTint);
+        Ability(3,temperIcon,"성격",f.Personality,f.PersonalityDesc,Cyan);
         if(enchanted)
-            Ability(4,"무기고",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
+            Ability(4,ElementStart+f.WeaponElement,"무기고",f.ElementName+"  누적",f.ElementDesc,AilmentFxColors[f.WeaponElement]);
         else if(ordered)
         {
             var target=match.Fighters.Find(g=>g.Kind==match.BribeTarget);
             if(f.Pressured)
-                Ability(4,"거래","협박","첫 6초간 근접 우선 · 방어력 −20%",Red);
+                Ability(4,ThreatIcon,"거래","협박","첫 6초간 근접 우선 · 방어력 −20%",Red);
             else
-                Ability(4,"거래","매수","첫 6초간 "+target?.Name+" 추격"+(f.Personality=="앙심"?" · 피격 시 보복":""),Yellow);
+                Ability(4,BribeIcon,"거래","매수","첫 6초간 "+target?.Name+" 추격"+(f.Personality=="앙심"?" · 피격 시 보복":""),Yellow);
         }
         if(run.Cards.Count>0)FitStamps(f);
     }

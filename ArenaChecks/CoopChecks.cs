@@ -132,7 +132,7 @@ static class CoopChecks
 
         static void Renew(Run r)
         {
-            Check(r.CoopReceive(r.Due) && r.Repay() && r.Renew(r.RewardDays>=2 && r.BonusNeedsExchange?-2:-1),"renew");
+            Check(r.CoopReceive(r.Due) && r.Repay() && r.Renew(),"renew");
             Check(r.PendingRoyal==0 && Enumerable.Range(0,5).All(i=>r.Unlocked(i)==(i<r.Round)),
                 "local renewals unlock only local rooms");
         }

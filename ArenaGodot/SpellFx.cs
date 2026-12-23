@@ -74,20 +74,20 @@ public partial class Game
     /// <summary>The steel itself leaves the arc: a ribbon between tip and heel over the last moments.</summary>
     void WeaponTrail(Fighter f,int id,Transform3D grip,float dt)
     {
-        var path=weaponPaths[id]??=new(); var edge=WeaponEdges[f.Kind]; const float life=.15f;
-        W tip=grip*edge[^1],heel=grip*edge[0]; if(f.Kind is 1 or 6){ tip=grip*edge[edge.Length/2]; heel=grip*new W(0,edge[edge.Length/2].Y,0); }
+        var path=weaponPaths[id]??=new(); var edge=WeaponEdges[f.Kind]; const float life=.24f;
+        grip=grip.ScaledLocal(W.One*1.42f); W tip=grip*edge[^1],heel=grip*edge[0]; if(f.Kind is 1 or 6){ tip=grip*edge[edge.Length/2]; heel=grip*new W(0,edge[edge.Length/2].Y,0); }
         if(path.Count>0 && (path[^1].Tip.DistanceSquaredTo(tip)>9f || fxClock<path[^1].Time)) path.Clear();
         path.Add(new TrailPoint{Tip=tip,Heel=heel,Time=fxClock}); while(path.Count>0 && fxClock-path[0].Time>life) path.RemoveAt(0);
         if(path.Count<3 || dt<=0) return;
         float span=path[^1].Time-path[0].Time,speed=0; for(int i=1;i<path.Count;i++) speed+=path[i].Tip.DistanceTo(path[i-1].Tip); speed/=Max(.02f,span);
-        float power=ClampFx((speed-4.5f)/6f); if(power<=0) return;
+        float power=ClampFx((speed-3.2f)/3.4f); if(power<=0) return;
         Color c=f.Fire?HotFlash:f.Kind switch{0=>new Color("e6c6ff"),1=>GoldFlash,2=>new Color("a8f0e4"),3=>new Color("dcea9a"),4=>new Color("ff8a70"),5=>new Color("bcdcff"),6=>new Color("ff9a5a"),_=>MoonFlash};
         TrailPoint At(int i)=>path[Math.Clamp(i,0,path.Count-1)]; const int sub=4; W lt=default,lh=default; float lu=0;
         static W Spline(W a,W b,W c,W d,float t)=>.5f*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-3*c+d-a)*t*t*t);
         for(int i=0;i<path.Count-1;i++) for(int s=i==0?0:1;s<=sub;s++)
         {
             float t=s/(float)sub; W q=Spline(At(i-1).Tip,At(i).Tip,At(i+1).Tip,At(i+2).Tip,t),h=Spline(At(i-1).Heel,At(i).Heel,At(i+1).Heel,At(i+2).Heel,t);
-            float age=fxClock-Mathf.Lerp(At(i).Time,At(i+1).Time,t),u=ClampFx(1-age/life); u*=u;
+            float age=fxClock-Mathf.Lerp(At(i).Time,At(i+1).Time,t),u=MathF.Pow(ClampFx(1-age/life),1.15f);
             if(i+s>0) FxShape(lt,q,h,lh,new(lu*2,0),new(u*2,0),new(u*2,1),new(lu*2,1),AlphaFx(c,lu*power),AlphaFx(c,u*power),AlphaFx(c,u*power*.8f),AlphaFx(c,lu*power*.8f),5,id*.37f);
             lt=q; lh=h; lu=u;
         }

@@ -28,7 +28,7 @@ public static class HeroBerserker
         {
             string L=s<0?"R":"L";
             Thigh(New(L+"Thigh"),s); Shin(New(L+"Shin")); Boot(New(L+"Boot"),s);
-            Arm(New(L+"Arm"),s); Bracer(New(L+"Bracer"),s); Fist(New(L+"Fist"),s);
+            Arm(New(L+"Arm"),s); Bracer(New(L+"Bracer"),s); Fist(New(L+"Fist"),s); HeroHands.Open(New(L+"Open"),s,Hide,Nail,1.14f,1.06f,Tone);
         }
         if(whole) Axe(parts["RFist"]);
         return parts;
@@ -116,12 +116,12 @@ public static class HeroBerserker
         for(int k=2;k>=0;k--)
         {
             int i=k; float size=1-.06f*i;
-            V Plate(float u,float v)
+            V Raw(float u,float v)
             {
-                float a=u*Tau,e=v*1.68f,r=Sin(Min(e,PI/2))+.07f*Smooth(1.4f,1.68f,e);
-                return tilt*(P(Sin(a)*r*.215f,.17f*Cos(e),Cos(a)*r*.24f)*size-Y*(.052f*i)+X*(.018f*i))+c0;
+                float a=u*Tau,far=Max(0,Sin(a)),r=Curve(v,(0,.02f),(.25f,.52f),(.5f,.86f),(.75f,1),(1,1.1f)),y=Curve(v,(0,.186f),(.25f,.166f),(.5f,.1f),(.75f,.004f),(1,-.04f))+far*far*.06f*Smooth(.6f,1,v);
+                return tilt*(P(Sin(a)*r*(.21f+.03f*far),y,Cos(a)*r*.24f)*size-Y*(.052f*i)+X*(.018f*i))+c0;
             }
-            m.Shell(Plate,44,14,.015f,i==1?Rust:Iron,c0,true,"v1",.044f,.017f,i==0?Brass:Iron,null,i==0?.03f:.5f);
+            var Plate=m.Plate(Raw,9,4,.016f,i==1?Rust:Iron,c0,true,"v1",.046f,.019f,i==0?Brass:Iron,i==0?0:.45f);
             for(int j=0;j<12;j++){ V p=Plate((j+.5f)/12,.86f); m.Dome(p,p-c0,.0155f,Brass); }
             if(i>0) continue;
             foreach(var(u,v,l) in new[]{(.25f,.12f,.24f),(.16f,.5f,.21f),(.34f,.5f,.21f),(.02f,.55f,.15f),(.48f,.55f,.15f)})
@@ -325,23 +325,8 @@ public static class HeroBerserker
     }
     static void Fist(Sculpt m,int s)
     {
-        // One solid hand: four fingers curled round the haft, thumb across them.
-        float Hand(V p)
-        {
-            float a=Atan2(p.X*-s,p.Z),len=Sqrt(p.X*p.X+p.Z*p.Z),d=1;
-            for(int i=0;i<4;i++)
-            {
-                float y=(i-1.5f)*.05f,r=.074f+.004f*(1-Abs(i-1.5f))+.015f*Pow(Abs(Cos(a*1.5f+.4f)),5);
-                d=Join(d,P((len-r)*1.1f,p.Y-y,0).Length()-.0275f,.013f);
-            }
-            d=Join(d,Slab(p,P(s*.035f,0,-.05f),P(.076f,.108f,.062f),.045f),.02f);
-            d=Join(d,Rod(p,P(s*.075f,-.05f,-.02f),P(s*.1f,-.055f,.05f),.04f,.035f),.015f);
-            return Join(d,Rod(p,P(s*.1f,-.055f,.05f),P(s*.03f,.0f,.122f),.033f,.027f),.01f);
-        }
-        m.Clay(Hand,P(-.17f,-.15f,-.16f),P(.17f,.15f,.18f),.0062f,Hide,(p,n,c)=>
-            Tone(n,c).Lerp(Hex(0x4f6a35),.45f*Pow(Abs(Sin(p.Y*PI/.05f)),6)));
-        m.Dome(P(s*.024f,.004f,.142f),P(-s*.2f,.1f,1),.017f,Nail,.5f,10);
-        m.Ribbon(Loop(24,a=>P(Sin(a)*.112f,.012f*Sin(a*2),Cos(a)*.112f)),Out(24),.03f,.007f,Strap,true);
+        HeroHands.Fist(m,s,Hide,Nail,1.14f,1.06f,Tone);
+        m.Ribbon(Loop(24,a=>P(s*.006f+Sin(a)*.060f,Cos(a)*.060f,-.150f)),Loop(24,a=>P(Sin(a),Cos(a),0)),.03f,.009f,Strap,true);
     }
 
     internal static void Axe(Sculpt m)

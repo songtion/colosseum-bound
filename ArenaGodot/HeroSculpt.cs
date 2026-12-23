@@ -13,8 +13,8 @@ using V2 = Godot.Vector2;
 // normals, bakes occlusion and edge wear into the vertices and returns a mesh.
 public sealed class Sculpt
 {
-    // Grain: 0 none, 1 cloth, 2 leather, 3 hammered metal, 4 face lost in shadow (cellar only), 5 fur, 6 scales.
-    // Slot: 1 skin and 2 cloth are painted round mid grey and tinted by the shader.
+    // Grain: 0 none, 1 cloth, 2 leather, 3 hammered metal, 4 face lost in shadow (cellar only), 5 fur, 6 scales, 7 cape cloth with a woven crest.
+    // Slot: 1 skin, 2 cloth, 3 hair and 4 iris are painted round mid grey and tinted by the shader.
     public sealed record Mat(uint Hex,float Metal=0,float Gloss=.1f,float Glow=0,int Grain=0,uint Low=0,uint High=0,int Slot=0,uint Key=0);
     struct Corner { public int P; public V N; }
     readonly List<V> points=new();
@@ -27,10 +27,19 @@ public sealed class Sculpt
     public static float Rand(float a,float b)=>a+(b-a)*(dice??=new(8)).NextSingle();
     /// <summary>Loose sheets have no inside: shade them by their clearer face.</summary>
     public bool TwoSided;
+    /// <summary>Hair and headgear made for an even skull: the shader widens them to the one that wears them.</summary>
+    public bool Fitted;
     /// <summary>Occlusion rays per vertex; small props sculpted at load time use fewer.</summary>
     public int Rays=56;
     public int Triangles=>tris.Count;
+    public void Scale(float k,V about){ for(int i=0;i<points.Count;i++) points[i]=about+(points[i]-about)*k; }
     public void Shift(V by){ for(int i=0;i<points.Count;i++) points[i]+=by; }
+    /// <summary>Adds another sculpt, turned and moved into place.</summary>
+    public void Take(Sculpt o,Basis turn,V at)
+    {
+        int n=points.Count; points.AddRange(o.points.Select(p=>turn*p+at)); tint.AddRange(o.tint); mats.AddRange(o.mats);
+        tris.AddRange(o.tris.Select(t=>(t.a+n,t.b+n,t.c+n))); normals.AddRange(o.normals.Select(v=>turn*v));
+    }
 
     public static V P(float x,float y,float z)=>new(x,y,z);
     public static readonly V X=V.Right,Y=V.Up,Z=V.Back;
@@ -63,15 +72,15 @@ public sealed class Sculpt
     static float[] Range(int n,bool open=false)=>Enumerable.Range(0,n).Select(i=>i/(float)(open?n:n-1)).ToArray();
 
     // ---- raw input --------------------------------------------------------
-    /// <summary>Add one closed solid. Winding is repaired, normals split at `angle` degrees.</summary>
-    public void Emit(IReadOnlyList<V> raw,List<int[]> faces,Mat m,float angle=38,Func<V,V,Color,Color> paint=null,float vary=.05f)
+    /// <summary>Add one closed solid. Winding is repaired, normals split at `angle` degrees; `dye` colours the raw points.</summary>
+    public void Emit(IReadOnlyList<V> raw,List<int[]> faces,Mat m,float angle=38,Func<V,V,Color,Color> paint=null,float vary=.05f,IReadOnlyList<Color> dye=null)
     {
         // Weld.
-        var map=new Dictionary<(int,int,int),int>(); var at=new int[raw.Count]; var p=new List<V>();
+        var map=new Dictionary<(int,int,int),int>(); var at=new int[raw.Count]; var p=new List<V>(); var dyed=new List<Color>();
         for(int i=0;i<raw.Count;i++)
         {
             var k=((int)Round(raw[i].X*50000),(int)Round(raw[i].Y*50000),(int)Round(raw[i].Z*50000));
-            if(!map.TryGetValue(k,out at[i])){ map[k]=at[i]=p.Count; p.Add(raw[i]); }
+            if(!map.TryGetValue(k,out at[i])){ map[k]=at[i]=p.Count; p.Add(raw[i]); if(dye!=null) dyed.Add(dye[Math.Min(i,dye.Count-1)]); }
         }
         var t=new List<int[]>();
         foreach(var f in faces)
@@ -130,7 +139,7 @@ public sealed class Sculpt
         float lo=p.Min(v=>v.Y),hi=p.Max(v=>v.Y);
         for(int i=0;i<p.Count;i++)
         {
-            var c=baseColor; float h=(p[i].Y-lo)/Max(hi-lo,1e-5f);
+            var c=dye!=null?dyed[i]:baseColor; float h=(p[i].Y-lo)/Max(hi-lo,1e-5f);
             if(m.Low!=0) c=Hex(m.Low).Lerp(c,Smooth(0,.7f,h));
             if(m.High!=0) c=c.Lerp(Hex(m.High),Smooth(.55f,1,h));
             c=new Color(c.R*k0,c.G*k0,c.B*k0);
@@ -192,10 +201,10 @@ public sealed class Sculpt
     }
     /// <summary>A solid plate given by fn(u,v), with edging on the borders named in trims.</summary>
     public void Shell(Surface fn,int nu,int nv,float thick,Mat m,V centre,bool closed=false,string trims="",
-        float tw=.03f,float th=.012f,Mat edge=null,float[] us=null,float v0=0,bool inside=false)
+        float tw=.03f,float th=.012f,Mat edge=null,float[] us=null,float v0=0,bool inside=false,float[] rows=null,float angle=38)
     {
-        us??=Range(nu,closed); nu=us.Length;
-        var vs=Range(nv).Select(t=>Mix(v0,1,t)).ToArray();
+        us??=Range(nu,closed); nu=us.Length; rows??=Range(nv); nv=rows.Length;
+        var vs=rows.Select(t=>Mix(v0,1,t)).ToArray();
         var p=new V[nu,nv]; var n=new V[nu,nv]; float sign=0;
         for(int i=0;i<nu;i++) for(int j=0;j<nv;j++)
         {
@@ -212,7 +221,7 @@ public sealed class Sculpt
         { int k=(i+1)%nu; f.Add(new[]{i*nv+j,k*nv+j,c+k*nv+j,c+i*nv+j}); }
         if(!closed) foreach(int i in new[]{0,nu-1}) for(int j=0;j<nv-1;j++)
             f.Add(new[]{i*nv+j,i*nv+j+1,c+i*nv+j+1,c+i*nv+j});
-        Emit(v,f,m);
+        Emit(v,f,m,angle);
         foreach(var name in trims.Split(' ',StringSplitOptions.RemoveEmptyEntries))
         {
             bool alongU=name[0]=='v'; int last=name[1]=='1'?1:0;
@@ -226,6 +235,9 @@ public sealed class Sculpt
             Ribbon(path,up,tw,th,edge??m,alongU && closed);
         }
     }
+    /// <summary>Armour plate: a smooth curved sheet with raised edging, sampled finely enough to stay round (cu, cv: how much it bends).</summary>
+    public Surface Plate(Surface fn,int cu,int cv,float thick,Mat m,V centre,bool closed=false,string trims="",float tw=.03f,float th=.012f,Mat edge=null,float v0=0)
+    { Shell(fn,Math.Max(closed?40:14,cu*5),Math.Max(8,cv*5),thick,m,centre,closed,trims,tw,th,edge,null,v0); return fn; }
     public void Dome(V at,V normal,float r,Mat m,float squash=.6f,int n=10)
     {
         normal=normal.Normalized();
@@ -396,6 +408,15 @@ public sealed class Sculpt
             }
             shade[i]=open/rays.Length;
         });
+        // A point under a trim or a strap sees nothing at all. Nobody sees it either, but thinning may keep it
+        // and drag its black across the open plate, so it takes the light of its neighbours instead.
+        var hidden=new bool[n]; for(int i=0;i<n;i++) hidden[i]=shade[i]<.17f;
+        for(int pass=0;pass<16 && hidden.Contains(true);pass++)
+        {
+            var sum=new float[n]; var met=new int[n];
+            foreach(var(a,b,c) in tris) foreach(var(p,q) in new[]{(a,b),(b,c),(c,a),(b,a),(c,b),(a,c)}) if(hidden[p] && !hidden[q]){ sum[p]+=shade[q]; met[p]++; }
+            for(int i=0;i<n;i++) if(met[i]>0){ shade[i]=sum[i]/met[i]; hidden[i]=false; }
+        }
         int count=tris.Count*3;
         var pos=new List<V>(); var nor=new List<V>(); var col=new List<Color>(); var uv=new List<V2>(); var uv2=new List<V2>();
         var index=new int[count]; var share=new Dictionary<(int,int,int,int),int>(count);
@@ -414,7 +435,7 @@ public sealed class Sculpt
                     col.Add(new Color(Math.Clamp(q.R,0,1),Math.Clamp(q.G,0,1),Math.Clamp(q.B,0,1),shade[p]));
                     uv.Add(new V2(a.Metal,a.Gloss));
                     float wear=Smooth(.09f,.42f,bend[p]/Math.Max(1,links[p]));
-                    if(TwoSided) wear*=.3f; uv2.Add(new V2(a.Glow,wear*.98f+(a.Grain+a.Slot*8)*2));
+                    if(TwoSided) wear*=.3f; uv2.Add(new V2(a.Glow,wear*.98f+(a.Grain+a.Slot*8+(Fitted?64:0))*2));
                 }
                 index[i*3+k]=at;
             }

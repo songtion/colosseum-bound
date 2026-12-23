@@ -19,8 +19,8 @@ void fragment(){
     float body=width-abs(uv.x)-(1.-tear)*.19*h;
     float flame=smoothstep(0.,.035,body);
     vec3 c=mix(vec3(.86,.15,.02),vec3(1.,.48,.07),smoothstep(.01,.08,body));
-    c=mix(c,vec3(1.,.86,.36),smoothstep(.07,.15,body+.05*(1.-h)));
-    c=mix(c,vec3(1.,.98,.84),smoothstep(.15,.23,body+.07*(1.-h)));
+    c=mix(c,vec3(.88,.62,.17),smoothstep(.07,.15,body+.05*(1.-h)));
+    c=mix(c,vec3(.92,.74,.32),smoothstep(.15,.23,body+.07*(1.-h)));
     if(!OUTPUT_IS_SRGB) c=pow(c,vec3(2.2));
     ALBEDO=c; ALPHA=flame;
 }

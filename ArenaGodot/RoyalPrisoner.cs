@@ -52,8 +52,7 @@ public partial class Gladiator
             var wrist=new V(s*.328f,.696f,-.086f);
             Limb(Thigh+part,hips+new V(s*.134f*bulk,-.019f,0),ankle,new V(.2f*s,0,1),.411f);
             Set(Boot+part,ankle,Yaw(s*.327f)*Pitch(.123f));
-            Limb(Arm+part,hips+new V(s*.296f*bulk,.477f,.012f),wrist,new V(.67f*s,0,-.186f),.364f);
-            Set(Fist+part,wrist,Yaw(.654f*s));
+            Grasp(s,wrist,Yaw(.654f*s),hips+new V(s*.296f*bulk,.477f,.012f),new V(.67f*s,0,-.186f),Basis.Identity,true);
         }
         rig.Transform=new Transform3D(Pitch(-Mathf.Pi/2),new V(0,.185f,.93f));
         Rotation=V.Up*(Mathf.Pi/2);
@@ -67,8 +66,7 @@ public partial class Gladiator
             int s=k*2-1;
             V shoulder=chest*new V(s*.296f*bulk,.477f,.012f);
             V grip=new V(.482f*s,1.283f+s*.09f,depth)/Scale.X;
-            Limb(Arm+k*SideStride,shoulder,grip,new V(s*.58f,-.94f,-.5f),.38f);
-            Set(Fist+k*SideStride,grip,Basis.Identity);
+            Grasp(s,grip,Basis.Identity,shoulder,new V(s*.58f,-.94f,-.5f),chest.Basis,true);
         }
     }
 }

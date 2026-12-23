@@ -171,18 +171,15 @@ public partial class Game
             pen.DrawPolygon(new V[]{new(0,0),new(1060,0),new(1060,900),new(0,900)},
                 new Color[]{new(.013f,.012f,.01f,.997f),new(.01f,.005f,0,0),new(.01f,.005f,0,0),new(.013f,.012f,.01f,.997f)});
             pen.DrawRect(new(0,0,1600,35),Ink);pen.DrawRect(new(0,865,1600,35),Ink);
-            pen.DrawLine(new(144,146),new(631,146),Bronze,2);
-            for(int i=0;i<3;i++)
-            {
-                float x=148+238*i;
-                pen.DrawColoredPolygon(new V[]{new(x,139),new(x+7,146),new(x,153),new(x-7,146)},Brass);
-            }
-            Text("콜로세움",139,239,88,White,-1);
-            pen.DrawSetTransform(new(640,240),-.072f);
+            // The menu hangs from the ceiling on two chains, with the name nailed on above it.
+            var frame=new Rect2(104,352,574,404);
+            UiSkin.Hang(pen,frame,35);UiSkin.Panel(pen,frame,Ink,Bronze,true);UiSkin.Stakes(pen,196,586,359);
+            foreach(var (drop,tint) in new[]{(5,new Color("1c0f06")),(2,new Color("7a4a12")),(-1,new Color("fff0a8")),(0,new Color("eeb42c"))})Text("콜로세움",139,227+drop,92,tint,-1);
+            pen.DrawSetTransform(new(640,228),-.072f);
             Box(new(-112,-57,224,114),new Color("460b09"),new Color("b0291c"));
             Text("바운드",0,-3,67,new("fc4b2f"));
             pen.DrawSetTransform(V.Zero);
-            Text(seriesTrial?"하루 2경기  ·  첫 계약 기본 판돈 20G":"살아남을 한 명에게 골드를 걸어라.",149,326,23,Soft,-1);
+            Text(seriesTrial?"하루 2경기  ·  첫 계약 기본 판돈 20G":"살아남을 한 명에게 골드를 걸어라.",149,301,21,White,-1);
             for(int i=0;i<4;i++)
             {
                 bool resume=i==(saved!=null?0:1);
@@ -190,17 +187,9 @@ public partial class Game
                 var r=TitleRow(i);
                 float y=r.GetCenter().Y;
                 bool active=focus==i && prompt==Prompt.None && !help;
-                if(active)
-                {
-                    Box(r,new Color("4a100c"),new Color("c05132"));
-                    Text("▶",r.Position.X+31,y,18,Yellow);
-                }
-                else
-                {
-                    Slab(r,new Color(.04f,.029f,.023f,.87f));
-                    pen.DrawLine(new(148,r.End.Y),new(635,r.End.Y),new Color("66422a"),2);
-                }
-                var tint=!RowAllowed(i)?new Color("786d5e"):active?White:Soft;
+                UiSkin.Menu=true;UiSkin.Key(pen,r,Bronze,RowAllowed(i),active,active && Input.IsMouseButtonPressed(MouseButton.Left));
+                if(active)UiSkin.Arrow(pen,new(r.Position.X+16,y));
+                var tint=!RowAllowed(i)?new Color("8d8a86"):active?White:Yellow;
                 Text(label,201,y,27,tint,-1);
                 if(seriesTrial && i<2 && !resume)
                     Text($"목표  {SeriesGoal}차 상환",612,y,19,Yellow,1,250);
@@ -209,20 +198,21 @@ public partial class Game
                     string status=saved==null?(saveBroken?"기록 오류":"기록 없음"):
                         $"{(saved.Contract.Calendar>0?saved.Contract.Calendar:saved.Contract.Battle.Day)}일 차 · {PhaseLabel(saved.Contract.Phase)} · {saved.Contract.Gold}G";
                     if(restored?.Series==true)status=$"{restored.Round+1}/{restored.ContractCount}차 · {restored.CalendarDay}일 차 · {PhaseLabel(restored.Phase)}";
-                    Text(status,612,y,17,active?Yellow:tint,1,265);
+                    Text(status,612,y,17,RowAllowed(i)?White:tint,1,265);
                 }
             }
             if(seriesTrial)
                 Text(bestSeries==Run.SeriesDebts.Length?"8차 완주  ·  최고 목표 달성":
                     bestSeries>0?$"최고 기록  {bestSeries}차 완주  ·  8차까지 도전 가능":"완주할 때마다 다음 목표가 8차까지 늘어나.",1218,682,18,Brass,0,490);
             if(seriesTrial)Button(TitleVault,"압류품 금고     "+Math.Max(0,bestSeries-4)+" / 4       [V]",Bronze,24);
-            Text("↑ ↓  선택      Enter  확인      F1  조작법",148,791,18,Soft,-1);
+            Text("↑ ↓  선택      Enter  확인      F1  조작법",148,800,18,Soft,-1);
         }
         else
         {
             pen.DrawRect(new(0,0,1600,900),new Color(.016f,.008f,.006f,.75f));
-            Box(new(512,180,576,494),Dark,Bronze);
-            Text("일시 정지",800,242,36,White);
+            var sheet=new Rect2(512,180,576,494);
+            UiSkin.Hang(pen,sheet);Box(sheet,Ink,Bronze);UiSkin.Stakes(pen,656,944,187);
+            Text("일시 정지",800,242,36,Yellow);
             Text($"{run.CalendarDay}일 차    ·    {PhaseLabel(phase)}    ·    {run.Gold}G",800,294,19,Brass);
             for(int i=0;i<3;i++)Button(PauseRow(i),i==0?"계속하기":i==1?"저장 후 시작 메뉴":"저장 후 종료",i==focus?Red:Bronze,23);
             Text("Esc   돌아가기",800,616,18,Soft);
@@ -230,7 +220,8 @@ public partial class Game
         if(prompt!=Prompt.None)
         {
             pen.DrawRect(new(0,0,1600,900),new Color(0,0,0,.76f));
-            Box(new(451,296,698,314),Dark,Bronze);
+            var sheet=new Rect2(451,296,698,314);
+            UiSkin.Hang(pen,sheet);Box(sheet,Ink,Bronze);
             bool replace=prompt==Prompt.Overwrite;
             Text(replace?"새 계약을 시작할까?":"진행 기록을 초기화할까?",800,356,30,White);
             Text(replace?"기존 진행 기록을 새 계약으로 덮어씁니다.":"저장된 계약과 구매 기록을 모두 지웁니다.",800,420,22,Soft);

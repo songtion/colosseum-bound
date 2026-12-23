@@ -4,8 +4,6 @@ using System.Linq;
 
 public sealed partial class Run
 {
-    // Tickets for every day left on an early renewal, and the card for skipping two or more.
-    public int BonusTrait { get; private set; }
     public int Round { get; private set; }
     // Restocking the shelf costs gold. It starts from the pact's scale, and is a fifth
     // dearer for every restock already paid today.
@@ -16,9 +14,8 @@ public sealed partial class Run
     public bool CanRenew => Phase==Phase.Shop && Due==0 && !FinalContract;
     public const int Term=3;
     public int RepayTickets => RoundTickets;
-    int EarlyFactor=>Has(Perk.EarlyDouble)?2:1;
-    public int BonusTickets=>EarlyTickets*RewardDays*EarlyFactor;
-    public int BonusCopies=>RewardDays<2?0:Math.Min(EarlyFactor,MaxCardLevel-LevelOf(BonusTrait));
+    // Tickets for every day left on an early renewal. Renewing never hands out a card.
+    public int BonusTickets=>EarlyTickets*RewardDays*(Has(Perk.EarlyDouble)?2:1);
     int lastLoan;
     // Older contracts stored just the standard loan.
     public int LastLoan { get=>lastLoan>0?lastLoan:Loan; private set=>lastLoan=value; }
@@ -28,9 +25,6 @@ public sealed partial class Run
     int seriesPrincipal;
     public int Principal => Round==0 ? openingPrincipal : Series ? seriesPrincipal : Debts[Round];
     public int Prepaid => Principal+CreditDebt+RushDebt+DealDebt-Due-Waived;
-
-    // A full rack must give up a card for a new bonus card. An owned one levels up.
-    public bool BonusNeedsExchange => Cards.Count>=CardCap && !Cards.Contains(BonusTrait);
 
     // Credit is written down as gold debt at 150%. A ticket counts as TicketGold.
     public static int CreditCost(int price,bool gold=false) => ((gold?price:price*TicketGold)*3+1)/2;
@@ -54,33 +48,14 @@ public sealed partial class Run
         return true;
     }
 
-    void DrawAgreement()
-    {
-        // Independent from the shop and match random streams. The displayed
-        // card stays fixed through further matches and reloads of this pact.
-        var rng=new Random(unchecked(seed ^ (Round*0x32fb44c7) ^ 0x75ac8d));
-        BonusTrait=Catalogue[rng.Next(Catalogue.Length)];
-    }
-
-    public bool Renew(int replace=-1)
+    public bool Renew()
     {
         if(!CanRenew) return false;
-        int copies=BonusCopies;
-        if(copies>0 && BonusNeedsExchange)
-        {
-            if(replace!=-2 && (replace<0 || replace>=Cards.Count)) return false;
-        }
-        else if(replace!=-1) return false;
-
-        // Commit only after the player resolves a full rack. Skipped days do
-        // not simulate combat, or replenish fighters.
-        // Lock the shown amounts and rare card before changing the rack or round.
+        // Skipped days do not simulate combat, or replenish fighters.
+        // Lock the shown amounts before changing the round.
         LastLoan=NextLoan;
-        DealCard=Clause==BloodCard?BloodTarget().Id:-1;
         GainTickets(RepayTickets,"상환");
         GainTickets(BonusTickets,"조기 상환");
-        if(replace!=-2)
-            for(int n=0;n<copies;n++)Grant(BonusTrait,replace);
         if(Series)seriesPrincipal=NextPrincipal;
         Round++;
         CreditDebt=0;
@@ -97,8 +72,7 @@ public sealed partial class Run
         Deadline=CalendarDay+Term;
         // The clause chosen with the notes is written into the new pact.
         if(Clause>=0) AcceptDeal(Clause);
-        Clause=DealCard=-1;
-        DrawAgreement();
+        Clause=-1;
         OfferSides();
         // The player stays in the cellar and walks to the gate for the next match.
         return true;

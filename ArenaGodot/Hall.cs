@@ -296,13 +296,6 @@ public partial class Game
         Button(HallOk,renew?"재계약":run.DeadlinePassed?"미납한 채 나가기":"철문 열기",Red,23,!run.DeadlinePassed||run.Gold<run.Due);
         Button(HallBack,"돌아가기",Bronze,20);
     }
-    void InitScreen()
-    {
-        var layer=new CanvasLayer{Layer=8};AddChild(layer);
-        screenFilter=new ShaderMaterial{Shader=GD.Load<Shader>("res://Art/Screen.gdshader")};
-        var fx=new ColorRect{MouseFilter=Control.MouseFilterEnum.Ignore,Material=screenFilter};
-        layer.AddChild(fx);fx.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-    }
     public override void _ExitTree()
     {
         if(Active)SaveNow();

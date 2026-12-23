@@ -10,7 +10,7 @@ public partial class Cellar
     {
         if(!HeroModels.Enabled) return;
         var origin=new V(0,0,-4.76f);
-        var parts=HeroModels.Stored("Collector",150000,()=>HeroCollector.Build(shoulders,elbows,wrists,origin));
+        var parts=HeroModels.Stored("Collector",280000,()=>HeroCollector.Build(shoulders,elbows,wrists,origin));
         var paint=HeroModels.Finish("Collector");
         // Lit by the desk candles, the lamp overhead and the red seal behind him.
         paint.SetShaderParameter("cellar",1f);
@@ -21,7 +21,19 @@ public partial class Cellar
     void DressCleaver()
     {
         if(!HeroModels.Enabled) return;
-        cleaver.Mesh=HeroModels.Stored("Cleaver",40000,()=>HeroCollector.Cleaver(wrists[0]))["Cleaver"];
+        var parts=HeroModels.Stored("Cleaver",60000,()=>HeroCollector.Cleaver(wrists[0])); cleaver.Mesh=parts["Cleaver"];
         var paint=HeroModels.Finish("Collector"); paint.SetShaderParameter("cellar",1f); cleaver.MaterialOverride=paint;
+        for(int n=0;n<2;n++) cleaver.AddChild(clutch[n]=new MeshInstance3D{Name="Clutch"+n,Mesh=parts["Clutch"+n],MaterialOverride=paint,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+    }
+    // The hand on the cleaver (0 right, 1 left) keeps its own size and turns round the haft until its
+    // wrist looks back along the arm. Returns the wrist, where the forearm has to end.
+    readonly MeshInstance3D[] clutch=new MeshInstance3D[2];
+    V Grasp(int n,Basis blade,V grip,V from)
+    {
+        if(clutch[n]==null) return grip;
+        for(int k=0;k<2;k++) clutch[k].Visible=k==n;
+        float size=1.62f/blade.X.Length(); V heel=blade.Inverse()*(from-grip); heel.Y=0; heel=(heel.Normalized()+V.Left*.9f).Normalized(); V mid=V.Up*-.045f;
+        clutch[n].Transform=new(new Basis(V.Up.Cross(-heel),V.Up,-heel).Scaled(V.One*size),wrists[0]+mid);
+        return grip+blade*(mid+heel*(.175f*size));
     }
 }

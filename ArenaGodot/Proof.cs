@@ -19,7 +19,7 @@ public partial class Game
         proof=flag[8..];
         System.IO.Directory.CreateDirectory(proof);
         checkMode=OS.GetCmdlineUserArgs().FirstOrDefault(s=>s.StartsWith("--checkpoint-probe="))?[19..] ?? "flow";
-        checkName=checkMode is "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk" or "inspect" or "builds" or "series"?checkMode:"restart";
+        checkName=checkMode is "icons" or "throw-input" or "chain" or "flow" or "rewards" or "stream" or "recap" or "royal" or "starter" or "notedesk" or "inspect" or "builds" or "series"?checkMode:"restart";
         sound.Muted=true;
         IsCheck=true;
         step=-1;
@@ -130,32 +130,28 @@ public partial class Game
             run.Gold==7+run.Loan && run.Tickets==Run.RoundTickets+2*Run.EarlyTickets && run.CreditDebt==0 && run.Remaining==Run.Term-1 && run.Bets.Count==0 &&
             run.Due==Run.Debts[1],
             "renewal advances one match and opens the next pact");
-        Verify(run.CardLevels.Sum()==2 && run.LevelOf(proofStock)>0 && run.LevelOf(proofTrait)>0,
-            "early renewal keeps purchases and grants both skipped-match bonuses");
+        Verify(run.Cards.Count==1 && run.LevelOf(proofStock)==1,
+            "early renewal keeps purchases and hands out no card");
         var replay=Run.Restore(run.Capture());
         Verify(replay.Match.Day==2 && replay.Round==1 && replay.Due==run.Due &&
             replay.Cards.SequenceEqual(run.Cards) &&
             replay.CardLevels.SequenceEqual(run.CardLevels) && replay.Gold==run.Gold,"renewed contract survives restore");
         SnapshotView("31-renewed");
         GD.Print("CREDIT, EARLY REPAYMENT, RENEWAL OK");
-        // Five cards other than the bonus, so the new one needs an exchange.
-        var crowded=EmptyProofShop(1);
-        ProofStation(Run.Restore(crowded.Capture() with
-            {Gold=Run.Debts[0],Cards=Enumerable.Range(0,Run.Traits.Length).Where(i=>i!=crowded.BonusTrait).Take(5).ToArray(),
+        // A full rack signs straight away and stays as it was.
+        ProofStation(Run.Restore(EmptyProofShop(1).Capture() with
+            {Gold=Run.Debts[0],Cards=new[]{0,1,2,3,4},
              CardLevels=new[]{1,1,1,1,1},Brands=null}),Station.Ledger);
         Tap(HallOk.GetCenter());Tap(RenewButton.GetCenter());ProofNotes();
-        Tap(SignButton.GetCenter());
-        Verify(PactModal && run.Round==0 && run.Gold==0,"no partial reward on full hand");
-        Tap(ExchangeButton(1).GetCenter());
+        Verify(PactModal && run.Round==0 && run.Gold==0,"full rack reaches the signature");
         step=35;clock=0;
     }
     void CheckPactBranches()
     {
-        SnapshotView("32-exchange");
-        int card=run.BonusTrait;
+        SnapshotView("32-full-rack");
         Tap(SignButton.GetCenter());
-        Verify(!PactModal && run.Round==1 && run.Cards.Count==5 && run.Cards[1]==card &&
-            run.CardLevels[1]==1 && run.Gold==run.Loan && run.Tickets==Run.RoundTickets+2*Run.EarlyTickets,"selected replacement applied");
+        Verify(!PactModal && run.Round==1 && run.Cards.SequenceEqual(new[]{0,1,2,3,4}) &&
+            run.CardLevels.All(l=>l==1) && run.Gold==run.Loan && run.Tickets==Run.RoundTickets+2*Run.EarlyTickets,"renewal leaves a full rack alone");
         ProofStation(Run.Restore(EmptyProofShop(3).Capture() with {Gold=Run.Debts[0]}),Station.Ledger);
         Tap(HallOk.GetCenter());Tap(HallBack.GetCenter());
         feet=new Vector3(3.8f,0,-.8f);EnterStation();Tap(HallOk.GetCenter());ProofNotes();
@@ -497,7 +493,7 @@ public partial class Game
         }
         Verify(clock<90,"extras step "+step);
     }
-    // The expansion on screen: stand-in cards, the goad button, drops, the board and the shelf.
+    // The expansion on screen: illustrated cards, the goad button, drops, the board and the shelf.
     // The staged count on the result sheet, caught at a few moments.
     void CheckSettle()
     {
@@ -732,6 +728,45 @@ public partial class Game
         }
     }
 
+    // Exercise the real texture regions, including icons not in today's random shop.
+    void DrawIconProof()
+    {
+        int page=Math.Clamp(step,0,2);
+        pen.DrawRect(new Rect2(0,0,1600,900),new Color("100e13"));
+        string group=page switch
+        {
+            0=>"특성 카드   /   능력치 · 직업 무기 · 기술 · 패시브",
+            1=>"성격 · 상태이상 · 무기술 · 마법   /   후원품 · 암거래 · 칭호",
+            _=>"재계약 · 붉은 쪽지   /   경기장 효과"
+        };
+        Text(group,32,32,24,Brass,-1);
+        Text($"콜로세움 바운드    {page+1} / 3",1568,32,20,Soft,1);
+        int count=page==2?64:128;
+        for(int i=0;i<count;i++)
+        {
+            var frame=page==2?new Rect2(240+i%8*143,67+i/8*102,88,88):
+                new Rect2(29+i%16*97,67+i/16*102,88,88);
+            PaintIcon(page*128+i,frame,Bronze);
+        }
+    }
+    void CheckIconSheet()
+    {
+        if(step<0)
+        {
+            var cards=Enumerable.Range(0,Run.Traits.Length).Select(CardIconIndex).ToHashSet();
+            Verify(cards.Count==91 && cards.SetEquals(Enumerable.Range(0,96).Where(i=>i<StatStart || i>=StatStart+5)),"card icon mapping");
+            Verify(SupplyStart+Run.Items.Length==GoodsStart && GoodsStart+Run.Goods.Length==TitleStart &&
+                TitleStart+Run.TitleNames.Length==DebtIcon,"market icon mapping");
+            Verify(PerkStart+Run.PerkNotes.Length==ContractStart && ContractStart+Run.Deals.Length==ForgedIcon &&
+                IconSheets.Length*16==ThrowIcon+1,"contract icon mapping");
+            for(int i=0;i<IconSheets.Length;i++)
+                Verify(IconSheet(i) is {} t && t.GetWidth()==t.GetHeight() && t.GetWidth()>=768,IconSheets[i]);
+            step=0;clock=0;return;
+        }
+        if(clock<.25f)return;
+        Capture("icons-"+(step+1));
+        if(step==3){GD.Print("ICON ATLAS OK");GetTree().Quit();}
+    }
     void CheckBuildView()
     {
         if(step<0)
@@ -787,7 +822,7 @@ public partial class Game
                 {
                     Verify(run.Repay() && run.CanRenew,"paid before final");
                     Verify(!string.IsNullOrEmpty(NextSiteLabel),"renewal preview");
-                    Verify(run.Renew(run.BonusNeedsExchange?-2:-1),"renew through goal");
+                    Verify(run.Renew(),"renew through goal");
                     Verify(LoanLines().Length==3,"loan lines");
                 }
                 Verify(SaveNow(),"save last pact");
@@ -878,6 +913,7 @@ public partial class Game
     {
         if(!IsCheck)return;
         clock+=.016667f;
+        if(checkMode=="icons"){CheckIconSheet();return;}
         if(checkMode=="builds"){CheckBuildView();return;}
         if(checkMode=="series"){CheckSeries();return;}
         if(checkMode=="inspect"){CheckInspector();return;}
@@ -894,6 +930,8 @@ public partial class Game
         if(checkMode=="seals"){CheckSeals();return;}
         if(checkMode is "settle" or "settledead"){CheckSettle();return;}
         if(checkMode=="items"){CheckItems();return;}
+        if(checkMode=="toss"){CheckToss();return;}
+        if(checkMode=="blows"){CheckBlows();return;}
         if(checkMode=="loan"){CheckLoan();return;}
         if(checkMode=="cut"){CheckCut();return;}
         if(checkMode=="vendor"){CheckVendor();return;}
@@ -1036,7 +1074,7 @@ public partial class Game
                 BindRun(); mouse=CardBtn(1).GetCenter();
                 step=29;clock=0;break;
             case 29 when clock>.55f:
-                Verify(ShowCardTips && oaths!=null && oaths.GetWidth()>900,"illustrated card tooltip");
+                Verify(ShowCardTips && IconSheet(0)?.GetWidth()>=768,"illustrated card tooltip");
                 SnapshotView("27-cardtip");
                 run.Bet(g);run.Bet(f);
                 Verify(run.Cards.Count==5 && run.Bets.Count==1 && run.Bets[0]==f,
@@ -1056,9 +1094,7 @@ public partial class Game
             case 32 when clock>2.04f:
                 SnapshotView("29-repay");
                 Tap(RenewButton.GetCenter());ProofNotes();
-                proofTrait=run.BonusTrait;
-                Verify(PactModal && proofTrait>=0,"early repayment bonus card offered");
-                Verify(match.Day==1 && phase==Phase.Shop && run.Round==0,
+                Verify(PactModal && match.Day==1 && phase==Phase.Shop && run.Round==0,
                     "the next pact is shown without signing");
                 mouse=SignButton.GetCenter();
                 step=33;clock=0;break;

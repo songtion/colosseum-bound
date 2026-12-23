@@ -10,7 +10,7 @@ using V=Godot.Vector3;
 /// The cloth takes the player's colour; the head is one of the roster's human faces. Faces +Z.</summary>
 public static class HeroMate
 {
-    static readonly Mat Coat=new(0x808080,0,.1f,0,1,0x4a4a4a,0x9a9a9a,2),Lining=new(0x2c2028,0,.08f,0,1),Sash=new(0x6b4626,0,.2f,0,2),Gold=new(0xd4a048,.92f,.65f),Skin=new(0xb98363,0,.3f),Boot=new(0x2d201b,0,.3f,0,2),Paper=new(0xe6dcc0,0,.2f),Red=new(0xa8241e,0,.2f);
+    static readonly Mat Coat=new(0x808080,0,.1f,0,1,0x4a4a4a,0x9a9a9a,2),Lining=new(0x2c2028,0,.08f,0,1),Sash=new(0x6b4626,0,.2f,0,2),Gold=new(0xd4a048,.92f,.65f),Skin=new(0xb98363,0,.3f),Nail=new(0xc9a08c,0,.5f),Boot=new(0x2d201b,0,.3f,0,2),Paper=new(0xe6dcc0,0,.2f),Red=new(0xa8241e,0,.2f);
 
     public static Dictionary<string,Sculpt> Build()
     {
@@ -33,7 +33,10 @@ public static class HeroMate
         {
             V sh=P(s*.165f,1.315f,0),el=P(s*.30f,1.07f,.0f),wr=P(s*.19f,1.02f,.27f);
             b.Sweep(new[]{sh,sh.Lerp(el,.5f)+P(s*.035f,.02f,-.01f),el,el.Lerp(wr,.5f),wr},new[]{.075f,.078f,.066f,.068f,.082f},Coat,16,1,null,16,2,.03f); b.Lathe(new[]{(-.010f,.080f),(-.006f,.090f),(.006f,.090f),(.010f,.080f)},Gold,24,wr-(wr-el).Normalized()*.008f,new Basis(Y.Cross((wr-el).Normalized()).Normalized(),Y.AngleTo(wr-el)));
-            V h=wr+(wr-el).Normalized()*.07f; b.Clay(p=>{ V q=p-h; float d=Ball(q,V.Zero,P(.04f,.045f,.05f)); for(int k=0;k<4;k++) d=Join(d,Rod(q,P(s*.012f,.026f-.018f*k,.03f),P(-s*.045f,.03f-.018f*k,.055f),.0115f,.009f),.008f); return Join(d,Rod(q,P(0,.03f,0),P(-s*.03f,.065f,.03f),.013f,.010f),.01f); },h-V.One*.11f,h+V.One*.11f,.0085f,Skin);
+            // The right hand holds the cards, the left hangs loose; both carried on the line of the forearm.
+            V f=(wr-el).Normalized(),inner=(P(-s,0,-.4f)-f*f.Dot(P(-s,0,-.4f))).Normalized(),x=inner*-s; var hand=new Sculpt();
+            if(s<0) HeroHands.Open(hand,s,Skin,Nail,.58f,.95f,null,1.55f,.3f); else HeroHands.Open(hand,s,Skin,Nail,.58f,.95f);
+            b.Take(hand,new Basis(x,f.Cross(x),f),wr+f*.080f);
         }
         // Cards in the right hand, purse on the hip.
         for(int i=0;i<4;i++){ var t=Turn(Z,.5f-.3f*i)*Turn(X,-.25f); V c=P(-.13f,1.10f,.375f+.004f*i); b.Block(P(.062f,.092f,.0025f),Paper,c+t*P(0,.05f,0),t,.004f); b.Block(P(.02f,.02f,.0035f),i%2==0?Red:Boot,c+t*P(0,.05f,0),t*Turn(Z,PI/4),.002f); }
@@ -46,8 +49,9 @@ public static class HeroMate
     {
         var root=new Node3D(); var turned=new Node3D{Rotation=new(0,PI,0)}; root.AddChild(turned);
         var men=Enumerable.Range(0,FighterLooks.All.Length).Where(i=>FighterLooks.All[i].Face==LookFace.Human).ToArray(); int who=men[Math.Abs(id*7+3)%men.Length]; var look=FighterLooks.All[who];
-        var paint=HeroModels.Finish(); paint.SetShaderParameter("tone_cloth",new V(hue.R,hue.G,hue.B)*.62f); paint.SetShaderParameter("tone_skin",new V((look.Skin>>16&255)/255f,(look.Skin>>8&255)/255f,(look.Skin&255)/255f));
+        var paint=HeroModels.Finish(); paint.SetShaderParameter("drawn",HeroModels.Drawn); paint.SetShaderParameter("tone_cloth",new V(hue.R,hue.G,hue.B)*.62f); paint.SetShaderParameter("tone_skin",new V((look.Skin>>16&255)/255f,(look.Skin>>8&255)/255f,(look.Skin&255)/255f));
         void Wear(Mesh m,V at)=>turned.AddChild(new MeshInstance3D{Mesh=m,Position=at,MaterialOverride=paint,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
-        Wear(HeroModels.Parts("mate-0")["Robe"],V.Zero); Wear(HeroModels.Parts("head-look-"+who)["Head"],P(0,1.475f,.01f)); return root;
+        var mix=HeroMix.Ready?HeroMix.Draw(who.ToString(),id):null; if(mix!=null) HeroModels.Tint(paint,mix);
+        Wear(HeroModels.Parts("mate-0")["Robe"],V.Zero); foreach(string part in mix==null?new[]{"head-look-"+who}:new[]{mix.Face,mix.Hair,mix.Beard,mix.Wear}) foreach(var m in HeroModels.Parts(part).Values) Wear(m,P(0,1.525f,.02f)); return root;
     }
 }

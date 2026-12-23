@@ -221,7 +221,7 @@ public partial class Game
             Text(paid?"거래 확정 즉시 지급":p.Name+"   2명 이상 처치 + 생존",971,y+95,18,selected?White:Soft,-1,355);
             Text(paid?$"{run.PromisePrice}G":"무료",1326,y+26,20,paid && run.Gold<run.PromisePrice?Red:Yellow,1,136);
             pen.DrawLine(new(1344,y+16),new(1344,y+106),tint,1);
-            TicketGlyph(new(1424,y+39),46,Yellow,fill);
+            TicketGlyph(new(1424,y+39),46,Yellow);
             Text($"티켓 +{(paid?1:run.PromiseTickets)}장",1424,y+84,22,Yellow,0,141);
         }
         Option(PromiseBet,false);Option(PromisePay,true);
@@ -437,7 +437,7 @@ public partial class Game
             return;
         }
         if(line=="" || ShowingCall || messageTime>0 || (run.GoalShift!=0 || run.Stirred) && new Rect2(293,12,281,51).HasPoint(mouse))return;
-        float width=Math.Min(826,font.GetStringSize(line,HorizontalAlignment.Left,-1,16).X+38);
+        float width=Math.Min(826,UiForge.Face(16).GetStringSize(line,HorizontalAlignment.Left,-1,16).X+38);
         Slab(new(800-width/2,88,width,30),new Color("100d0ced"),6);
         Text(line,800,103,16,Brass,0,width-25);
     }

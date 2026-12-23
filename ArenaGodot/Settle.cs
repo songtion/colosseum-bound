@@ -128,7 +128,7 @@ public partial class Game
             Text(lost+"G",770,378,24,red,1,200);
             if(lost>0)
             {
-                float w=font.GetStringSize(lost+"G",HorizontalAlignment.Left,-1,24).X;
+                float w=UiForge.Face(24).GetStringSize(lost+"G",HorizontalAlignment.Left,-1,24).X;
                 pen.DrawLine(new(770-w*burn,380),new(770,380),Red,3);
                 for(int i=0;i<10 && burn<1;i++)
                 {

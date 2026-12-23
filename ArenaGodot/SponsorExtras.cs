@@ -13,8 +13,22 @@ public partial class SponsorHand
     {
         var p=new Part();
         Bar(p,P(-120,-300,0),P(-120,320,0),22,22,Wood,7);
-        p.Quad(P(-110,300,0),P(230,250,0),P(230,60,0),P(-110,90,0),Scarlet);
-        p.Tri(P(230,250,0),P(330,155,0),P(230,60,0),0x7c1f18);
+        // The cloth hangs clear of the pole on two rings and ripples in the wind.
+        V Cloth(int i,float k)
+        {
+            float x=-90+66*i, z=26*Sin(i*1.35f)*Min(1,i*.5f), top=300-10*i, low=88-6*i;
+            return P(x,top+(low-top)*k,z);
+        }
+        for(int i=0;i<5;i++)
+        {
+            p.Quad(Cloth(i,0),Cloth(i+1,0),Cloth(i+1,.5f),Cloth(i,.5f),Scarlet);
+            p.Quad(Cloth(i,.5f),Cloth(i+1,.5f),Cloth(i+1,1),Cloth(i,1),i%2==0?Scarlet:0x942820);
+        }
+        // Swallow tails.
+        p.Tri(Cloth(5,0),P(340,232,-14),Cloth(5,.5f),0x942820);
+        p.Tri(Cloth(5,.5f),P(330,70,-14),Cloth(5,1),0x942820);
+        Bar(p,P(-120,286,0),P(-84,286,0),9,9,GoldLeaf,5);
+        Bar(p,P(-120,104,0),P(-84,104,0),9,9,GoldLeaf,5);
         Ball(p,P(-120,335,0),34,34,34,GoldLeaf);
         return p.Bake();
     }

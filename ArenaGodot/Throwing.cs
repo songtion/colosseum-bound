@@ -108,6 +108,10 @@ public partial class Game
         public bool OnStone=>Inside(Here) && !Off;
         public bool RollsOff{get{Plan();return edge<=Rest;}}
         public NV RollEnd{get{Plan();return Slide(Math.Min(Rest,edge));}}
+        // Direction of travel along the ground, how far past the lip, and whether it never met the stone.
+        public NV Dir{get{Plan();return dir;}}
+        public float OverEdge{get{Plan();return float.IsPositiveInfinity(edge)?0:Math.Max(0,Time-edge);}}
+        public bool Wide{get{Plan();return edge==Duration;}}
         public W Place(float t)
         {
             Plan();
@@ -138,7 +142,6 @@ public partial class Game
             float u=(t-Duration)/(settle*.6f);
             return u>=1?hops+1:1+Math.Min(hops-1,(int)(u*hops));
         }
-        public float Turn(float t)=>t<=Duration?0:(Ground(t)-Pos).Length()*2.2f;
         // A single trajectory is shared by the guide, the thrown item and the
         // timing of ground contact. Each shot keeps its own launch parameters.
         public W At(float t)
@@ -150,13 +153,13 @@ public partial class Game
 
     void ClearThrows()
     {
-        foreach(var s in shots)s.Model.QueueFree();
+        foreach(var s in shots)s.Model?.QueueFree();
         shots.Clear();
-        bursts.Clear();
+        ClearThrowFx();
         openingPicked=false;queuedSupply=-1;
         CancelAim();
     }
-    static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <548;
+    static bool OnPitch(V p)=>p.X is >=0 and <=1600 && p.Y is >68 and <Shelf;
     W GroundPoint(V point)
     {
         // Screen shake shifts the lens, not the camera node, so start from the ray itself.
@@ -349,30 +352,9 @@ public partial class Game
         s.Model=hand.MakeProjectile(s.Item);
         arena.AddChild(s.Model);
         shots.Add(s);
-        PlaceShot(s);
-    }
-
-    void PlaceShot(Shot s)
-    {
-        float t=s.Time;
-        float fly=Math.Min(t/s.Duration,1);
-        s.Model.Position=s.Place(t);
-        float turn=s.Turn(t)*(s.Item==21?2.6f:1);
-        s.Model.Rotation=new W(-fly*Mathf.Tau-turn,fly*3.2f+(s.Off?Math.Max(0,t-s.Duration)*3:0)+(s.Item==21?turn*.7f:0),Mathf.Sin(fly*Mathf.Pi)*.69f);
-        // The poster and the fan come to rest lying flat; the flag stands in the sand.
-        if(t>s.Duration && s.Item is 19 or 25)
-        {
-            float k=Math.Min(1,(t-s.Duration)/.3f);
-            s.Model.Rotation=s.Model.Rotation.Lerp(new W(-Mathf.Pi/2,s.Model.Rotation.Y,0),k);
-        }
-        else if(t>s.Duration && s.Item==17)s.Model.Rotation=new W(-.18f,3.2f,.12f);
-        int hop=s.HopIndex(t);
-        if(hop!=s.LastHop)
-        {
-            if(hop>0 && s.Item is 18 or 21 or 22 or 24)sound.Play("metal",1.5f+.15f*hop);
-            s.LastHop=hop;
-        }
-        s.Model.Scale=W.One*Mathf.Lerp(s.Scale,1,Mathf.SmoothStep(0,.34f,fly));
+        // One restored from a save has made its landing already.
+        s.LastHop=TapsOf(s);
+        PoseShot(s);
     }
 
     void UpdateShots(float dt)
@@ -382,7 +364,7 @@ public partial class Game
             var s=shots[i];
             s.GroundScale=match.FloorScale;
             s.Time+=dt;
-            PlaceShot(s);
+            if(s.Model!=null)PlaceShot(s);
             if(s.Time<s.Duration)continue;
             if(s.OnStone)
             {
@@ -408,7 +390,8 @@ public partial class Game
                 else if(near.Count>0 && !(mode==3 && !arrival))
                 {
                     match.Give(near[0],s.Item);
-                    if(mode!=0)Burst(s);
+                    if(mode!=0)Burst(s,near[0]);
+                    else Hand(s,near[0]);
                 }
                 else if(mode==3)
                 {
@@ -417,7 +400,11 @@ public partial class Game
                 }
                 // A trap lies armed on the stone for twelve seconds.
                 else if(s.Time<s.Rest+(mode==1?12:6))continue;
-                else LogMiss(s.Item,mode==1?"밟은 선수가 없어 해제":"아무도 줍지 않아 소멸");
+                else
+                {
+                    LogMiss(s.Item,mode==1?"밟은 선수가 없어 해제":"아무도 줍지 않아 소멸");
+                    Forsake(s);
+                }
             }
             else
             {
@@ -425,50 +412,35 @@ public partial class Game
                 if(!s.Fell){s.Fell=true;LogMiss(s.Item,s.Time<s.Duration+.05f?"장외":"굴러서 장외");}
                 if(s.Off && s.Place(s.Time).Y>-6)continue;
             }
-            s.Model.QueueFree();shots.RemoveAt(i);
+            s.Model?.QueueFree();shots.RemoveAt(i);
         }
     }
-    // Expanding rings where traps spring and bursts break.
-    readonly List<(NV Pos,float Radius,float Age,Color Hue)> bursts=new();
+    // It goes off where it lies: some break apart, some leap on their victim,
+    // the rest do their trick on the spot (ThrowFx.cs).
     static readonly Color Petal=new("f08cb4");
-    void Burst(Shot s)
+    void Burst(Shot s,Fighter hit=null)
     {
-        float r=Math.Max(.8f,RingOf(s.Item));
-        AddItemBlast(s.Here,s.Item,r);
-        bursts.Add((s.Here,r,0,s.Item switch{11=>new Color("9cf04a"),12=>new Color("f0a040"),13=>White,14=>new Color("d060ff"),15=>new Color("e8c890"),16=>new Color("f0d080"),26=>Petal,_=>Red}));
-        sound.Play(s.Item==13?"crowd":"metal",s.Item==13?1.4f:.8f);
-    }
-    void DrawBursts(float dt)
-    {
-        for(int i=bursts.Count-1;i>=0;i--)
+        AddItemBlast(s.Here,s.Item,Math.Max(.8f,RingOf(s.Item)));
+        if(s.Model==null)return;
+        W at=s.Model.Position;
+        switch(s.Item)
         {
-            var b=bursts[i];
-            b.Age+=dt;
-            if(b.Age>=.7f){bursts.RemoveAt(i);continue;}
-            bursts[i]=b;
-            float u=b.Age/.7f, r=b.Radius*(.35f+.65f*MathF.Sqrt(u));
-            var hue=new Color(b.Hue,(1-u)*.9f);
-            if(b.Hue==Petal)
-            {
-                // Petals thrown up and drifting down around the bouquet.
-                for(int k=0;k<14;k++)
-                {
-                    float a=k*2.39996f, d=(.3f+.5f*((k*37)%10)/10f)*(.4f+1.4f*u);
-                    var p=Screen(b.Pos+new NV(MathF.Cos(a),MathF.Sin(a))*d,.31f+1.2f*u*(1-u)*4*(.5f+((k*13)%7)/14f));
-                    pen.DrawCircle(p,4*(1-u*.5f),new Color(k%3==0?White:Petal,(1-u)));
-                }
-                continue;
-            }
-            for(int k=0;k<32;k++)
-            {
-                NV Rim(int n)=>b.Pos+new NV(MathF.Cos(n*Mathf.Tau/32),MathF.Sin(n*Mathf.Tau/32))*r;
-                pen.DrawLine(Screen(Rim(k)),Screen(Rim(k+1)),hue,5*(1-u)+1);
-            }
+            case 11:case 12:case 13:case 16:
+                Smash(s.Item,at);s.Model.QueueFree();s.Model=null;break;
+            case 15:
+                sound.Play("flop",.8f);sound.Play("throw",.7f);s.Model.QueueFree();s.Model=null;break;
+            case 10:case 14:case 19:case 26:
+                Hand(s,hit);break;
+            case 20:
+                sound.Play("throw",.7f);Hand(s,match.Fighters.Where(f=>f.Alive).OrderBy(f=>NV.DistanceSquared(f.Pos,s.Here)).FirstOrDefault(f=>NV.Distance(f.Pos,s.Here)<Run.ItemRadius[20]+.1f));break;
+            default:
+                sound.Play(s.Item switch{23=>"rend",24=>"crowd",25=>"dodge",22=>"keys",_=>"ping"},s.Item switch{23=>.8f,24=>1.4f,25=>.7f,22=>.7f,_=>1.2f});
+                if(s.Item==23)Jolt(.12f);
+                Hand(s,null);break;
         }
     }
     void DrawTrajectory()
     {
-        DrawBursts((float)GetProcessDeltaTime());
         foreach(var s in shots)
             if(s.Time>=s.Duration && s.OnStone)
             {
@@ -488,7 +460,7 @@ public partial class Game
         for(int i=2;i<shown;i++)
         {
             V point=cam.UnprojectPosition(b.At(b.Duration*i/32));
-            if(point.Y>74 && point.Y<544)
+            if(point.Y>74 && point.Y<Shelf-16)
             {
                 float r=i%4==0?4:2.4f;
                 pen.DrawCircle(point,r+1,Ink); pen.DrawCircle(point,r,i%4==0?White:hue);
@@ -504,7 +476,7 @@ public partial class Game
             pen.DrawArc(sightLine,8,0,Mathf.Tau,24,White,2);
             pen.DrawCircle(sightLine,2,White);
         }
-        if(end.X>30 && end.X<1570 && end.Y is >89 and <532)
+        if(end.X>30 && end.X<1570 && end.Y is >89 and <Shelf-28)
         {
             // Loose gifts can be caught en route. Bursts and traps take
             // effect only where the object finishes rolling.
@@ -534,19 +506,20 @@ public partial class Game
         var b=PlanThrow(out float needed);
         bool off=(!b.OnStone || b.RollsOff) && !HalfSight;
         var hue=off?Red:Yellow;
-        Text(charging?"놓아서 투척":"좌클릭 유지",517,585,15,White,0,93);
-        pen.DrawRect(new(571,573,188,24),Ink);
-        pen.DrawRect(new(574,576,182*charge,18),hue);
-        for(int i=1;i<10;i++)pen.DrawLine(new(574+i*18.2f,576),new(574+i*18.2f,594),Ink,2);
-        Text($"{(int)(charge*100)}%",794,585,18,hue);
+        PaintIcon(ThrowIcon,new Rect2(433,655,32,32),hue);
+        Text(charging?"놓아서 투척":"좌클릭 유지",517,671,15,White,0,93);
+        pen.DrawRect(new(571,659,188,24),Ink);
+        pen.DrawRect(new(574,662,182*charge,18),hue);
+        for(int i=1;i<10;i++)pen.DrawLine(new(574+i*18.2f,662),new(574+i*18.2f,680),Ink,2);
+        Text($"{(int)(charge*100)}%",794,671,18,hue);
         if(!HalfSight && needed is >0 and <=1)
         {
             float x=574+182*needed;
-            pen.DrawLine(new(x,571),new(x,599),Ink,5);
-            pen.DrawLine(new(x,571),new(x,599),White,2);
+            pen.DrawLine(new(x,657),new(x,685),Ink,5);
+            pen.DrawLine(new(x,657),new(x,685),White,2);
         }
         string hint=HalfSight?"손가락이 없어 끝이 안 보인다":!charging?"바닥 조준 · 우클릭 취소":
             off?b.OnStone?"굴러서 장외 위험":"장외":charge>=needed?"조준점 도달":"더 멀리 던지려면 유지";
-        Text(hint,913,585,15,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,169);
+        Text(hint,913,671,15,!charging || HalfSight?Soft:off?Red:charge>=needed?Cyan:White,0,169);
     }
 }

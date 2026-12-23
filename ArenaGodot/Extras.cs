@@ -14,8 +14,8 @@ public partial class Game
     float comboAt=-9;
     float potFlash;
     // Black-market goods lie on the lower row of the pouch.
-    static Rect2 PocketBtn(int i)=>new(1222+i*84,812,78,54);
-    static readonly Rect2 PanelTab=new(286,636,92,28);
+    static Rect2 PocketBtn(int i)=>new(1222+i*84,828,78,50);
+    static readonly Rect2 PanelTab=new(292,691,86,22);
 
     static string Josa(string word,string closed,string open)
     {
@@ -155,9 +155,10 @@ public partial class Game
             string mark=paid?(run.ChainFactor>1?$"{n}줄 ×{run.ChainFactor}":"발동")
                 :n+1+"줄 대기";
             Color tint=paid?Yellow:Soft;
-            Text(mark,r.GetCenter().X,r.Position.Y-2,14,tint,0,r.Size.X-8);
+            Slab(new Rect2(r.GetCenter().X-39,r.Position.Y+1,78,18),new Color(Ink,.88f),4);
+            Text(mark,r.GetCenter().X,r.Position.Y+10,14,tint,0,r.Size.X-8);
             if(paid)
-                pen.DrawRect(new(r.Position.X+8,r.Position.Y+5,r.Size.X-16,3),new Color(tint,.86f));
+                pen.DrawRect(new(r.Position.X+8,r.Position.Y+19,r.Size.X-16,2),new Color(tint,.86f));
         }
     }
     void DrawPocket()
@@ -187,30 +188,29 @@ public partial class Game
         var good=Run.Goods[run.Pocket[hot]];
         string why=run.GoodBlock(hot);
         bool usable=why==null || why.Contains("골라야");
-        Box(new(960,478,616,64),Ink,Bronze,false);
+        Box(new(960,560,616,64),Ink,Bronze,false);
         string cost=Run.SharedBottle(run.Pocket[hot])?$"  {run.PocketPrice(hot)}G":"";
-        Text(good.Name+cost+"  ·  "+good.Detail,1268,499,16,White,0,590);
-        if(usable && run.HasOmenBet && run.Pocket[hot]==Run.Tipoff){Text($"마시면 옆방 내기 취소 · {run.Side.Amount}G 반환",1268,524,16,Red);return;}
-        Text(usable?"좌클릭 사용   ·   우클릭 버리기":why+"   ·   우클릭 버리기",1268,524,15,usable?Soft:Red,0,590);
+        Text(good.Name+cost+"  ·  "+good.Detail,1268,581,16,White,0,590);
+        if(usable && run.HasOmenBet && run.Pocket[hot]==Run.Tipoff){Text($"마시면 옆방 내기 취소 · {run.Side.Amount}G 반환",1268,606,16,Red);return;}
+        Text(usable?"좌클릭 사용   ·   우클릭 버리기":why+"   ·   우클릭 버리기",1268,606,15,usable?Soft:Red,0,590);
     }
     // A leather pouch, open at the top: coins pour into it and the goods rattle around inside.
     void DrawPouchBag()
     {
-        var body=new Rect2(1206,676,361,196);
+        var body=new Rect2(1206,709,361,178);
         Slab(body,new Color("3b2618"),14);
         Slab(body.Grow(-6),new Color("4a3020"),12);
         for(int i=0;i<24;i++)
         {
             float x=1218+i*14.6f;
-            pen.DrawRect(new(x,684,6,2),new Color("b08a5a"));
-            pen.DrawRect(new(x,862,6,2),new Color("b08a5a"));
+            pen.DrawRect(new(x,717,6,2),new Color("b08a5a"));
+            pen.DrawRect(new(x,877,6,2),new Color("b08a5a"));
         }
-        pen.DrawRect(new(1226,738,321,2),new Color(0,0,0,.25f));
-        pen.DrawRect(new(1226,808,321,2),new Color(0,0,0,.25f));
+        pen.DrawRect(new(1226,768,321,2),new Color(0,0,0,.25f));
+        pen.DrawRect(new(1226,824,321,2),new Color(0,0,0,.25f));
     }
     void DrawPouchItems()
     {
-        if(!run.CanThrow)Text(run.ThrowBlock,1386,650,18,Red,0,330);
         for(int i=0;i<HotSlots;i++)
         {
             var r=SupplyBtn(i);
@@ -232,9 +232,9 @@ public partial class Game
             if(run.Inventory[item]>1)Text("×"+run.Inventory[item],r.End.X-2,r.End.Y-10,15,White,1);
             if(hot)
             {
-                Box(new(876,478,700,64),Ink,Run.Hostile(item)?Red:Bronze);
-                Text(run.ItemLabel(item)+(item>=Run.RelicStart?"  ·  유품":Run.Hostile(item)?"  ·  함정":"  ·  후원"),893,496,19,Run.Hostile(item)?Red:Yellow,-1,660);
-                Text(item==22 && match.Royal==3?"황제 전용 우리 · 열쇠 사용 불가":Run.ItemInfo[item],893,523,16,White,-1,660);
+                Box(new(876,560,700,64),Ink,Run.Hostile(item)?Red:Bronze);
+                Text(run.ItemLabel(item)+(item>=Run.RelicStart?"  ·  유품":Run.Hostile(item)?"  ·  함정":"  ·  후원"),893,578,19,Run.Hostile(item)?Red:Yellow,-1,660);
+                Text(item==22 && match.Royal==3?"황제 전용 우리 · 열쇠 사용 불가":Run.ItemInfo[item],893,605,16,White,-1,660);
             }
         }
     }
@@ -265,7 +265,7 @@ public partial class Game
         if(parts.Count==0)return;
         string line="오늘  ·  "+string.Join("  ·  ",parts);
         float y=PurseY+(ticketAge<2.2f?102:68);
-        float w=Math.Min(560,font.GetStringSize(line,HorizontalAlignment.Left,-1,15).X);
+        float w=Math.Min(560,UiForge.Face(15).GetStringSize(line,HorizontalAlignment.Left,-1,15).X);
         Slab(new(13,y-13,w+28,26),new Color(.04f,.024f,.02f,.86f),5);
         Text(line,27,y,15,pact!=null?Yellow:Cyan,-1,560);
     }
@@ -278,17 +278,17 @@ public partial class Game
     }
     // The machine has no wager to show, so the chain table stays up there.
     bool ChainTab=>phase==Phase.Shop || panelTab==1 && phase!=Phase.Result;
-    void DrawPanelTab()=>Button(PanelTab,panelTab==0?"연계판":"판돈",Bronze,14);
+    void DrawPanelTab()=>Button(PanelTab,panelTab==0?"연계판":"판돈",Bronze,13);
     // The chain multipliers and the luck that the nightly notes raise, and the
     // lender's terms in force for this pact.
     void DrawBuildTable()
     {
-        Box(new(31,672,344,194),Ink,new Color("69482e"),false);
+        Box(new(31,711,344,176),Ink,new Color("69482e"),false);
         bool playing=phase==Phase.Fight && run.Pick is {Alive:true};
         string info=playing && run.ChainFactor>1 ? $"{run.ChainLength}줄 ×{run.ChainFactor}  ·  누적 수당 전체에 적용" : "같은 경기에서 다른 카드가 터질 때마다 연계 상승";
         for(int i=0;i<Run.Combos.Length;i++)
         {
-            float y=686+i*20;
+            float y=724+i*18;
             int factor=i<Run.Upheaval && phase is (Phase.Fight or Phase.Betting or Phase.Result) ? run.MatchCombo(i+2) : run.ComboLevels[i];
             bool up=factor>Run.ComboStart[i];
             if(new Rect2(37,y-10,160,20).HasPoint(mouse))
@@ -306,17 +306,17 @@ public partial class Game
             Text(Run.Combos[i],45,y,15,up || glow>0?White:Soft,-1,100);
             Text("×"+factor,190,y,15,up?Yellow:Cyan,1,46);
         }
-        pen.DrawLine(new(200,680),new(200,playing?775:836),new Color("3d2a1f"),1);
+        pen.DrawLine(new(200,719),new(200,playing?800:858),new Color("3d2a1f"),1);
         int fortune=phase==Phase.Fight?run.Pick?.Luck??0:run.LuckFor(run.Pick);
-        Text("이변",211,686,15,fortune>0?White:Soft,-1,100);
-        Text("+"+fortune,364,686,15,fortune>0?Yellow:new Color("6d5a48"),1,46);
-        if(new Rect2(204,676,166,20).HasPoint(mouse))
+        Text("이변",211,726,15,fortune>0?White:Soft,-1,100);
+        Text("+"+fortune,280,726,15,fortune>0?Yellow:new Color("6d5a48"),1,46);
+        if(new Rect2(204,716,86,20).HasPoint(mouse))
             info="이변 1당 힘·민첩·지능 +0.5  ·  기본 배당 ×4 이상이면 +"+(run.Has(Run.Perk.Underdog)?10:Run.UnderdogLuck);
         var terms=PactSeals().Take(playing?2:5).ToArray();
-        Text(terms.Length>0?"이번 계약":"적용 중인 특약 없음",211,718,13,Soft,-1,150);
+        Text(terms.Length>0?"이번 계약":"적용 중인 특약 없음",211,746,13,Soft,-1,150);
         for(int i=0;i<terms.Length;i++)
         {
-            float y=740+i*20;
+            float y=765+i*18;
             if(new Rect2(204,y-10,166,20).HasPoint(mouse))
             {
                 pen.DrawRect(new(204,y-10,166,20),new Color("3a2318"));
@@ -324,22 +324,22 @@ public partial class Game
             }
             Text(terms[i].Name,211,y,15,Red,-1,150);
         }
-        if(terms.Length==1 && playing)Text(PactProgress,211,761,14,Yellow,-1,153);
+        if(terms.Length==1 && playing)Text(PactProgress,211,784,14,Yellow,-1,153);
         if(playing)
         {
-            pen.DrawLine(new(41,778),new(365,778),new Color("3d2a1f"),1);
+            pen.DrawLine(new(41,805),new(365,805),new Color("3d2a1f"),1);
             bool rise=now-comboAt<1.85f && revaluedGold>0;
-            if(ChainGlow>0)Slab(new(38,780,330,57),new Color(Yellow,.18f*ChainGlow));
-            Text("판 위의 돈",47,794,16,Soft,-1);
-            Text(run.Pot+"G",359,794,22+(int)(6*ChainGlow),Yellow,1,196);
+            if(ChainGlow>0)Slab(new(38,806,330,50),new Color(Yellow,.18f*ChainGlow));
+            Text("판 위의 돈",47,819,16,Soft,-1);
+            Text(run.Pot+"G",359,819,22+(int)(6*ChainGlow),Yellow,1,196);
             int boost=run.MatchCombo(1)-1;
             string sub=rise?"기존 수당 증가분":run.FlatPot>0?FlatLabel():boost>0?"전 재산 적용":"누적 수당 × 연계";
             string figure=rise?$"+{revaluedGold}G":run.FlatPot>0?$"+{run.FlatPot}G":boost>0?$"연계 +{boost}":$"{run.RawPot}G ×{run.ChainFactor}";
-            Text(sub,47,822,15,Soft,-1,166);
-            Text(figure,359,822,17,rise?Yellow:Cyan,1,139);
+            Text(sub,47,844,15,Soft,-1,166);
+            Text(figure,359,844,17,rise?Yellow:Cyan,1,139);
         }
-        pen.DrawLine(new(41,840),new(365,840),new Color("3d2a1f"),1);
-        Text(info,203,853,13,Soft,0,326);
+        pen.DrawLine(new(41,859),new(365,859),new Color("3d2a1f"),1);
+        Text(info,203,872,13,Soft,0,326);
     }
 
     // Card money waits on the table until the pick walks out alive.
@@ -357,30 +357,30 @@ public partial class Game
         float kick=Math.Clamp(potFlash*2,0,1);
         if(!pick.Alive)
         {
-            Text($"{pick.Name} 탈락",1386,650,21,Red);
-            Text($"판돈 {run.TotalStake}G  +  판 위 {run.Forfeit}G 몰수",1386,696,17,Soft,0,326);
-            Text(run.Actions>0?$"별도 수령 +{run.Actions}G":"생존 수령  0G",1386,721,19,run.Actions>0?Cyan:Red,0,318);
+            Text($"{pick.Name} 탈락",1386,728,21,Red);
+            Text($"판돈 {run.TotalStake}G  +  판 위 {run.Forfeit}G 몰수",1386,758,17,Soft,0,326);
+            Text(run.Actions>0?$"별도 수령 +{run.Actions}G":"생존 수령  0G",1386,782,19,run.Actions>0?Cyan:Red,0,318);
             return;
         }
         // Show the same survival amount even while the left tab displays the chain.
         // A starter bonus is additive, so it gets its own term outside the product.
         float glow=ChainGlow;
         bool flat=run.FlatPot>0;
-        var panel=new Rect2(1205,637,363,101);
+        var panel=new Rect2(1205,709,363,101);
         Slab(panel,new Color("241810"));
-        Slab(new Rect2(1206,638,361,52),new Color("100d0b"));
+        Slab(new Rect2(1206,710,361,52),new Color("100d0b"));
         if(glow>0)
         {
             pen.DrawRect(panel.Grow(1),new Color(Yellow,glow*.9f),false,2);
-            pen.DrawRect(new(1207,690,359,46),new Color(Yellow,.24f*glow));
+            pen.DrawRect(new(1207,762,359,46),new Color(Yellow,.24f*glow));
         }
-        pen.DrawLine(new(1213,690),new(1560,690),Bronze.Lerp(Yellow,glow),2);
+        pen.DrawLine(new(1213,762),new(1560,762),Bronze.Lerp(Yellow,glow),2);
         void Term(float x,string label,string value,float width,Color hue,float bump=0)
         {
-            Text(label,x,649,14,Soft,0,width);
-            Text(value,x,674,23+(int)(6*bump),hue.Lerp(White,bump),0,width);
+            Text(label,x,721,14,Soft,0,width);
+            Text(value,x,746,23+(int)(6*bump),hue.Lerp(White,bump),0,width);
         }
-        void Op(float x,string sign)=>Text(sign,x,674,21,Brass);
+        void Op(float x,string sign)=>Text(sign,x,746,21,Brass);
         Op(1217,"(");
         Term(flat?1244:1255,"판돈",run.TotalStake.ToString(),flat?39:54,White);
         Op(flat?1274:1294,"+");
@@ -395,9 +395,9 @@ public partial class Game
         Op(flat?1457:1447,")");
         Op(flat?1473:1467,"×");
         Term(1520,"배당",Run.FormatOdds(run.OddsQuarters(pick))[1..],73,White);
-        Text("생존 시",1225,run.Actions>0?704:714,18,White,-1);
-        if(run.Actions>0)Text($"확정 +{run.Actions}G 별도",1225,726,13,Cyan,-1,111);
-        Text(run.SurvivalReturn(pick)+"G",1547,713-2*kick,32+(int)(5*kick+4*glow),
+        Text("생존 시",1225,run.Actions>0?776:786,18,White,-1);
+        if(run.Actions>0)Text($"확정 +{run.Actions}G 별도",1225,798,13,Cyan,-1,111);
+        Text(run.SurvivalReturn(pick)+"G",1547,785-2*kick,32+(int)(5*kick+4*glow),
             Yellow.Lerp(White,kick),1,run.Actions>0?203:227);
     }
     void ForfeitFx(int gold)
@@ -467,8 +467,9 @@ public partial class Game
             if(id<0){Box(r,Ink,new Color("493225"),false);Text("판매 완료",r.GetCenter().X,r.GetCenter().Y,16,Soft);continue;}
             var g=Run.Goods[id];
             Button(r,"",new Color("6a4763"),20,run.Gold>=run.GoodCost(id));
-            Text(g.Name,r.GetCenter().X,r.Position.Y+21,17,White,0,164);
-            Text(run.GoodCost(id)+"G",r.GetCenter().X,r.Position.Y+43,17,Yellow);
+            PaintIcon(GoodsStart+id,new Rect2(r.Position+new V(6,8),new V(44,44)),Brass);
+            Text(g.Name,r.GetCenter().X+22,r.Position.Y+21,17,White,0,r.Size.X-58);
+            Text(run.GoodCost(id)+"G",r.GetCenter().X+22,r.Position.Y+43,17,Yellow);
             if(r.HasPoint(mouse))tip=run.GoodOffer(id);
         }
         for(int i=0;i<run.Sale.Length;i++)
@@ -624,9 +625,9 @@ public partial class Game
     // Dark ink on paper reads badly through the usual outline.
     void PlainText(string s,float x,float y,int size,Color c,float max)
     {
-        float w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
-        if(w>max){size=(int)MathF.Floor(size*max/w);w=font.GetStringSize(s,HorizontalAlignment.Left,-1,size).X;}
-        pen.DrawString(font,new V(x-w*.5f,y+(font.GetAscent(size)-font.GetDescent(size))/2).Round(),s,HorizontalAlignment.Left,-1,size,c);
+        float w=UiForge.Face(size).GetStringSize(s,HorizontalAlignment.Left,-1,size).X;
+        if(w>max){size=(int)MathF.Floor(size*max/w);w=UiForge.Face(size).GetStringSize(s,HorizontalAlignment.Left,-1,size).X;}
+        pen.DrawString(UiForge.Face(size),new V(x-w*.5f,y+(UiForge.Face(size).GetAscent(size)-UiForge.Face(size).GetDescent(size))/2).Round(),s,HorizontalAlignment.Left,-1,size,c);
     }
     // Break before a whole "(원금 15%)" or "수당 ×3", never inside it.
     static IEnumerable<string> DeskWords(string text)
@@ -645,7 +646,7 @@ public partial class Game
     }
     void PlainParagraph(string text,float x,float y,int size,float max,Color tint,int lines,float leading)
     {
-        float Width(string str)=>font.GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
+        float Width(string str)=>UiForge.Face(size).GetStringSize(str,HorizontalAlignment.Left,-1,size).X;
         string line="";
         int row=0;
         foreach(var word in DeskWords(text))

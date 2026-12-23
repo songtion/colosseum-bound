@@ -111,7 +111,7 @@ public partial class Game
         trailMaterial.SetShaderParameter("clock",fxClock); ((ShaderMaterial)trailMaterial.NextPass).SetShaderParameter("clock",fxClock);
         if(phase==Phase.Fight){ DrawActiveConditions(); DrawArtZones(); DrawArtFlows(); }
         if(arena.Visible)DrawEnchants(dt);
-        if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);}
+        if(arena.Visible){if(phase==Phase.Fight)DrawItemConditions();TickItemFx(dt);TickThrowFx(dt);}
         for(int i=combatFx.Count-1;i>=0;i--)
         {
             var e=combatFx[i];
@@ -706,8 +706,6 @@ public partial class Game
                     pen.DrawCircle(c+new Vector2(r*.3f,r*.6f+run),4.5f,wet);
                 }
             }
-            // A brief red sting over the whole view.
-            if(b.Age<.25f)pen.DrawRect(new Rect2(0,0,1600,900),new Color(.6f,0,0,.22f*(1-b.Age/.25f)));
         }
     }
 }

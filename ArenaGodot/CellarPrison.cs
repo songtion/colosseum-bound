@@ -142,11 +142,12 @@ public partial class Cellar
             float front=k==9?.399f:.321f;
             float height=k==9?.447f:.344f;
             V p=Arc(a,0,front),q=Arc(b,0,front);
-            Face(p,q,Arc(b,height,front),Arc(a,height,front),k==9?Gilt:Brick,Stone,R(.7f,1.02f));
+            if(HeroModels.Enabled)Wedge(p+(q-p)*.012f,q-(q-p)*.012f,Arc(b,height,front),Arc(a,height,front),front-.056f,k==9?Gilt:Brick,R(.7f,1.02f));
+            else Face(p,q,Arc(b,height,front),Arc(a,height,front),k==9?Gilt:Brick,Stone,R(.7f,1.02f));
             Face(p,q,Arc(b,0,-1),Arc(a,0,-1),Slate,Stone,R(.57f,.83f));
             Face(p,Arc(a,height,front),Arc(a,height,.054f),Arc(a,0,.054f),Soot);
             Face(Arc(a,0,.056f),Arc(b,0,.056f),P(q.X,3.51f,.056f),P(p.X,3.51f,.056f),Soot);
-            Rod(p,Arc(a,height,front),.008f,Black);
+            if(!HeroModels.Enabled)Rod(p,Arc(a,height,front),.008f,Black);
         }
         for(int i=-5;i<=5;i++)
         {
@@ -165,7 +166,7 @@ public partial class Cellar
             Ring(P(s*.928f,3.434f,.421f),.112f,.023f,Brass,Iron,12);
             for(int j=-1;j<=1;j++)Box(s*.928f+j*.046f,3.435f,.424f,.012f,.144f,.016f,Gilt);
         }
-        var sign=RoyalCraft.Inscription(this,GD.Load<Font>("res://Art/Galmuri.ttf"),title,World(P(0,3.434f,.437f)),.249f);
+        var sign=RoyalCraft.Inscription(this,UiForge.Letters(),title,World(P(0,3.434f,.437f)),.249f);
         sign.Basis=basis;
         return sign;
     }
@@ -217,8 +218,14 @@ public partial class Cellar
                 float a=PI*j/22,b=PI*(j+1)/22;
                 V p=Arch(a,0),q=Arch(b,0);
                 if(k<3)Face(p,q,Arch(b,-2.524f),Arch(a,-2.524f),Slate,Stone,R(.49f,.71f));
+                if(HeroModels.Enabled)continue;
                 Rod(p,q,.119f,Steel);
                 Rod(p-Y*.078f,q-Y*.078f,.036f,Rust);
+            }
+            if(HeroModels.Enabled)
+            {
+                var rib=new V[61]; for(int j=0;j<61;j++)rib[j]=Arch(PI*j/60,0);
+                Tube(rib,_=>.119f,Steel,Iron,18); for(int j=0;j<61;j++)rib[j]-=Y*.078f; Tube(rib,_=>.052f,Rust,Iron,10);
             }
             foreach(int s in new[]{-1,1})
             {
@@ -283,7 +290,8 @@ public partial class Cellar
         for(int side=-1;side<=1;side+=2)
         {
             V Arc(float t)=>c+Z*t*.734f+X*(side*(1-t*t)*.32f);
-            for(int j=-8;j<8;j++)Rod(Arc(j*.125f),Arc((j+1)*.125f),.022f,Rust);
+            if(HeroModels.Enabled){ var lid=new V[33]; for(int j=0;j<33;j++)lid[j]=Arc(j/16f-1); Tube(lid,_=>.022f,Rust,Iron,8); }
+            else for(int j=-8;j<8;j++)Rod(Arc(j*.125f),Arc((j+1)*.125f),.022f,Rust);
         }
         for(int j=0;j<82;j++)
         {
@@ -317,7 +325,7 @@ public partial class Cellar
             vec3 ray=d*inversesqrt(d2);
             float spec=pow(max(dot(n,normalize(eye+ray)),0.),35.);
             float amount=.14+.91*max(0.,dot(n,ray));
-            return (ink*amount+gloss*spec)/(1.+1.07*d2);
+            return (ink*amount+gloss*spec*.22)/(1.+1.07*d2);
         }
         void fragment(){
             vec3 eye=normalize(CAMERA_POSITION_WORLD-place);

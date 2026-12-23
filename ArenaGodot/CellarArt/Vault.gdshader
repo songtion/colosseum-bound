@@ -21,7 +21,7 @@ vec3 direct(vec3 delta,vec3 normal,vec3 eye,vec3 ink,float gloss){
   vec3 ray=normalize(delta);
   float diff=max(.0,dot(ray,normal));
   float spec=pow(max(dot(normal,normalize(ray+eye)),0.),47.);
-  return (ink*(.14+.86*diff)+spec*gloss)/(1.+dot(delta,delta)*1.4);
+  return (ink*(.14+.86*diff)+spec*gloss*.22)/(1.+dot(delta,delta)*1.4);
 }
 float boxdist(vec2 q,vec2 size){
  vec2 d=abs(q)-size;
@@ -38,10 +38,10 @@ void fragment(){
     vec3 fine,rock; float h;
     cellar_paint(kind,u,p,a.x>a.z?7.:0.,abs(p.x)>5.92 && kind==0. && a.x>.8,col,glimmer,h,fine,rock);
     if(kind==8. && p.y>2.31+sqrt(max(0.,1.92-(p.z+.8)*(p.z+.8))))discard;
-    if(kind<4. || kind>6.) norm=prelief(norm,dFdx(p),dFdy(p),h,1.);
+    if(kind<4. || kind>6.) norm=prelief(norm,dFdx(p),dFdy(p),h,.8*(1.-smoothstep(.003,.012,length(fwidth(p)))));
     float flick=.98+.07*sin(TIME*14.1+p.z)+.045*sin(TIME*8.73);
     if(p.y>.05 && max(abs(p.x),abs(p.z))>5.5) cellar_streaks(kind,u,col);
-    vec3 light=mix(vec3(.13,.115,.165),vec3(.15,.185,.27),norm.y*.5+.5)*col*1.15;
+    vec3 light=mix(vec3(.215,.205,.235),vec3(.27,.29,.35),norm.y*.5+.5)*col*1.2;
     float spot=smoothstep(.54,.96,normalize(p-vec3(0.,3.15,-3.4)).y*-1.);
     light+=direct(vec3(0.,2.96,-3.38)-p,norm,view,col,glimmer)*vec3(1.,.66,.341)*3.3*spot;
     light+=direct(vec3(.5,3.,3.4)-p,norm,view,col,glimmer)*vec3(.61,.755,.82)*2.9;
@@ -84,8 +84,8 @@ void fragment(){
     if(kind<4. || kind>6.){
         // Candle-coloured outline on worn metal and wood, as on the figures.
         float edge=pow(1.-max(dot(norm,view),0.),3.);
-        light+=edge*col*vec3(.55,.34,.22)*(.25+glimmer);
-        light=pshoulder(light*1.12);
+        light+=.4*edge*col*vec3(.55,.34,.22)*(.25+glimmer);
+        light=pvivid(light*1.12,1.08); light=pshoulder(mix(light,pclear(light),.6));
     }
     light+=vec3(.011,.009,.017);
     if(!OUTPUT_IS_SRGB)light=pow(max(light,vec3(0.)),vec3(2.2));

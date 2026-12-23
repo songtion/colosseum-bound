@@ -19,7 +19,7 @@ public sealed partial class HeroBody
         Linen=new(0xb9a687,0,.06f,0,1,0x86725c), Jute=new(0x9a8252,0,.05f,0,1,0x6d5a3a,0xb09a66), Patch=new(0x75603c,0,.05f,0,1), Rope=new(0xa98f58,0,.08f,0,2),
         Rag=new(0x77674e,0,.05f,0,1,0x4e4234,0x8d7c60), Black=new(0x1b161e), Fur=new(0x7c6a5b,0,.05f,0,0,0x463832,0xb09a86), Bone=new(0xe2d3ac,0,.4f,0,0,0xa98a5c,0xf3e9cd),
         Gem=new(0xffb63e,0,.9f,.8f), Rune=new(0xff6a22,0,.3f,1), Mail=new(0x403f4e,.6f,.3f,0,2);
-    static readonly Mat Skin=new(0x808080,0,.3f,0,0,0,0,1), Nail=new(0x5e564e,0,.5f,0,0,0,0,1),
+    static readonly Mat Skin=new(0x808080,0,.3f,0,0,0,0,1), Nail=new(0x9c8d84,0,.5f,0,0,0,0,1),
         Cloth=new(0x808080,0,.08f,0,1,0x454049,0x98928c,2), Deep=new(0x58535c,0,.08f,0,1,0x35313a,0x6c6668,2);
 
     public const char Man='M',Woman='F',Bones='B';
@@ -116,34 +116,13 @@ public sealed partial class HeroBody
             return Join(d,Ball(p,P(-s*.022f,-.11f,-.014f),P(.06f,.115f,.064f)*g),.014f);
         },P(-.115f,-.45f,-.115f),P(.115f,.1f,.115f),.0105f,Skin,(p,n,c)=>Tone(n,c));
     }
-    void Hand(int s,Mat mat)
+    /// <summary>Both shapes of one hand: closed round a haft, and loose for whoever holds nothing.</summary>
+    void Hand(int s,Mat mat,float curl=1,float spread=1)
     {
-        var m=At(Side(s)+"Fist"); float k=fem?.9f:1;
-        if(bone && mat==Skin)
-        {
-            for(int i=0;i<4;i++)
-            {
-                float y=(i-1.5f)*.04f; float A(float t)=>-s*(Mix(-.4f,4.4f,t)+.4f);
-                m.Sweep(Trace(12,t=>P(Sin(A(t))*.062f,y,Cos(A(t))*.062f)),new[]{.017f,.012f},Skin,6,1,Y);
-                foreach(float t in new[]{.2f,.5f,.8f}) m.Dome(P(Sin(A(t))*.068f,y,Cos(A(t))*.068f),P(Sin(A(t)),0,Cos(A(t))),.017f,Skin,.6f,7);
-            }
-            m.Sweep(new[]{P(s*.05f,-.07f,-.04f),P(s*.09f,-.05f,.03f),P(s*.02f,0,.1f)},new[]{.018f,.014f},Skin,7,1,null,7);
-            m.Block(P(.05f,.14f,.05f),Skin,P(s*.04f,0,-.055f),null,.014f); return;
-        }
-        // One solid hand: four fingers curled round the haft, thumb across them.
-        m.Clay(raw=>
-        {
-            V p=raw/k; float a=Atan2(p.X*-s,p.Z),len=Sqrt(p.X*p.X+p.Z*p.Z),d=1;
-            for(int i=0;i<4;i++)
-            {
-                float y=(i-1.5f)*.044f,r=.062f+.004f*(1-Abs(i-1.5f))+.013f*Pow(Abs(Cos(a*1.5f+.4f)),5);
-                d=Join(d,P((len-r)*1.1f,p.Y-y,0).Length()-.0245f,.012f);
-            }
-            d=Join(d,Slab(p,P(s*.03f,0,-.044f),P(.066f,.094f,.054f),.04f),.02f);
-            d=Join(d,Rod(p,P(s*.066f,-.044f,-.018f),P(s*.088f,-.048f,.044f),.035f,.031f),.015f);
-            return k*Join(d,Rod(p,P(s*.088f,-.048f,.044f),P(s*.026f,0,.106f),.029f,.024f),.01f);
-        },P(-.15f,-.13f,-.14f),P(.15f,.13f,.155f),.0075f,mat,mat==Skin?(p,n,c)=>Tone(n,c).Lerp(Hex(0x5c4a50),.4f*Pow(Abs(Sin(p.Y*PI/.044f/k)),6)):null);
-        if(mat==Skin) m.Dome(P(s*.021f,.004f,.124f)*k,P(-s*.2f,.1f,1),.014f*k,Nail,.5f,8);
+        Sculpt fist=At(Side(s)+"Fist"),open=At(Side(s)+"Open"); float k=fem?.92f:1,slim=fem?.9f:1;
+        if(bone && mat==Skin){ HeroHands.BoneFist(fist,s,Skin); HeroHands.BoneOpen(open,s,Skin,1,curl,spread); return; }
+        bool bare=mat==Skin; Func<V,Color,Color> paint=bare?Tone:null;
+        HeroHands.Fist(fist,s,mat,bare?Nail:null,k,slim,paint); HeroHands.Open(open,s,mat,bare?Nail:null,k,slim,paint,curl,spread);
     }
     void Hands(Mat mat){ foreach(int s in Sides) Hand(s,mat); }
     void ThighSkin(int s)
@@ -260,8 +239,8 @@ public sealed partial class HeroBody
             }
             if(metal!=null)
             {
-                m.Shell((u,v)=>{ float a=(u-.5f)*2f,r=(.126f+.01f*Bell(a,.12f))*k; return P(Sin(a)*r*(1-.14f*v),-.13f-.2f*v-.03f*v*Cos(a*1.6f),Cos(a)*r*(1-.12f*v)); },16,9,.012f,metal,P(0,-.25f,0),false,"v0 v1 u0 u1",.018f,.009f,Brass);
-                m.Shell((u,v)=>{ float t=(u-.5f)*2.8f,e=(v-.5f)*2.3f,r=.118f*k; return P(Sin(t)*r,-.005f+.09f*Sin(e),.008f+Cos(t)*r*(.55f+.45f*Cos(e))); },18,11,.012f,metal,P(0,0,-.05f),false,"v0 v1 u0 u1",.018f,.009f,Brass);
+                m.Plate((u,v)=>{ float a=(u-.5f)*2.3f,r=(.126f+.026f*Bell(a,.2f))*k; return P(Sin(a)*r*(1-.14f*v),-.13f-.2f*v-.03f*v*Cos(a*1.6f),Cos(a)*r*(1-.12f*v)); },4,2,.013f,metal,P(0,-.25f,0),false,"v0 v1 u0 u1",.022f,.011f,Brass);
+                m.Plate((u,v)=>{ float t=(u-.5f)*2.8f,e=(v-.5f)*2.3f,r=(.12f+.03f*Bell(t,.4f)*Cos(e))*k; return P(Sin(t)*r,-.005f+(.1f+.03f*Bell(t,.4f))*Sin(e),.008f+Cos(t)*r*(.55f+.45f*Cos(e))); },4,4,.013f,metal,P(0,0,-.05f),false,"v0 v1 u0 u1",.018f,.009f,Brass);
             }
             else m.Shell((u,v)=>{ float t=(u-.5f)*2.4f,e=(v-.5f)*2f,r=.108f*k; return P(Sin(t)*r,-.005f+.075f*Sin(e),.004f+Cos(t)*r*(.6f+.4f*Cos(e))); },14,9,.011f,Leather,P(0,0,-.05f),false,"v0 v1 u0 u1",.013f,.007f,lace);
             Shoe(s,mat,toe?metal??Iron:null,lace);
@@ -287,7 +266,7 @@ public sealed partial class HeroBody
         if(toe!=null)
             m.Shell((u,v)=>
             {
-                float a=(u-.5f)*3f,z=Mix(.13f,.26f,v),c=Max(0,Cos(a)),w=Curve(z,(.1f,.108f),(.18f,.104f),(.24f,.07f),(.27f,.03f)),h=Curve(z,(.1f,.034f),(.18f,-.005f),(.24f,-.038f),(.27f,-.068f));
+                float a=(u-.5f)*3f,z=Mix(.13f,.272f,v),c=Max(0,Cos(a)),w=Curve(z,(.1f,.120f),(.18f,.117f),(.24f,.084f),(.275f,.036f)),h=Curve(z,(.1f,.048f),(.18f,.012f),(.24f,-.022f),(.275f,-.062f));
                 return P(Sin(a)*w*k+s*.01f,-.085f+(h+.09f)*Pow(c,.8f),(z+.01f*c)*k);
             },18,8,.011f,toe,P(0,-.09f,.15f),false,"v0",.018f,.009f,Brass);
     }
@@ -327,17 +306,26 @@ public sealed partial class HeroBody
     }
     void Pauldron(int s,Mat mat,Mat edge,int plates=2,float size=1,Mat stud=null)
     {
-        var m=At("Chest"); size*=fem?.86f:1; var tilt=Turn(Z,-s*.36f); V c=P(s*.318f*(fem?.9f:1),.49f,0);
+        // A round cap on a keel that runs out to a raised point.
+        var m=At("Chest"); size*=fem?.92f:1.1f; var tilt=Turn(Z,-s*.24f); V c=P(s*.322f*(fem?.9f:1),.485f,0); stud??=edge;
         for(int i=plates-1;i>=0;i--)
         {
-            float z=size*(1-.06f*i); int k=i;
+            float z=size*(1-.05f*i); int k=i;
             V Plate(float u,float v)
             {
-                float a=u*Tau,e=v*1.62f,r=Sin(Min(e,PI/2))+.07f*Smooth(1.35f,1.62f,e);
-                return tilt*(P(Sin(a)*r*.158f,.128f*Cos(e),Cos(a)*r*.178f)*z-Y*(.044f*k*size)+X*(s*.014f*k))+c;
+                float a=u*Tau,x=Sin(a),o=Max(0,s*x),r=Curve(v,(0,.02f),(.25f,.5f),(.5f,.84f),(.75f,1),(1,1.13f)),y=Curve(v,(0,.142f),(.25f,.13f),(.5f,.076f),(.75f,-.004f),(1,-.046f));
+                y+=o*o*(.034f*Bell(v-.5f,.3f)+.058f*Smooth(.6f,1,v))-.02f*Bell(x,.5f)*Smooth(.6f,1,v);
+                return tilt*(P(x*r*(.150f+.044f*o),y,Cos(a)*r*.186f)*z-Y*(.052f*k*size)+X*(s*.012f*k))+c;
             }
-            m.Shell(Plate,34,11,.012f,mat,c,true,"v1",.026f*size,.012f,edge,null,i==0?.03f:.5f);
-            for(int j=0;j<8;j++){ V p=Plate((j+.5f)/8,.84f); m.Dome(p,p-c,.0115f,stud??edge,.6f,8); }
+            var cut=m.Plate(Plate,8,4,.013f,mat,c-Y*.05f,true,"v1",(i==0?.034f:.022f)*size,i==0?.015f:.010f,i==0 || mat!=Steel?edge:Dark,i==0?0:.45f);
+            for(int j=0;j<8;j++){ V p=cut((j+.5f)/8,.86f); m.Dome(p,p-c,.0125f,stud,.7f,8); }
+            if(i>0) continue;
+            // The keel, and a chevron beaten into the front and back.
+            var keel=Trace(15,t=>cut(s>0?.25f:.75f,Mix(.06f,.97f,t))); m.Ribbon(keel,Away(keel,c-Y*.1f),.034f*size,.022f,edge,false,q=>.7f+.3f*q);
+            foreach(int f in Sides)
+            {
+                float mid=f>0?0:.5f; var line=Trace(17,t=>{ float w=(t-.5f)*2; return cut(mid+w*.125f,.36f+.26f*(1-Abs(w))); }); m.Ribbon(line,Away(line,c-Y*.05f),.02f*size,.011f,stud);
+            }
         }
     }
     void Skirt(Mat a,Mat b,Mat edge,float len=.24f,int n=9,float gap=.75f,int layers=2,float flare=.3f)

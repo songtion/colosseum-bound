@@ -41,7 +41,7 @@ public partial class Game
                 flights.Add(new CashFlight{
                     Impact=source.Pos,Spread=side*(random.Next(94,121)+14*(j/2)),
                     Start=new V(side*random.Next(12,23),random.Next(-7,8)),
-                    End=new(random.Next(1244,1538),phase==Phase.Fight?778:704),
+                    End=new(random.Next(1244,1538),phase==Phase.Fight?835:734),
                     Size=random.Next(8,12),Arc=random.Next(57,96),Flip=random.NextSingle()*Mathf.Tau,
                     Time=-.013f*j,Span=.56f+.11f*random.NextSingle()});
             }
@@ -52,7 +52,7 @@ public partial class Game
         for(int j=0;j<count && flights.Count<56;j++)
             flights.Add(new CashFlight{
                 Start=p+new V(random.Next(-18,19),random.Next(-12,13)),
-                End=new(random.Next(1244,1538),phase==Phase.Fight?778:705),
+                End=new(random.Next(1244,1538),phase==Phase.Fight?835:734),
                 Size=random.Next(8,14),Arc=random.Next(79,151),
                 Time=-.022f*j,Span=.39f+random.NextSingle()*.095f});
     }
@@ -127,8 +127,8 @@ public partial class Game
             int count=Math.Clamp((int)MathF.Sqrt(payment.Revalued),1,4);
             for(int k=0;k<count && flights.Count<56;k++)
                 flights.Add(new CashFlight{
-                    Start=new(card.GetCenter().X+(k%2==0?27:-27),727),
-                    End=new(1264+((41*i+79*k)%251),782),
+                    Start=new(card.GetCenter().X+(k%2==0?27:-27),760),
+                    End=new(1264+((41*i+79*k)%251),835),
                     Size=9+k,Arc=140+22*k,Flip=i+k*.58f,
                     Time=-.034f*(i+k),Span=.43f+.03f*k
                 });

@@ -38,7 +38,7 @@ public partial class Game
                 run=Run.Restore(run.Capture() with {Gold=1000000});
                 while(run.Round<4)
                 {
-                    Verify(run.Repay() && run.Renew(run.BonusNeedsExchange?-2:-1),"renew for veto");
+                    Verify(run.Repay() && run.Renew(),"renew for veto");
                 }
                 feet=new(4,0,-.8f);EnterStation();
                 Verify(run.CanVeto && station==Station.Exit,"seal at arena gate");break;

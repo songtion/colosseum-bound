@@ -17,4 +17,9 @@ vec3 prelief(vec3 n,vec3 dx,vec3 dy,float h,float k){
     vec3 r1=cross(dy,n),r2=cross(n,dx); float det=dot(dx,r1);
     return normalize(abs(det)*n-sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*k);
 }
-vec3 pshoulder(vec3 c){ return mix(c,.62+.38*(1.-exp(-(c-.62)/.38)),step(.62,c)); }
+// Fuller colour without touching the light: the clean, hand-painted finish.
+vec3 pvivid(vec3 c,float k){ return max(mix(vec3(dot(c,vec3(.3,.59,.11))),c,k),vec3(0.)); }
+// Clear air: shadows sink and lit planes lift around a middle tone, hue kept, so paint never looks milky.
+vec3 pclear(vec3 c){ float g=dot(max(c,vec3(0.)),vec3(.3,.59,.11)),d=.34*pow(g/.34,1.20),l=1.-.66*pow(max(1.-g,0.)/.66,1.24); return c*(mix(d,l,step(.34,g))/max(g,.001)); }
+// Bright values roll off well short of white, so nothing in the arena glares.
+vec3 pshoulder(vec3 c){ return mix(c,.50+.25*(1.-exp(-(c-.50)/.25)),step(.50,c)); }

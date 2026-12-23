@@ -53,7 +53,7 @@ public partial class Gladiator
         {
             float ra=Max(ax.Length(),az.Length()),rb=Max(bx.Length(),bz.Length()),len=a.DistanceTo(b); if(len<1e-6f || Max(ra,rb)<1e-6f) return;
             // Coarse counts were a budget; deliberate facets (3 or 4) stay.
-            int n=sides<=4?sides:Max(ra,rb)<.012f?6:Max(ra,rb)<.05f?10:Math.Max(16,sides);
+            int n=sides<=4 || sides>=24?sides:Max(ra,rb)<.012f?6:Max(ra,rb)<.05f?10:Math.Max(16,sides);
             var v=new List<V>(); var f=new List<int[]>(); V d=(b-a)/len; int rows=0;
             void Row(V c,V x,V z){ for(int i=0;i<n;i++){ float t=Tau*i/n; v.Add(c+x*Cos(t)+z*Sin(t)); } rows++; }
             float ca=Min(ra*.16f,Min(len*.2f,.014f)),cb=Min(rb*.16f,Min(len*.2f,.014f));
@@ -66,6 +66,42 @@ public partial class Gladiator
             float r=Max(radii.X,Max(radii.Y,radii.Z)); int n=sides<=4?sides:r<.02f?8:r<.06f?12:18,m=rings<=2?rings:r<.02f?5:r<.06f?7:11;
             var rows=new (float,float,float)[m+1]; for(int i=0;i<=m;i++){ float t=PI*i/m; rows[i]=(-Cos(t)*radii.Y,Max(1e-5f,Sin(t)*radii.X),Max(1e-5f,Sin(t)*radii.Z)); }
             s.Lathe(rows,Paint(color),n,2,center,null,sides<=4?20:60);
+        }
+        /// <summary>A true ring through p+a and p+b, instead of a chain of short bars.</summary>
+        public void Hoop(V p,V a,V b,float radius,uint color,int sides,float power=2)
+        {
+            int n=Math.Max(sides,Max(a.Length(),b.Length()) switch{>.2f=>48,>.09f=>32,>.05f=>22,_=>16}),k=radius<.012f?6:radius<.03f?8:12; var face=a.Cross(b).Normalized();
+            V At(float t){ float c=Cos(t),s=Sin(t); return a*(Sign(c)*Pow(Abs(c),2/power))+b*(Sign(s)*Pow(Abs(s),2/power)); }
+            Shape(s=>
+            {
+                var v=new List<V>(); var f=new List<int[]>();
+                for(int i=0;i<n;i++)
+                {
+                    float t=Tau*(i+.5f)/n; var along=(At(t+.02f)-At(t-.02f)).Normalized(); var o=along.Cross(face);
+                    for(int j=0;j<k;j++){ float w=Tau*j/k; v.Add(p+At(t)+(o*Cos(w)+face*Sin(w))*radius); }
+                }
+                Sculpt.Grid(f,n,k,true,true); s.Emit(v,f,Paint(color),60);
+            });
+            for(int i=0;i<sides;i++)
+            {
+                V s=p+At(Tau*i/sides),e=p+At(Tau*(i+1)/sides),d=(e-s).Normalized(),x=d.Cross(face).Normalized();
+                Sweep(s,e,x*radius,face*radius,x*radius,face*radius,color,5,false);
+            }
+        }
+        /// <summary>A turned solid on a vertical axis, its outline drawn as one curve through the rows.</summary>
+        public void Turned(V at,(float y,float r)[] rows,uint color,int sides=18,int steps=0)
+        {
+            Shape(s=>
+            {
+                var fine=rows;
+                if(steps>0)
+                {
+                    float G(float t,Func<int,float> g){ var keys=new (float,float)[rows.Length]; for(int i=0;i<rows.Length;i++) keys[i]=(i,g(i)); return Sculpt.Curve(t,keys); }
+                    fine=new (float,float)[steps]; for(int i=0;i<steps;i++){ float t=i*(rows.Length-1f)/(steps-1); fine[i]=(G(t,j=>rows[j].y),Max(1e-4f,G(t,j=>rows[j].r))); }
+                }
+                s.Lathe(fine,Paint(color),Math.Max(sides,56),at,null,34);
+            });
+            for(int i=1;i<rows.Length;i++) Sweep(at+V.Up*rows[i-1].y,at+V.Up*rows[i].y,V.Right*rows[i-1].r,V.Back*rows[i-1].r,V.Right*rows[i].r,V.Back*rows[i].r,color,sides,false);
         }
         internal static double Spent; internal static int Built, Missed;
         static readonly Dictionary<string,ArrayMesh> made=new();
